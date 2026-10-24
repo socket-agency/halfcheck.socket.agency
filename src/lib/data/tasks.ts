@@ -177,6 +177,10 @@ export async function updateTask(
     for (const [key, value] of Object.entries(input)) {
       if (value !== undefined) (updates as Record<string, unknown>)[key] = value;
     }
+    // A status change lands at the end of its new column; only moveTask places tasks precisely.
+    if (input.status !== undefined && input.status !== existing.status) {
+      updates.position = await nextPosition(projectId, input.status, tx);
+    }
     if (input.assignedTo !== undefined || input.reviewerId !== undefined) {
       const agencyId = (await agencyIdOfProject(projectId, tx))!;
       await assertProjectPerson(agencyId, projectId, input.assignedTo, tx);

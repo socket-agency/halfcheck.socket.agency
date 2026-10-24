@@ -155,6 +155,18 @@ describe("getTask / updateTask", () => {
     expect((await updateTask(project.id, task.id, { title: "x" }, owner.id))?.team).toBe("client");
   });
 
+  it("appends to the end of the new column when the status changes, and keeps the position otherwise", async () => {
+    const { project, owner } = await createWorkspace();
+    const first = await createTask(project.id, { status: "todo", position: 1000 });
+    const second = await createTask(project.id, { status: "todo", position: 2000 });
+    const moving = await createTask(project.id, { status: "backlog", position: 1500 });
+
+    const moved = await updateTask(project.id, moving.id, { status: "todo" }, owner.id);
+    expect(moved?.position).toBeGreaterThan(second.position);
+    expect((await updateTask(project.id, moved!.id, { title: "renamed" }, owner.id))?.position).toBe(moved?.position);
+    expect((await updateTask(project.id, first.id, { status: "todo" }, owner.id))?.position).toBe(first.position);
+  });
+
   it("returns null for a task outside the project and logs nothing", async () => {
     const ws = await createWorkspace();
     const other = await createProject(ws.agency.id);
