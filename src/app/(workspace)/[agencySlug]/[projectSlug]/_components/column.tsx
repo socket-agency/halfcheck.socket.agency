@@ -36,7 +36,7 @@ function SortableCard({ task, onOpen, draggable }: { task: Task; onOpen: (taskId
             <button
               ref={setActivatorNodeRef}
               type="button"
-              aria-label={`Move `}
+              aria-label={`Move ${task.title}`}
               className={cn(
                 "absolute top-2 right-1.5 flex size-6 cursor-grab touch-none items-center justify-center rounded text-muted-foreground/50 outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
                 isDragging && "cursor-grabbing",
