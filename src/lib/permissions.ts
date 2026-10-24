@@ -1,46 +1,87 @@
 /**
- * Shared permission logic — importable from both server and client code.
- * No server-only dependencies (no Next.js request APIs, no DB, no auth).
+ * Permission matrix (spec §2), importable from server and client code.
+ * No Next.js request APIs, no database, no auth: callers resolve the roles
+ * from the membership tables and pass them in.
  */
 
-/** Fields a client is allowed to edit on their own backlog tasks. */
+import type { AgencyRole, ProjectRole, TaskStatus } from "@/db/schema";
+
+/**
+ * A user's role for one request, collapsed from their agency and project
+ * memberships. `owner`/`member` are agency staff and see every project;
+ * `manager`/`contributor`/`client` come from project membership alone.
+ */
+export type EffectiveRole = "owner" | "manager" | "member" | "contributor" | "client";
+
+export function effectiveRole(memberships: {
+  agencyRole?: AgencyRole | null;
+  projectRole?: ProjectRole | null;
+}): EffectiveRole | null {
+  const { agencyRole = null, projectRole = null } = memberships;
+  if (agencyRole === "owner") return "owner";
+  // Agency membership is the floor; a project role can only lift it.
+  if (agencyRole === "member") return projectRole === "manager" ? "manager" : "member";
+  return projectRole;
+}
+
+type Role = EffectiveRole | null | undefined;
+
+const roleIn = (allowed: readonly EffectiveRole[]) => (role: Role) =>
+  role != null && allowed.includes(role);
+
+/** Agency owners and members: implicit access to every project and agency-wide views. */
+export const isAgencyStaff = roleIn(["owner", "member"]);
+
+export const canCreateProject = roleIn(["owner"]);
+export const canManageAgency = roleIn(["owner"]);
+export const canManageProjectMembers = roleIn(["owner", "manager"]);
+export const canViewDashboard = roleIn(["owner", "manager", "member"]);
+export const canDeleteTask = roleIn(["owner", "manager", "member"]);
+export const canChangeStatus = roleIn(["owner", "manager", "member", "contributor"]);
+export const canReorder = canChangeStatus;
+
+/** Clients create into the backlog only; everyone else chooses. */
+export function allowedCreateStatus(role: Role, requested: TaskStatus | undefined): TaskStatus {
+  if (role === "client") return "backlog";
+  return requested ?? "backlog";
+}
+
+/** Clients edit only their own backlog tasks; every other role edits any task. */
+export function canEditTask(
+  role: Role,
+  userId: string,
+  task: { createdBy: string | null; status: string },
+): boolean {
+  if (role == null) return false;
+  if (role !== "client") return true;
+  return task.status === "backlog" && task.createdBy !== null && task.createdBy === userId;
+}
+
+export const canDeleteAttachment = canEditTask;
+
+/** Fields a client may change on their own backlog tasks. */
 export const CLIENT_EDITABLE_FIELDS = [
   "title",
   "description",
   "priority",
-  "assignee",
-  "reviewer",
+  "assignedTo",
+  "reviewerId",
+  "team",
   "dueDate",
 ] as const;
 
-/**
- * Returns true if the given user can edit the given task.
- * Owners can always edit. Clients can only edit tasks they created
- * that are still in "backlog" status.
- */
-export function canEditTask(
-  session: { userId: string; role: string },
-  task: { createdBy: string | null; status: string },
-): boolean {
-  if (session.role === "owner") return true;
-  return (
-    session.role === "client" &&
-    task.status === "backlog" &&
-    task.createdBy !== null &&
-    task.createdBy === session.userId
-  );
-}
-
-/**
- * Returns null if the client attempted to change a forbidden field
- * (e.g. status, position), signaling a 403 should be returned.
- */
+/** Returns null when a client update touches a field they may not change. */
 export function filterClientUpdates(
   updates: Record<string, unknown>,
 ): Record<string, unknown> | null {
   const forbidden = Object.keys(updates).filter(
     (key) => !(CLIENT_EDITABLE_FIELDS as readonly string[]).includes(key),
   );
-  if (forbidden.length > 0) return null;
-  return updates;
+  return forbidden.length > 0 ? null : updates;
+}
+
+/** Everyone manages their own keys; clients only when the agency allows it. */
+export function canManageApiKeys(role: Role, allowClientApiKeys: boolean): boolean {
+  if (role == null) return false;
+  return role !== "client" || allowClientApiKeys;
 }
