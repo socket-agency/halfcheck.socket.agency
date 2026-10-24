@@ -20,6 +20,8 @@ describe("safeNextPath", () => {
     expect(safeNextPath("acme")).toBe("/");
     expect(safeNextPath("/\t/evil.example")).toBe("/");
     expect(safeNextPath("/\n/evil.example")).toBe("/");
+    expect(safeNextPath("/.//evil.example")).toBe("/");
+    expect(safeNextPath("/%2e//evil.example")).toBe("/");
     expect(safeNextPath("/\\evil.example")).toBe("/");
   });
 

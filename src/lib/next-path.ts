@@ -17,6 +17,8 @@ export function safeNextPath(raw: string | null | undefined): string {
   }
   if (url.origin !== BASE) return "/";
   const path = url.pathname + url.search + url.hash;
+  // Dot segments can normalize into a protocol-relative path (`/.//host` -> `//host`).
+  if (path.startsWith("//")) return "/";
   if (url.pathname.replace(/\/+$/, "").toLowerCase() === "/login") return "/";
   return path;
 }
