@@ -24,7 +24,7 @@ export async function listAccessibleAgencies(userId: string): Promise<Accessible
       and(eq(agencyMembers.agencyId, agencies.id), eq(agencyMembers.userId, userId)),
     )
     .where(or(eq(agencyMembers.userId, userId), inArray(agencies.id, viaProjects)))
-    .orderBy(asc(agencies.name));
+    .orderBy(asc(agencies.name), asc(agencies.id));
 
   return rows.map((row) => ({ ...row, agencyRole: row.agencyRole ?? null }));
 }

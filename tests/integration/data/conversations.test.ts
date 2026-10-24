@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { db } from "@/db";
-import { chatMessages } from "@/db/schema";
+import { chatMessages, conversations } from "@/db/schema";
 import {
   appendMessage,
   deleteConversation,
@@ -77,5 +77,22 @@ describe("message order", () => {
     await db.insert(chatMessages).values({ id: "zzz", conversationId: conversation.id, role: "user", parts: [], createdAt: at });
     await db.insert(chatMessages).values({ id: "aaa", conversationId: conversation.id, role: "assistant", parts: [], createdAt: at });
     expect((await listMessages(conversation.id)).map((m) => m.id)).toEqual(["zzz", "aaa"]);
+  });
+});
+
+describe("listConversations ordering", () => {
+  it("breaks timestamp ties deterministically", async () => {
+    const { agency, owner } = await createWorkspace();
+    const at = new Date("2026-10-24T10:00:00Z");
+    await db.insert(conversations).values([
+      { id: "tie-a", agencyId: agency.id, userId: owner.id, createdAt: at, updatedAt: at },
+      { id: "tie-b", agencyId: agency.id, userId: owner.id, createdAt: at, updatedAt: at },
+    ]);
+
+    const first = (await listConversations(agency.id, owner.id)).map((c) => c.id);
+    for (let i = 0; i < 5; i++) {
+      expect((await listConversations(agency.id, owner.id)).map((c) => c.id)).toEqual(first);
+    }
+    expect(first).toEqual(["tie-b", "tie-a"]);
   });
 });

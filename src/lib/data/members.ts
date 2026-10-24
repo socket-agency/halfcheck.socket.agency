@@ -62,7 +62,7 @@ export async function listAgencyMembers(agencyId: string): Promise<AgencyMemberR
     .from(agencyMembers)
     .innerJoin(users, eq(agencyMembers.userId, users.id))
     .where(and(eq(agencyMembers.agencyId, agencyId), liveUser))
-    .orderBy(asc(users.name));
+    .orderBy(asc(users.name), asc(users.id));
 }
 
 export async function addAgencyMember(agencyId: string, input: AddAgencyMemberInput): Promise<MembershipResult> {
@@ -139,7 +139,7 @@ export async function listProjectMembers(projectId: string): Promise<ProjectMemb
     .from(projectMembers)
     .innerJoin(users, eq(projectMembers.userId, users.id))
     .where(and(eq(projectMembers.projectId, projectId), liveUser))
-    .orderBy(asc(users.name));
+    .orderBy(asc(users.name), asc(users.id));
 }
 
 /** Everyone who can be assigned on the project, split into the two teams of the user picker. */

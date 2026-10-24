@@ -41,7 +41,7 @@ export async function registerAttachment(
 }
 
 export async function listAttachments(taskId: string): Promise<Attachment[]> {
-  return db.select().from(attachments).where(eq(attachments.taskId, taskId)).orderBy(asc(attachments.createdAt));
+  return db.select().from(attachments).where(eq(attachments.taskId, taskId)).orderBy(asc(attachments.createdAt), asc(attachments.id));
 }
 
 export async function getAttachment(taskId: string, attachmentId: string): Promise<Attachment | null> {

@@ -21,7 +21,7 @@ export async function listProjectsForUser(agencyId: string, userId: string): Pro
       and(eq(projectMembers.projectId, projects.id), eq(projectMembers.userId, userId)),
     )
     .where(eq(projects.agencyId, agencyId))
-    .orderBy(asc(projects.name));
+    .orderBy(asc(projects.name), asc(projects.id));
 
   const result: ProjectWithRole[] = [];
   for (const { project, projectRole } of rows) {

@@ -87,7 +87,7 @@ async function projectBreakdown(agencyId: string): Promise<ProjectSummary[]> {
     .leftJoin(tasks, and(eq(tasks.projectId, projects.id), notDeleted))
     .where(eq(projects.agencyId, agencyId))
     .groupBy(projects.id)
-    .orderBy(asc(projects.name));
+    .orderBy(asc(projects.name), asc(projects.id));
 }
 
 /** Aggregates one project or a whole agency without loading every task. */
@@ -113,7 +113,7 @@ export async function getBoardSummary(scope: TaskScope): Promise<BoardSummary> {
         .select({ id: tasks.id, projectId: tasks.projectId, title: tasks.title, updatedAt: tasks.updatedAt })
         .from(tasks)
         .where(and(live, isDone))
-        .orderBy(desc(tasks.updatedAt))
+        .orderBy(desc(tasks.updatedAt), desc(tasks.id))
         .limit(5),
       db
         .select({
@@ -132,7 +132,7 @@ export async function getBoardSummary(scope: TaskScope): Promise<BoardSummary> {
             lt(tasks.updatedAt, new Date(now.getTime() - STALENESS_THRESHOLDS.aging * DAY_MS)),
           ),
         )
-        .orderBy(asc(tasks.updatedAt)),
+        .orderBy(asc(tasks.updatedAt), asc(tasks.id)),
     ]);
 
   const total = Object.values(byStatus).reduce((sum, n) => sum + n, 0);

@@ -61,7 +61,7 @@ function orderClause(filters: TaskFilters): SQL[] {
     createdAt: tasks.createdAt,
     updatedAt: tasks.updatedAt,
   }[filters.sort];
-  return [sql`${column} ${direction} nulls last`, asc(tasks.position), asc(tasks.createdAt)];
+  return [sql`${column} ${direction} nulls last`, asc(tasks.position), asc(tasks.createdAt), asc(tasks.id)];
 }
 
 /** Live tasks of one project or of every project in an agency, filtered and sorted in SQL. */
@@ -224,7 +224,7 @@ async function columnOf(projectId: string, status: TaskStatus, executor: Executo
     .select()
     .from(tasks)
     .where(and(eq(tasks.projectId, projectId), eq(tasks.status, status), notDeleted))
-    .orderBy(asc(tasks.position), asc(tasks.createdAt));
+    .orderBy(asc(tasks.position), asc(tasks.createdAt), asc(tasks.id));
 }
 
 /**

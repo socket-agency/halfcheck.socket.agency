@@ -43,7 +43,7 @@ export async function listApiKeys(agencyId: string, userId: string): Promise<Pub
     .select(publicKeyColumns)
     .from(apiKeys)
     .where(and(eq(apiKeys.agencyId, agencyId), eq(apiKeys.userId, userId)))
-    .orderBy(desc(apiKeys.createdAt));
+    .orderBy(desc(apiKeys.createdAt), desc(apiKeys.id));
 }
 
 /** Resolves a presented secret to a live, unexpired key of a live user and stamps its use. */

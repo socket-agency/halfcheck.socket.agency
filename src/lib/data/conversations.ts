@@ -62,7 +62,7 @@ export async function listConversations(agencyId: string, userId: string): Promi
     })
     .from(conversations)
     .where(and(eq(conversations.agencyId, agencyId), eq(conversations.userId, userId)))
-    .orderBy(desc(conversations.updatedAt), desc(conversations.createdAt));
+    .orderBy(desc(conversations.updatedAt), desc(conversations.createdAt), desc(conversations.id));
 }
 
 /** Titles are generated after the fact and do not count as activity. */
