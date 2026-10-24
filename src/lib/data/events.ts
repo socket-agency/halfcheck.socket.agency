@@ -35,7 +35,7 @@ export async function listTaskEvents(taskId: string): Promise<TaskEventWithActor
     .from(taskEvents)
     .leftJoin(users, eq(taskEvents.actorId, users.id))
     .where(eq(taskEvents.taskId, taskId))
-    .orderBy(asc(taskEvents.createdAt), asc(taskEvents.id));
+    .orderBy(asc(taskEvents.seq));
   return rows.map((row) => ({
     ...row,
     createdAt: row.createdAt.toISOString(),

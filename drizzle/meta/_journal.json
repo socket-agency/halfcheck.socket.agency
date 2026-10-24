@@ -99,6 +99,13 @@
       "when": 1792841514478,
       "tag": "0013_drop_single_tenant_columns",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1792845013607,
+      "tag": "0014_append_order",
+      "breakpoints": true
     }
   ]
 }

@@ -37,7 +37,7 @@ export async function listMessages(conversationId: string): Promise<StoredMessag
     .select({ id: chatMessages.id, role: chatMessages.role, parts: chatMessages.parts })
     .from(chatMessages)
     .where(eq(chatMessages.conversationId, conversationId))
-    .orderBy(asc(chatMessages.createdAt), asc(chatMessages.id));
+    .orderBy(asc(chatMessages.seq));
 }
 
 const ownedBy = (agencyId: string, userId: string, id: string) =>

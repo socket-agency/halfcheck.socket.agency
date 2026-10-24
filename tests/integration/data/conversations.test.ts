@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { db } from "@/db";
+import { chatMessages } from "@/db/schema";
 import {
   appendMessage,
   deleteConversation,
@@ -64,5 +66,16 @@ describe("conversations", () => {
     expect(await deleteConversation(agency.id, member.id, "a")).toBe(false);
     expect(await deleteConversation(agency.id, owner.id, "a")).toBe(true);
     expect(await getConversation(agency.id, owner.id, "a")).toBeNull();
+  });
+});
+
+describe("message order", () => {
+  it("keeps messages that share a timestamp in the order they were appended", async () => {
+    const { agency, owner } = await createWorkspace();
+    const conversation = await ensureConversation("conv-1", agency.id, owner.id);
+    const at = new Date("2026-01-01T00:00:00.000Z");
+    await db.insert(chatMessages).values({ id: "zzz", conversationId: conversation.id, role: "user", parts: [], createdAt: at });
+    await db.insert(chatMessages).values({ id: "aaa", conversationId: conversation.id, role: "assistant", parts: [], createdAt: at });
+    expect((await listMessages(conversation.id)).map((m) => m.id)).toEqual(["zzz", "aaa"]);
   });
 });

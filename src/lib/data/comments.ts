@@ -30,7 +30,7 @@ export async function listComments(taskId: string): Promise<CommentWithAuthor[]>
     .from(comments)
     .innerJoin(users, eq(comments.authorId, users.id))
     .where(eq(comments.taskId, taskId))
-    .orderBy(asc(comments.createdAt), asc(comments.id));
+    .orderBy(asc(comments.seq));
   return rows.map((row) => ({ ...row, authorTeam: teamOf(row.authorId) }));
 }
 

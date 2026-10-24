@@ -3,6 +3,7 @@ import {
   uuid,
   text,
   integer,
+  bigserial,
   boolean,
   date,
   timestamp,
@@ -241,6 +242,8 @@ export const notDeleted = eq(tasks.isDeleted, false);
 
 export const comments = pgTable("comments", {
   id: uuid("id").primaryKey().defaultRandom(),
+  /** Insertion order; `created_at` is shared by rows written in one transaction. */
+  seq: bigserial("seq", { mode: "number" }).notNull(),
   taskId: uuid("task_id")
     .notNull()
     .references(() => tasks.id, { onDelete: "cascade" }),
@@ -280,6 +283,8 @@ export const taskEvents = pgTable(
   "task_events",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    /** Insertion order; several events of one update share `created_at`. */
+    seq: bigserial("seq", { mode: "number" }).notNull(),
     taskId: uuid("task_id")
       .notNull()
       .references(() => tasks.id, { onDelete: "cascade" }),
@@ -377,6 +382,8 @@ export const chatMessages = pgTable(
   "chat_messages",
   {
     id: text("id").primaryKey(),
+    /** Insertion order within a conversation. */
+    seq: bigserial("seq", { mode: "number" }).notNull(),
     conversationId: text("conversation_id")
       .notNull()
       .references(() => conversations.id, { onDelete: "cascade" }),

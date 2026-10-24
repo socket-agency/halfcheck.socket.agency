@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { taskEvents } from "@/db/schema";
+import { comments, taskEvents } from "@/db/schema";
 import { addComment, listComments } from "@/lib/data/comments";
 import { listTaskEvents } from "@/lib/data/events";
 import { logTaskEvent } from "@/lib/task-events";
@@ -22,7 +22,7 @@ describe("comments", () => {
     expect(list.map((c) => c.body)).toEqual(["Looks good", "Thanks"]);
     expect(list[0]).not.toHaveProperty("password");
 
-    const events = await db.select().from(taskEvents).where(eq(taskEvents.taskId, task.id));
+    const events = await db.select().from(taskEvents).where(eq(taskEvents.taskId, task.id)).orderBy(asc(taskEvents.createdAt), asc(taskEvents.id));
     expect(events).toEqual([
       expect.objectContaining({ type: "comment_added", actorId: owner.id, metadata: { commentId: mine.id } }),
       expect.objectContaining({ type: "comment_added", actorId: client.id }),
@@ -61,5 +61,29 @@ describe("listTaskEvents", () => {
     const task = await createTask(project.id, { isDeleted: true });
     await logTaskEvent({ taskId: task.id, actorId: owner.id, type: "task_deleted" });
     expect(await listTaskEvents(task.id)).toHaveLength(1);
+  });
+});
+
+describe("insertion order", () => {
+  // Rows written in one transaction share `created_at`, and ids are random, so
+  // ordering must come from the insertion sequence rather than the timestamp.
+  const LATE_ID = "ffffffff-ffff-4fff-afff-ffffffffffff";
+  const EARLY_ID = "00000000-0000-4000-a000-000000000000";
+  const at = new Date("2026-01-01T00:00:00.000Z");
+
+  it("keeps events that share a timestamp in the order they were logged", async () => {
+    const { project, owner } = await createWorkspace();
+    const task = await createTask(project.id);
+    await db.insert(taskEvents).values({ id: LATE_ID, taskId: task.id, actorId: owner.id, type: "title_changed", createdAt: at });
+    await db.insert(taskEvents).values({ id: EARLY_ID, taskId: task.id, actorId: owner.id, type: "status_changed", createdAt: at });
+    expect((await listTaskEvents(task.id)).map((e) => e.id)).toEqual([LATE_ID, EARLY_ID]);
+  });
+
+  it("keeps comments that share a timestamp in the order they were posted", async () => {
+    const { project, owner } = await createWorkspace();
+    const task = await createTask(project.id);
+    await db.insert(comments).values({ id: LATE_ID, taskId: task.id, authorId: owner.id, body: "first", createdAt: at });
+    await db.insert(comments).values({ id: EARLY_ID, taskId: task.id, authorId: owner.id, body: "second", createdAt: at });
+    expect((await listComments(task.id)).map((c) => c.body)).toEqual(["first", "second"]);
   });
 });
