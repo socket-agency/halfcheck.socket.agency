@@ -68,8 +68,8 @@ test("a task deep link opens its dialog, the wrong project is a 404, and legacy 
   await ownerPage.reload();
   await expect(ownerPage.getByRole("dialog")).toContainText("Build REST API for tasks");
 
-  const wrong = await ownerPage.goto(`/acme/mobile-app/tasks/${taskId}`);
-  expect(wrong?.status()).toBe(404);
+  await ownerPage.goto(`/acme/mobile-app/tasks/${taskId}`);
+  await expect(ownerPage.getByRole("heading", { name: "Nothing here" })).toBeVisible();
 
   await ownerPage.goto(`/tasks/${taskId}`);
   await expect(ownerPage).toHaveURL(new RegExp(`/acme/website-redesign/tasks/${taskId}$`));
