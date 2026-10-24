@@ -1,0 +1,152 @@
+import { describe, expect, it } from "vitest";
+import {
+  EMPTY_FILTERS,
+  applyTaskFilters,
+  compareTasks,
+  hasActiveFilters,
+  parseTaskFilters,
+  serializeTaskFilters,
+  type FilterableTask,
+  type TaskFilters,
+} from "@/lib/task-filters";
+
+const U1 = "10000000-0000-4000-a000-000000000001";
+const U2 = "10000000-0000-4000-a000-000000000002";
+const P1 = "20000000-0000-4000-a000-000000000001";
+const P2 = "20000000-0000-4000-a000-000000000002";
+
+type TestTask = FilterableTask & { id: string };
+
+const task = (overrides: Partial<TestTask> & { id: string }): TestTask => ({
+  projectId: P1,
+  title: "Task",
+  description: null,
+  status: "todo",
+  priority: "medium",
+  team: "agency",
+  assignedTo: null,
+  position: 1000,
+  dueDate: null,
+  createdAt: "2026-01-01T00:00:00.000Z",
+  updatedAt: "2026-01-01T00:00:00.000Z",
+  ...overrides,
+});
+
+describe("parseTaskFilters", () => {
+  it("reads URLSearchParams with field names as keys and comma lists", () => {
+    const filters = parseTaskFilters(
+      new URLSearchParams(`status=todo,done&assignedTo=${U1},none&overdue=1&search=hero&sort=dueDate&order=desc`),
+    );
+    expect(filters).toEqual({
+      ...EMPTY_FILTERS,
+      status: ["todo", "done"],
+      assignedTo: [U1, "none"],
+      overdue: true,
+      search: "hero",
+      sort: "dueDate",
+      order: "desc",
+    });
+  });
+
+  it("reads the record shape Next.js hands to pages", () => {
+    const filters = parseTaskFilters({ priority: ["high", "urgent"], team: "client", ignored: "x" });
+    expect(filters.priority).toEqual(["high", "urgent"]);
+    expect(filters.team).toEqual(["client"]);
+  });
+
+  it("drops invalid values field by field instead of failing", () => {
+    const filters = parseTaskFilters(new URLSearchParams("status=todo,bogus&priority=high&sort=hack"));
+    expect(filters.status).toBeUndefined();
+    expect(filters.priority).toEqual(["high"]);
+    expect(filters.sort).toBe("position");
+  });
+
+  it("returns the defaults for empty input", () => {
+    expect(parseTaskFilters(new URLSearchParams())).toEqual(EMPTY_FILTERS);
+    expect(hasActiveFilters(EMPTY_FILTERS)).toBe(false);
+  });
+});
+
+describe("serializeTaskFilters", () => {
+  it("writes only non-default fields and round-trips through parse", () => {
+    const filters: TaskFilters = {
+      ...EMPTY_FILTERS,
+      status: ["todo", "in_progress"],
+      assignedTo: ["none"],
+      overdue: true,
+      search: "api",
+      sort: "priority",
+      order: "desc",
+    };
+    const params = serializeTaskFilters(filters);
+    expect(params.toString()).toBe(
+      "status=todo%2Cin_progress&assignedTo=none&overdue=1&search=api&sort=priority&order=desc",
+    );
+    expect(parseTaskFilters(params)).toEqual(filters);
+    expect(hasActiveFilters(filters)).toBe(true);
+  });
+
+  it("serializes the defaults to an empty query", () => {
+    expect(serializeTaskFilters(EMPTY_FILTERS).toString()).toBe("");
+    expect(serializeTaskFilters({ ...EMPTY_FILTERS, status: [] }).toString()).toBe("");
+  });
+
+  it("treats sort and order as presentation, not an active filter", () => {
+    expect(hasActiveFilters({ ...EMPTY_FILTERS, sort: "dueDate", order: "desc" })).toBe(false);
+  });
+});
+
+describe("applyTaskFilters", () => {
+  const tasks = [
+    task({ id: "a", status: "todo", priority: "high", team: "agency", assignedTo: U1, dueDate: "2026-01-10" }),
+    task({ id: "b", status: "done", priority: "low", team: "client", assignedTo: U2, dueDate: "2026-01-01" }),
+    task({ id: "c", status: "in_progress", priority: "urgent", assignedTo: null, dueDate: "2026-01-01", projectId: P2, title: "Fix API", description: "REST endpoints" }),
+  ];
+
+  it("returns everything for the empty filter set", () => {
+    expect(applyTaskFilters(tasks, EMPTY_FILTERS)).toEqual(tasks);
+  });
+
+  it("filters by every list field, with none meaning unassigned", () => {
+    const ids = (filters: Partial<typeof EMPTY_FILTERS>) =>
+      applyTaskFilters(tasks, { ...EMPTY_FILTERS, ...filters }).map((t) => t.id);
+    expect(ids({ status: ["todo", "done"] })).toEqual(["a", "b"]);
+    expect(ids({ priority: ["urgent"] })).toEqual(["c"]);
+    expect(ids({ team: ["client"] })).toEqual(["b"]);
+    expect(ids({ assignedTo: [U2] })).toEqual(["b"]);
+    expect(ids({ assignedTo: ["none"] })).toEqual(["c"]);
+    expect(ids({ assignedTo: [U1, "none"] })).toEqual(["a", "c"]);
+    expect(ids({ projectId: [P2] })).toEqual(["c"]);
+    expect(ids({ status: ["todo"], priority: ["low"] })).toEqual([]);
+  });
+
+  it("treats overdue as due before today and not done", () => {
+    const ids = applyTaskFilters(tasks, { ...EMPTY_FILTERS, overdue: true }, "2026-01-05").map((t) => t.id);
+    expect(ids).toEqual(["c"]);
+  });
+
+  it("searches title and description case-insensitively", () => {
+    expect(applyTaskFilters(tasks, { ...EMPTY_FILTERS, search: "rest" }).map((t) => t.id)).toEqual(["c"]);
+    expect(applyTaskFilters(tasks, { ...EMPTY_FILTERS, search: "FIX" }).map((t) => t.id)).toEqual(["c"]);
+    expect(applyTaskFilters(tasks, { ...EMPTY_FILTERS, search: "nothing" })).toEqual([]);
+  });
+});
+
+describe("compareTasks", () => {
+  const tasks = [
+    task({ id: "a", priority: "low", dueDate: null, position: 3000, title: "b" }),
+    task({ id: "b", priority: "urgent", dueDate: "2026-02-01", position: 1000, title: "a" }),
+    task({ id: "c", priority: "high", dueDate: "2026-01-01", position: 2000, title: "C" }),
+  ];
+  const order = (sort: Parameters<typeof compareTasks>[0], dir: "asc" | "desc") =>
+    [...tasks].sort(compareTasks(sort, dir)).map((t) => t.id);
+
+  it("sorts by position, priority weight, due date with nulls last, and title", () => {
+    expect(order("position", "asc")).toEqual(["b", "c", "a"]);
+    expect(order("priority", "desc")).toEqual(["b", "c", "a"]);
+    expect(order("priority", "asc")).toEqual(["a", "c", "b"]);
+    expect(order("dueDate", "asc")).toEqual(["c", "b", "a"]);
+    expect(order("dueDate", "desc")).toEqual(["b", "c", "a"]);
+    expect(order("title", "asc")).toEqual(["b", "a", "c"]);
+  });
+});

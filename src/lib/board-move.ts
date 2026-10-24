@@ -1,0 +1,79 @@
+/**
+ * Turns a drag-and-drop gesture into a move request the server can apply.
+ * The client names *identities* (target column and the visible card to land
+ * after); the server computes positions against the full column, so cards
+ * hidden by a filter never get renumbered or jumped over by accident.
+ */
+
+import type { TaskStatus } from "@/db/schema";
+
+export interface MoveTarget {
+  status: TaskStatus;
+  /** The card the moved task should follow; `null` puts it at the top. */
+  afterId: string | null;
+}
+
+export interface ComputeMoveInput {
+  taskId: string;
+  fromStatus: TaskStatus;
+  target: {
+    status: TaskStatus;
+    /** The card under the pointer, or `null` when dropped on the column itself. */
+    overTaskId: string | null;
+  };
+  /** Cards rendered in the target column, top to bottom, including the dragged card if it is there. */
+  visibleTargetColumn: readonly { id: string }[];
+}
+
+/** Returns `null` when the gesture would not move anything. */
+export function computeMove(input: ComputeMoveInput): MoveTarget | null {
+  const { taskId, fromStatus, target, visibleTargetColumn } = input;
+  const others = visibleTargetColumn.filter((card) => card.id !== taskId);
+  const last = others.length > 0 ? others[others.length - 1].id : null;
+
+  if (target.overTaskId === null) return { status: target.status, afterId: last };
+  if (target.overTaskId === taskId) return null;
+
+  const overIndex = others.findIndex((card) => card.id === target.overTaskId);
+  if (overIndex === -1) return { status: target.status, afterId: last };
+
+  if (fromStatus === target.status) {
+    const fromIndex = visibleTargetColumn.findIndex((card) => card.id === taskId);
+    const overIndexWithSelf = visibleTargetColumn.findIndex((card) => card.id === target.overTaskId);
+    const draggingDown = fromIndex !== -1 && fromIndex < overIndexWithSelf;
+    if (draggingDown) return { status: target.status, afterId: target.overTaskId };
+  }
+
+  return { status: target.status, afterId: overIndex > 0 ? others[overIndex - 1].id : null };
+}
+
+const GAP = 1000;
+
+/**
+ * Optimistic local version of the server's move: places the task between its
+ * anchor and the anchor's successor in the full column. Returns a new array.
+ */
+export function applyMoveLocally<T extends { id: string; status: TaskStatus; position: number }>(
+  tasks: readonly T[],
+  taskId: string,
+  target: MoveTarget,
+): T[] {
+  const column = tasks
+    .filter((task) => task.status === target.status && task.id !== taskId)
+    .sort((a, b) => a.position - b.position);
+
+  let position: number;
+  if (target.afterId === null) {
+    position = column.length > 0 ? column[0].position - GAP : GAP;
+  } else {
+    const index = column.findIndex((task) => task.id === target.afterId);
+    const after = index === -1 ? column[column.length - 1] : column[index];
+    const next = index === -1 ? undefined : column[index + 1];
+    position =
+      after === undefined ? GAP : next === undefined ? after.position + GAP : (after.position + next.position) / 2;
+  }
+
+  return tasks.map((task) =>
+    task.id === taskId ? ({ ...task, status: target.status, position } as T) : task,
+  );
+}

@@ -1,0 +1,156 @@
+/**
+ * Task filters as they travel through the URL: `?status=todo,done&assignedTo=none`.
+ * Parsing is forgiving (a bad value drops that field, not the page) and
+ * serialization writes only what differs from the defaults so URLs stay short.
+ */
+
+import type { TaskPriority, TaskStatus, TaskTeam } from "@/db/schema";
+import {
+  UNASSIGNED,
+  taskFiltersSchema,
+  type TaskFilters,
+  type TaskSortField,
+} from "@/lib/schemas/task";
+
+export type { TaskFilters, TaskSortField };
+export { UNASSIGNED };
+
+export const EMPTY_FILTERS: TaskFilters = taskFiltersSchema.parse({});
+
+const LIST_FIELDS = ["status", "priority", "team", "assignedTo", "projectId"] as const;
+
+type RawParams = URLSearchParams | Record<string, string | string[] | undefined>;
+
+function toRecord(params: RawParams): Record<string, string | string[]> {
+  const record: Record<string, string | string[]> = {};
+  if (params instanceof URLSearchParams) {
+    for (const key of new Set(params.keys())) {
+      const all = params.getAll(key);
+      record[key] = all.length === 1 ? all[0] : all;
+    }
+    return record;
+  }
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined) record[key] = value;
+  }
+  return record;
+}
+
+export function parseTaskFilters(params: RawParams): TaskFilters {
+  const raw = toRecord(params);
+  const result = taskFiltersSchema.safeParse(raw);
+  if (result.success) return result.data;
+  const invalid = new Set(result.error.issues.map((issue) => String(issue.path[0])));
+  const cleaned = Object.fromEntries(Object.entries(raw).filter(([key]) => !invalid.has(key)));
+  return taskFiltersSchema.parse(cleaned);
+}
+
+export function serializeTaskFilters(filters: Partial<TaskFilters>): URLSearchParams {
+  const params = new URLSearchParams();
+  for (const field of LIST_FIELDS) {
+    const values = filters[field];
+    if (values && values.length > 0) params.set(field, values.join(","));
+  }
+  if (filters.overdue) params.set("overdue", "1");
+  if (filters.search) params.set("search", filters.search);
+  if (filters.sort && filters.sort !== EMPTY_FILTERS.sort) params.set("sort", filters.sort);
+  if (filters.order && filters.order !== EMPTY_FILTERS.order) params.set("order", filters.order);
+  return params;
+}
+
+/** True when something narrows the list (sorting alone does not count). */
+export function hasActiveFilters(filters: Partial<TaskFilters>): boolean {
+  return (
+    LIST_FIELDS.some((field) => (filters[field]?.length ?? 0) > 0) ||
+    filters.overdue === true ||
+    Boolean(filters.search)
+  );
+}
+
+/** The task fields filtering and sorting read; both API JSON and DB rows satisfy it. */
+export interface FilterableTask {
+  projectId: string;
+  title: string;
+  description: string | null;
+  status: TaskStatus;
+  priority: TaskPriority;
+  team: TaskTeam;
+  assignedTo: string | null;
+  position: number;
+  dueDate: string | null;
+  createdAt: string | Date;
+  updatedAt: string | Date;
+}
+
+const todayIso = () => new Date().toISOString().slice(0, 10);
+
+/** Client-side counterpart of the server query; `today` is `YYYY-MM-DD`. */
+export function applyTaskFilters<T extends FilterableTask>(
+  tasks: readonly T[],
+  filters: TaskFilters,
+  today: string = todayIso(),
+): T[] {
+  const search = filters.search?.toLowerCase();
+  return tasks.filter((task) => {
+    if (filters.status && !filters.status.includes(task.status)) return false;
+    if (filters.priority && !filters.priority.includes(task.priority)) return false;
+    if (filters.team && !filters.team.includes(task.team)) return false;
+    if (filters.projectId && !filters.projectId.includes(task.projectId)) return false;
+    if (filters.assignedTo) {
+      const matches =
+        task.assignedTo === null
+          ? filters.assignedTo.includes(UNASSIGNED)
+          : filters.assignedTo.includes(task.assignedTo);
+      if (!matches) return false;
+    }
+    if (filters.overdue && !(task.dueDate !== null && task.dueDate < today && task.status !== "done")) {
+      return false;
+    }
+    if (search) {
+      const haystack = `${task.title}\n${task.description ?? ""}`.toLowerCase();
+      if (!haystack.includes(search)) return false;
+    }
+    return true;
+  });
+}
+
+const PRIORITY_WEIGHT: Record<TaskPriority, number> = { low: 0, medium: 1, high: 2, urgent: 3 };
+
+const time = (value: string | Date) => (value instanceof Date ? value : new Date(value)).getTime();
+
+/** Comparator for `Array.prototype.sort`; tasks without a due date always sort last. */
+export function compareTasks(
+  sort: TaskSortField,
+  order: "asc" | "desc",
+): (a: FilterableTask, b: FilterableTask) => number {
+  const direction = order === "asc" ? 1 : -1;
+  const tieBreak = (a: FilterableTask, b: FilterableTask) => a.position - b.position;
+  return (a, b) => {
+    let result: number;
+    switch (sort) {
+      case "position":
+        result = a.position - b.position;
+        break;
+      case "priority":
+        result = PRIORITY_WEIGHT[a.priority] - PRIORITY_WEIGHT[b.priority];
+        break;
+      case "title":
+        result = a.title.localeCompare(b.title, undefined, { sensitivity: "base" });
+        break;
+      case "dueDate":
+        if (a.dueDate === null || b.dueDate === null) {
+          // Nulls last regardless of direction.
+          return a.dueDate === b.dueDate ? tieBreak(a, b) : a.dueDate === null ? 1 : -1;
+        }
+        result = a.dueDate < b.dueDate ? -1 : a.dueDate > b.dueDate ? 1 : 0;
+        break;
+      case "createdAt":
+        result = time(a.createdAt) - time(b.createdAt);
+        break;
+      case "updatedAt":
+        result = time(a.updatedAt) - time(b.updatedAt);
+        break;
+    }
+    return result === 0 ? tieBreak(a, b) : result * direction;
+  };
+}
