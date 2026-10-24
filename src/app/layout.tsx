@@ -1,7 +1,8 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Outfit, JetBrains_Mono } from "next/font/google";
 import Script from "next/script";
 import "./globals.css";
+import { Toaster } from "@/components/ui/sonner";
 
 const outfit = Outfit({
   variable: "--font-sans",
@@ -16,6 +17,11 @@ const jetbrainsMono = JetBrains_Mono({
 export const metadata: Metadata = {
   title: "plan.socket.agency",
   description: "Task management for Socket Agency",
+};
+
+export const viewport: Viewport = {
+  colorScheme: "dark",
+  themeColor: "#0A0A0C",
 };
 
 export default function RootLayout({
@@ -35,6 +41,7 @@ export default function RootLayout({
           strategy="afterInteractive"
         />
         {children}
+        <Toaster />
       </body>
     </html>
   );

@@ -1,0 +1,24 @@
+import { describe, expect, it } from "vitest";
+import * as config from "@/lib/task-config";
+import { taskPriorities, taskStatuses, taskTeams } from "@/db/schema";
+
+describe("task-config", () => {
+  it("labels and colors every team", () => {
+    expect(Object.keys(config.teamLabels).sort()).toEqual([...taskTeams].sort());
+    expect(Object.keys(config.teamColors).sort()).toEqual([...taskTeams].sort());
+    expect(config.teamLabels.agency).toBe("Agency");
+    expect(config.teamLabels.client).toBe("Client");
+  });
+
+  it("no longer exposes the old assignee tables", () => {
+    expect("assigneeLabels" in config).toBe(false);
+    expect("assigneeColors" in config).toBe(false);
+  });
+
+  it("covers every status and priority", () => {
+    expect(Object.keys(config.statusLabels).sort()).toEqual([...taskStatuses].sort());
+    expect(Object.keys(config.statusColors).sort()).toEqual([...taskStatuses].sort());
+    expect(Object.keys(config.priorityLabels).sort()).toEqual([...taskPriorities].sort());
+    expect(Object.keys(config.priorityColors).sort()).toEqual([...taskPriorities].sort());
+  });
+});

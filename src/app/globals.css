@@ -48,13 +48,15 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 
   /* socket.agency brand colors */
-  --color-brand: #C92A2A;
+  --color-brand: #D4453A;
   --color-brand-dark: #8B1E1E;
-  --color-brand-glow: #FF3333;
-  --color-surface-0: #0D0D0F;
-  --color-surface-1: #141418;
-  --color-surface-2: #1A1A1F;
-  --color-surface-3: #222228;
+  --color-brand-glow: #F0A868;
+  --color-ember: #D4453A;
+  --color-amber: #F0A868;
+  --color-surface-0: #0A0A0C;
+  --color-surface-1: #131316;
+  --color-surface-2: #1C1C21;
+  --color-surface-3: #252529;
 }
 
 :root {
@@ -94,37 +96,37 @@
 
 .dark {
   /* socket.agency dark palette */
-  --background: #0D0D0F;
-  --foreground: #F5F5F5;
-  --card: #141418;
-  --card-foreground: #F5F5F5;
-  --popover: #1A1A1F;
-  --popover-foreground: #F5F5F5;
-  --primary: #C92A2A;
+  --background: #0A0A0C;
+  --foreground: #F7F7F8;
+  --card: #131316;
+  --card-foreground: #F7F7F8;
+  --popover: #1C1C21;
+  --popover-foreground: #F7F7F8;
+  --primary: #D4453A;
   --primary-foreground: #FFFFFF;
-  --secondary: #1A1A1F;
+  --secondary: #1C1C21;
   --secondary-foreground: #E0E0E0;
-  --muted: #1A1A1F;
-  --muted-foreground: #808080;
-  --accent: #222228;
-  --accent-foreground: #F5F5F5;
+  --muted: #1C1C21;
+  --muted-foreground: #9494A0;
+  --accent: #252529;
+  --accent-foreground: #F7F7F8;
   --destructive: #DC2626;
-  --border: rgba(255, 255, 255, 0.08);
+  --border: rgba(255, 255, 255, 0.06);
   --input: rgba(255, 255, 255, 0.08);
-  --ring: #C92A2A;
-  --chart-1: #C92A2A;
-  --chart-2: #8B1E1E;
-  --chart-3: #666666;
-  --chart-4: #444444;
-  --chart-5: #222222;
-  --sidebar: #0D0D0F;
-  --sidebar-foreground: #F5F5F5;
-  --sidebar-primary: #C92A2A;
+  --ring: #D4453A;
+  --chart-1: #D4453A;
+  --chart-2: #F0A868;
+  --chart-3: #9494A0;
+  --chart-4: #55555F;
+  --chart-5: #252529;
+  --sidebar: #0A0A0C;
+  --sidebar-foreground: #F7F7F8;
+  --sidebar-primary: #D4453A;
   --sidebar-primary-foreground: #FFFFFF;
-  --sidebar-accent: #1A1A1F;
-  --sidebar-accent-foreground: #F5F5F5;
+  --sidebar-accent: #1C1C21;
+  --sidebar-accent-foreground: #F7F7F8;
   --sidebar-border: rgba(255, 255, 255, 0.06);
-  --sidebar-ring: #C92A2A;
+  --sidebar-ring: #D4453A;
 }
 
 @layer base {
@@ -142,22 +144,22 @@
 /* socket.agency brand utilities */
 @layer utilities {
   .text-gradient-brand {
-    background: linear-gradient(135deg, #F5F5F5 0%, #C92A2A 100%);
+    background: linear-gradient(135deg, #D4453A 0%, #F0A868 100%);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
     background-clip: text;
   }
 
   .glow-brand {
-    box-shadow: 0 0 20px rgba(201, 42, 42, 0.15);
+    box-shadow: 0 0 20px rgba(212, 69, 58, 0.15);
   }
 
   .glow-brand-strong {
-    box-shadow: 0 0 30px rgba(201, 42, 42, 0.3);
+    box-shadow: 0 0 30px rgba(212, 69, 58, 0.3);
   }
 
   .border-glow {
-    border-color: rgba(201, 42, 42, 0.2);
+    border-color: rgba(212, 69, 58, 0.2);
   }
 
   .bg-noise {

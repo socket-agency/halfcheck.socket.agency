@@ -1,4 +1,4 @@
-import type { TaskStatus, TaskPriority, TaskAssignee } from "@/lib/types";
+import type { TaskStatus, TaskPriority, TaskTeam } from "@/lib/types";
 
 export const statusLabels: Record<TaskStatus, string> = {
   backlog: "Backlog",
@@ -30,12 +30,12 @@ export const priorityColors: Record<TaskPriority, string> = {
   urgent: "#FF4444",
 };
 
-export const assigneeLabels: Record<TaskAssignee, string> = {
+export const teamLabels: Record<TaskTeam, string> = {
   agency: "Agency",
   client: "Client",
 };
 
-export const assigneeColors: Record<TaskAssignee, string> = {
+export const teamColors: Record<TaskTeam, string> = {
   agency: "#D4453A",
   client: "#F0A868",
 };
