@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { getBoardSummary } from "@/lib/data/summary";
-import { canCreateProject, canViewDashboard } from "@/lib/permissions";
+import { canCreateProject, canViewDashboard, isAgencyStaff } from "@/lib/permissions";
 import { countByLevel, stalenessConfig, stalenessHealth, stalenessLevels } from "@/lib/staleness";
 import { priorityColors, priorityLabels, statusColors, statusLabels, teamColors, teamLabels } from "@/lib/task-config";
 import { taskPriorities, taskStatuses, taskTeams } from "@/lib/types";
@@ -25,7 +25,10 @@ export default async function AgencyPage({ params }: { params: Promise<{ agencyS
     if (first) redirect(`/${ws.agency.slug}/${first.slug}`);
   }
 
-  const summary = await getBoardSummary({ agencyId: ws.agency.id });
+  // Agency staff see every project; a project-only manager sees just the projects they belong to.
+  const summary = await getBoardSummary(
+    isAgencyStaff(ws.role) ? { agencyId: ws.agency.id } : { projectIds: ws.projects.map((project) => project.id) },
+  );
   const slugById = new Map(ws.projects.map((project) => [project.id, project.slug]));
   const hrefFor = (task: { id: string; projectId: string }) => {
     const slug = slugById.get(task.projectId);

@@ -9,7 +9,8 @@ import { resolveProjectAccess } from "./access";
 import { DataError } from "./errors";
 import { agencyIdOfProject, deriveTeam, teamOf } from "./shared";
 
-export type TaskScope = { projectId: string } | { agencyId: string };
+/** One project, a whole agency, or an explicit list of projects (a viewer's reach when they are not agency staff). */
+export type TaskScope = { projectId: string } | { agencyId: string } | { projectIds: string[] };
 
 const POSITION_GAP = 1000;
 
@@ -19,8 +20,11 @@ function escapeLike(term: string): string {
   return term.replace(/[\\%_]/g, (c) => `\\${c}`);
 }
 
-function scopeCondition(scope: TaskScope): SQL {
+export function scopeCondition(scope: TaskScope): SQL {
   if ("projectId" in scope) return eq(tasks.projectId, scope.projectId);
+  if ("projectIds" in scope) {
+    return scope.projectIds.length > 0 ? inArray(tasks.projectId, scope.projectIds) : sql`false`;
+  }
   return inArray(
     tasks.projectId,
     db.select({ id: projects.id }).from(projects).where(eq(projects.agencyId, scope.agencyId)),

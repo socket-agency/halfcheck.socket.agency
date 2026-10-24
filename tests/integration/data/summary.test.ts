@@ -78,3 +78,27 @@ describe("getBoardSummary", () => {
     expect(summary.staleTasks).toEqual([]);
   });
 });
+
+describe("getBoardSummary with an explicit project list", () => {
+  it("counts only those projects and breaks down only those projects", async () => {
+    const ws = await createWorkspace();
+    const other = await createProject(ws.agency.id, { name: "Other" });
+    await createTask(ws.project.id, { title: "Mine", status: "done" });
+    await createTask(other.id, { title: "Theirs" });
+    await createTask(other.id, { title: "Theirs too", status: "done" });
+
+    const summary = await getBoardSummary({ projectIds: [ws.project.id] });
+    expect(summary.total).toBe(1);
+    expect(summary.done).toBe(1);
+    expect(summary.recentlyCompleted.map((t) => t.title)).toEqual(["Mine"]);
+    expect(summary.byProject?.map((p) => p.id)).toEqual([ws.project.id]);
+  });
+
+  it("is empty for an empty project list", async () => {
+    const ws = await createWorkspace();
+    await createTask(ws.project.id, { title: "Hidden" });
+    const summary = await getBoardSummary({ projectIds: [] });
+    expect(summary.total).toBe(0);
+    expect(summary.byProject).toEqual([]);
+  });
+});

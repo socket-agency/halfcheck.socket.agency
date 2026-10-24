@@ -335,3 +335,16 @@ describe("locateTask", () => {
     await expect(tasksData.locateTask(ws.owner.id, task.id)).resolves.toBeNull();
   });
 });
+
+describe("listTasks with an explicit project list", () => {
+  it("returns tasks from those projects only, and nothing for an empty list", async () => {
+    const ws = await createWorkspace();
+    const other = await createProject(ws.agency.id);
+    const mine = await createTask(ws.project.id, { title: "Mine" });
+    await createTask(other.id, { title: "Theirs" });
+
+    const listed = await listTasks({ projectIds: [ws.project.id] }, EMPTY_FILTERS);
+    expect(listed.map((t) => t.id)).toEqual([mine.id]);
+    await expect(listTasks({ projectIds: [] }, EMPTY_FILTERS)).resolves.toEqual([]);
+  });
+});

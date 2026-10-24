@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, inArray, lt, ne, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import { notDeleted, projects, tasks, users, type TaskPriority, type TaskStatus, type TaskTeam } from "@/db/schema";
-import type { TaskScope } from "./tasks";
+import { scopeCondition, type TaskScope } from "./tasks";
 
 export type StalenessLevel = "aging" | "stale" | "abandoned";
 
@@ -60,20 +60,13 @@ const count = sql<number>`count(*)`.mapWith(Number);
 const isOverdue = and(lt(tasks.dueDate, sql`current_date`), ne(tasks.status, "done"))!;
 const isDone = eq(tasks.status, "done");
 
-function scopeCondition(scope: TaskScope): SQL {
-  if ("projectId" in scope) return eq(tasks.projectId, scope.projectId);
-  return inArray(
-    tasks.projectId,
-    db.select({ id: projects.id }).from(projects).where(eq(projects.agencyId, scope.agencyId)),
-  );
-}
 
 async function groupCounts<K extends string>(where: SQL, column: typeof tasks.status | typeof tasks.priority | typeof tasks.team) {
   const rows = await db.select({ key: column, count }).from(tasks).where(where).groupBy(column);
   return Object.fromEntries(rows.map((r) => [r.key, r.count])) as Partial<Record<K, number>>;
 }
 
-async function projectBreakdown(agencyId: string): Promise<ProjectSummary[]> {
+async function projectBreakdown(where: SQL): Promise<ProjectSummary[]> {
   return db
     .select({
       id: projects.id,
@@ -85,7 +78,7 @@ async function projectBreakdown(agencyId: string): Promise<ProjectSummary[]> {
     })
     .from(projects)
     .leftJoin(tasks, and(eq(tasks.projectId, projects.id), notDeleted))
-    .where(eq(projects.agencyId, agencyId))
+    .where(where)
     .groupBy(projects.id)
     .orderBy(asc(projects.name), asc(projects.id));
 }
@@ -164,6 +157,9 @@ export async function getBoardSummary(scope: TaskScope): Promise<BoardSummary> {
     staleTasks,
     stalenessScore,
   };
-  if ("agencyId" in scope) summary.byProject = await projectBreakdown(scope.agencyId);
+  if ("agencyId" in scope) summary.byProject = await projectBreakdown(eq(projects.agencyId, scope.agencyId));
+  if ("projectIds" in scope) {
+    summary.byProject = scope.projectIds.length > 0 ? await projectBreakdown(inArray(projects.id, scope.projectIds)) : [];
+  }
   return summary;
 }
