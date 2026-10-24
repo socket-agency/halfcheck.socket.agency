@@ -1,3 +1,4 @@
+import { readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { RESERVED_AGENCY_SLUGS, RESERVED_PROJECT_SLUGS, SLUG_PATTERN, slugify } from "@/lib/slugs";
 import { agencySlugSchema, projectSlugSchema } from "@/lib/schemas/slug";
@@ -56,5 +57,21 @@ describe("projectSlugSchema", () => {
   it("does not reserve agency-level segments for projects", () => {
     expect(projectSlugSchema.safeParse("login").success).toBe(true);
     expect(agencySlugSchema.safeParse("settings").success).toBe(true);
+  });
+});
+
+describe("reserved project slugs cover every static route segment", () => {
+  const staticSegments = (dir: string) =>
+    readdirSync(dir, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && !entry.name.startsWith("[") && !entry.name.startsWith("_"))
+      .map((entry) => entry.name);
+
+  it.each([
+    "src/app/(workspace)/[agencySlug]",
+    "src/app/api/[agencySlug]",
+  ])("%s has no static segment a project slug could shadow", (dir) => {
+    for (const segment of staticSegments(dir)) {
+      expect(RESERVED_PROJECT_SLUGS).toContain(segment);
+    }
   });
 });

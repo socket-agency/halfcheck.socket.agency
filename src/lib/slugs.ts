@@ -35,6 +35,7 @@ export const RESERVED_PROJECT_SLUGS = [
   "dashboard",
   "new",
   "projects",
+  "conversations",
 ] as const;
 
 /** Derives a slug candidate from free text; may be empty if nothing usable remains. */
