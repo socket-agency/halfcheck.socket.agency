@@ -5,7 +5,9 @@ import {
   canChangeStatus,
   canCreateProject,
   canDeleteAttachment,
+  canDeleteProject,
   canDeleteTask,
+  canEditProject,
   canEditTask,
   canManageAgency,
   canManageApiKeys,
@@ -63,6 +65,14 @@ const MATRIX: Record<string, [(role: EffectiveRole) => boolean, Record<Effective
   "project members and clients": [
     canManageProjectMembers,
     { owner: true, manager: true, member: false, contributor: false, client: false },
+  ],
+  "edit project settings": [
+    canEditProject,
+    { owner: true, manager: true, member: false, contributor: false, client: false },
+  ],
+  "delete project": [
+    canDeleteProject,
+    { owner: true, manager: false, member: false, contributor: false, client: false },
   ],
   "agency-wide views": [
     isAgencyStaff,
