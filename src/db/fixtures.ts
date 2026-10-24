@@ -1,8 +1,7 @@
 import { sql } from "drizzle-orm";
-import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { apiKeyPrefix, hashApiKey } from "@/lib/api-keys";
 import { hashPassword } from "@/lib/password";
-import * as schema from "./schema";
+import type { Db } from "@/db";
 import {
   agencies,
   agencyMembers,
@@ -14,9 +13,6 @@ import {
   tasks,
   users,
 } from "./schema";
-
-/** Any Drizzle Postgres database (Neon in the app, PGlite in tests). */
-export type FixtureDb = PgDatabase<PgQueryResultHKT, typeof schema>;
 
 /** Accounts the seed creates; the E2E suite logs in with these. */
 export const FIXTURE_USERS = {
@@ -58,7 +54,7 @@ function memoizedHash(password: string): Promise<string> {
 }
 
 /** Empties every table in the public schema; keeps structure and migrations. */
-export async function truncateAllTables(db: FixtureDb): Promise<void> {
+export async function truncateAllTables(db: Db): Promise<void> {
   const result = (await db.execute(sql`
     select table_name from information_schema.tables
     where table_schema = 'public' and table_type = 'BASE TABLE'
@@ -73,7 +69,7 @@ export async function truncateAllTables(db: FixtureDb): Promise<void> {
  * Shared by the `seed` script and the test suites; does no logging and never
  * touches `process`.
  */
-export async function seedFixtures(db: FixtureDb): Promise<SeededFixtures> {
+export async function seedFixtures(db: Db): Promise<SeededFixtures> {
   const [acme] = await db
     .insert(agencies)
     .values({ name: "Acme Agency", slug: "acme" })

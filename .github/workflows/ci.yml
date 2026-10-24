@@ -74,6 +74,10 @@ jobs:
       UPSTASH_REDIS_REST_TOKEN: ci-token
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          # `next start` runs on Node; Neon transactions need its global WebSocket (22+).
+          node-version: 24
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest

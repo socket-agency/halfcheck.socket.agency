@@ -14,7 +14,7 @@ import {
 import { FIXTURE_API_KEY, FIXTURE_USERS, seedFixtures, type SeededFixtures } from "@/db/fixtures";
 import { hashApiKey } from "@/lib/api-keys";
 import { verifyPassword } from "@/lib/password";
-import { pgErrorCode } from "../../helpers/test-db";
+import { pgErrorCode } from "@/lib/http";
 
 async function countRows(table: typeof agencies | typeof users | typeof projects | typeof tasks) {
   const [row] = await db.select({ n: sql<number>`count(*)::int` }).from(table);

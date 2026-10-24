@@ -61,9 +61,3 @@ export async function truncateAll(db: TestDb): Promise<void> {
   await truncateAllTables(db);
 }
 
-/** Postgres SQLSTATE of a failed query, unwrapping drizzle's query error. */
-export function pgErrorCode(err: unknown): string | undefined {
-  const candidate = (err as { code?: unknown; cause?: { code?: unknown } }) ?? {};
-  const code = candidate.code ?? candidate.cause?.code;
-  return typeof code === "string" ? code : undefined;
-}
