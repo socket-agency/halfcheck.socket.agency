@@ -1,0 +1,37 @@
+import { expect, test } from "./fixtures";
+import { stamp } from "./helpers";
+
+test("a client only sees their own projects and never the agency pages", async ({ clientPage }) => {
+  await clientPage.goto("/");
+  await expect(clientPage).toHaveURL(/\/agencies$/);
+  await expect(clientPage.getByRole("link", { name: /Acme Agency/ })).toBeVisible();
+  await expect(clientPage.getByRole("link", { name: /Pixel Studio/ })).toBeVisible();
+
+  await clientPage.goto("/acme");
+  await expect(clientPage).toHaveURL(/\/acme\/website-redesign$/);
+  const nav = clientPage.getByRole("navigation", { name: "Agency" });
+  await expect(nav.getByRole("link", { name: "Dashboard" })).toHaveCount(0);
+  await expect(nav.getByRole("link", { name: "All tasks" })).toHaveCount(0);
+  await expect(nav.getByText("Client", { exact: true })).toBeVisible();
+
+  await clientPage.goto("/acme/members");
+  await expect(clientPage.getByRole("heading", { name: "Not available to you" })).toBeVisible();
+  const other = await clientPage.goto("/acme/mobile-app");
+  expect(other?.status()).toBe(404);
+});
+
+test("a client cannot drag or change status, and quick-adds into the backlog", async ({ clientPage }) => {
+  await clientPage.goto("/acme/website-redesign");
+  await expect(clientPage.getByRole("button", { name: /^Move / })).toHaveCount(0);
+
+  const title = `Client idea ${stamp()}`;
+  await clientPage.getByRole("button", { name: "New task" }).click();
+  await clientPage.getByLabel("Task title").fill(title);
+  await clientPage.getByRole("button", { name: "Add" }).click();
+  await expect(clientPage.getByRole("region", { name: "Backlog" }).getByText(title)).toBeVisible();
+
+  await clientPage.getByRole("button", { name: new RegExp(`^${title}`) }).click();
+  const dialog = clientPage.getByRole("dialog");
+  await expect(dialog).toContainText(title);
+  await expect(dialog.getByLabel("Status")).toHaveCount(0);
+});
