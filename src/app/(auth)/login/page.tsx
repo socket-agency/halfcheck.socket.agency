@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { safeNextPath } from "@/lib/next-path";
 import { LoginForm } from "./_components/login-form";
 
 export const metadata: Metadata = { title: "Sign in" };
@@ -12,7 +13,14 @@ function Wordmark({ className }: { className?: string }) {
   );
 }
 
-export default function LoginPage() {
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ next?: string | string[] }>;
+}) {
+  const { next } = await searchParams;
+  const nextPath = safeNextPath(Array.isArray(next) ? next[0] : next);
+
   return (
     <main className="flex flex-1 flex-col lg:flex-row">
       <section
@@ -30,7 +38,7 @@ export default function LoginPage() {
       <section className="bg-noise relative flex flex-1 items-center justify-center bg-card px-4 py-12 lg:max-w-[40%]">
         <div className="relative z-10 w-full max-w-sm">
           <Wordmark className="mb-10 block text-sm font-medium text-muted-foreground lg:hidden" />
-          <LoginForm />
+          <LoginForm nextPath={nextPath} />
           <Wordmark className="mt-12 hidden text-center text-xs text-muted-foreground/70 lg:block" />
         </div>
       </section>

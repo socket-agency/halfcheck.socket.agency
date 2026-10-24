@@ -1,0 +1,27 @@
+import { describe, expect, it } from "vitest";
+import { safeNextPath } from "@/lib/next-path";
+
+describe("safeNextPath", () => {
+  it("keeps a same-origin path with its query", () => {
+    expect(safeNextPath("/acme/website-redesign?priority=high")).toBe("/acme/website-redesign?priority=high");
+  });
+
+  it("falls back to the root when nothing was requested", () => {
+    expect(safeNextPath(null)).toBe("/");
+    expect(safeNextPath(undefined)).toBe("/");
+    expect(safeNextPath("")).toBe("/");
+  });
+
+  it("refuses anything that could leave the origin", () => {
+    expect(safeNextPath("https://evil.example/")).toBe("/");
+    expect(safeNextPath("//evil.example/acme")).toBe("/");
+    expect(safeNextPath("/\\evil.example")).toBe("/");
+    expect(safeNextPath("javascript:alert(1)")).toBe("/");
+    expect(safeNextPath("acme")).toBe("/");
+  });
+
+  it("never bounces back to the login page itself", () => {
+    expect(safeNextPath("/login")).toBe("/");
+    expect(safeNextPath("/login?next=%2Facme")).toBe("/");
+  });
+});

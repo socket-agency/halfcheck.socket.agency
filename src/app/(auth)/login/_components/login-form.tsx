@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ApiError, apiFetch } from "@/lib/api-client";
 
-export function LoginForm() {
+export function LoginForm({ nextPath }: { nextPath: string }) {
   const router = useRouter();
   const id = useId();
   const emailRef = useRef<HTMLInputElement>(null);
@@ -23,7 +23,7 @@ export function LoginForm() {
     setError(null);
     try {
       await apiFetch("/api/auth/login", { json: { email, password } });
-      router.replace("/");
+      router.replace(nextPath);
       router.refresh();
     } catch (failure) {
       setError(failure instanceof ApiError ? failure.message : "Sign-in failed. Try again.");
