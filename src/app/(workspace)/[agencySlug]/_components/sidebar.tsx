@@ -2,7 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, KeyRound, ListChecks, Plus, Settings, Users } from "lucide-react";
+import {
+  BarChart3,
+  KeyRound,
+  ListChecks,
+  Plus,
+  Settings,
+  Users,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SignOutButton } from "@/components/sign-out-button";
@@ -13,6 +20,7 @@ import {
   canCreateProject,
   canManageAgency,
   canManageApiKeys,
+  canManageProjectMembers,
   canViewDashboard,
   isAgencyStaff,
 } from "@/lib/permissions";
@@ -25,21 +33,30 @@ import { useWorkspace, type WorkspaceProject } from "./workspace-provider";
 function NavLink({
   href,
   exact = false,
+  isActive,
   children,
 }: {
   href: string;
   exact?: boolean;
+  /** Overrides the prefix match, for a parent link whose children have links of their own. */
+  isActive?: (pathname: string) => boolean;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
-  const active = exact ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
+  const active = isActive
+    ? isActive(pathname)
+    : exact
+      ? pathname === href
+      : pathname === href || pathname.startsWith(`${href}/`);
   return (
     <Link
       href={href}
       aria-current={active ? "page" : undefined}
       className={cn(
         "flex min-w-0 items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-sm outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50",
-        active ? "bg-primary/10 font-medium text-primary" : "text-muted-foreground hover:bg-accent hover:text-foreground",
+        active
+          ? "bg-primary/10 font-medium text-primary"
+          : "text-muted-foreground hover:bg-accent hover:text-foreground",
       )}
     >
       {children}
@@ -47,18 +64,47 @@ function NavLink({
   );
 }
 
-function ProjectLink({ agencySlug, project }: { agencySlug: string; project: WorkspaceProject }) {
+function ProjectLink({
+  agencySlug,
+  project,
+}: {
+  agencySlug: string;
+  project: WorkspaceProject;
+}) {
+  const pathname = usePathname();
+  const base = `/${agencySlug}/${project.slug}`;
+  const membersHref = `${base}/members`;
+  const inside = pathname === base || pathname.startsWith(`${base}/`);
+  const onMembers =
+    pathname === membersHref || pathname.startsWith(`${membersHref}/`);
+  const showMembers = inside && canManageProjectMembers(project.role);
   return (
-    <NavLink href={`/${agencySlug}/${project.slug}`}>
-      <span
-        aria-hidden
-        className="size-2 shrink-0 rounded-full"
-        style={{ backgroundColor: projectColor(project.slug) }}
-      />
-      <span className={cn("truncate", project.status === "archived" && "line-through decoration-muted-foreground/60")}>
-        {project.name}
-      </span>
-    </NavLink>
+    <>
+      <NavLink href={base} isActive={() => inside && !onMembers}>
+        <span
+          aria-hidden
+          className="size-2 shrink-0 rounded-full"
+          style={{ backgroundColor: projectColor(project.slug) }}
+        />
+        <span
+          className={cn(
+            "truncate",
+            project.status === "archived" &&
+              "line-through decoration-muted-foreground/60",
+          )}
+        >
+          {project.name}
+        </span>
+      </NavLink>
+      {showMembers ? (
+        <div className="ml-4 border-l border-border pl-2">
+          <NavLink href={membersHref}>
+            <Users aria-hidden className="size-3.5" strokeWidth={1.75} />
+            Members
+          </NavLink>
+        </div>
+      ) : null}
+    </>
   );
 }
 
@@ -73,13 +119,19 @@ export function Sidebar() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="space-y-3 px-3 pt-4">
-        <Link href="/" className="inline-block rounded-md px-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+        <Link
+          href="/"
+          className="inline-block rounded-md px-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        >
           <Wordmark className="text-base" />
         </Link>
         <AgencySwitcher />
       </div>
 
-      <nav aria-label="Agency" className="min-h-0 flex-1 overflow-y-auto px-3 py-4">
+      <nav
+        aria-label="Agency"
+        className="min-h-0 flex-1 overflow-y-auto px-3 py-4"
+      >
         {canViewDashboard(role) ? (
           <div className="space-y-0.5">
             <NavLink href={`/${agency.slug}`} exact>
@@ -111,15 +163,27 @@ export function Sidebar() {
           </div>
         ) : null}
 
-        <div role="group" aria-labelledby="sidebar-projects" className={cn("space-y-0.5", canViewDashboard(role) && "mt-6")}>
+        <div
+          role="group"
+          aria-labelledby="sidebar-projects"
+          className={cn("space-y-0.5", canViewDashboard(role) && "mt-6")}
+        >
           <div className="flex items-center justify-between px-2.5 pb-1">
-            <p id="sidebar-projects" className="text-xs font-medium text-muted-foreground">
+            <p
+              id="sidebar-projects"
+              className="text-xs font-medium text-muted-foreground"
+            >
               {staff ? "Projects" : "My projects"}
             </p>
             {canCreateProject(role) ? (
               <CreateProjectDialog
                 trigger={
-                  <Button variant="ghost" size="icon-xs" aria-label="New project" className="text-muted-foreground" />
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label="New project"
+                    className="text-muted-foreground"
+                  />
                 }
               >
                 <Plus />
@@ -129,10 +193,16 @@ export function Sidebar() {
             ) : null}
           </div>
           {projects.length === 0 ? (
-            <p className="px-2.5 py-1.5 text-sm text-muted-foreground">No projects yet.</p>
+            <p className="px-2.5 py-1.5 text-sm text-muted-foreground">
+              No projects yet.
+            </p>
           ) : null}
           {active.map((project) => (
-            <ProjectLink key={project.id} agencySlug={agency.slug} project={project} />
+            <ProjectLink
+              key={project.id}
+              agencySlug={agency.slug}
+              project={project}
+            />
           ))}
           {archived.length > 0 ? (
             <details className="pt-2">
@@ -140,7 +210,11 @@ export function Sidebar() {
                 Archived ({archived.length})
               </summary>
               {archived.map((project) => (
-                <ProjectLink key={project.id} agencySlug={agency.slug} project={project} />
+                <ProjectLink
+                  key={project.id}
+                  agencySlug={agency.slug}
+                  project={project}
+                />
               ))}
             </details>
           ) : null}
@@ -162,8 +236,12 @@ export function Sidebar() {
         >
           <UserAvatar name={user.name} avatarUrl={user.avatarUrl} size="sm" />
           <span className="min-w-0">
-            <span className="block truncate text-sm font-medium">{user.name}</span>
-            <span className="block truncate text-xs text-muted-foreground">Account</span>
+            <span className="block truncate text-sm font-medium">
+              {user.name}
+            </span>
+            <span className="block truncate text-xs text-muted-foreground">
+              Account
+            </span>
           </span>
         </Link>
         <SignOutButton className="shrink-0 px-2" />
