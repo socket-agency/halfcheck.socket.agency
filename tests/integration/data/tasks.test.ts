@@ -244,3 +244,31 @@ describe("moveTask", () => {
     expect(await moveTask(other.id, a.id, { status: "todo", afterId: null }, ws.owner.id)).toBeNull();
   });
 });
+
+describe("assignee and reviewer validation", () => {
+  it("rejects people who are not part of the project on create", async () => {
+    const { project, owner, outsider } = await createWorkspace();
+    const base = { title: "t", status: "backlog" as const, priority: "medium" as const };
+    await expect(createTaskData(project.id, { ...base, assignedTo: outsider.id }, owner.id)).rejects.toMatchObject({ code: "invalid" });
+    await expect(createTaskData(project.id, { ...base, reviewerId: outsider.id }, owner.id)).rejects.toMatchObject({ code: "invalid" });
+    expect(await listTasks({ projectId: project.id }, EMPTY_FILTERS)).toEqual([]);
+  });
+
+  it("rejects people who are not part of the project on update, keeping the task untouched", async () => {
+    const ws = await createWorkspace();
+    const stranger = (await createWorkspace()).member;
+    const task = await createTask(ws.project.id, { assignedTo: ws.member.id });
+    await expect(updateTask(ws.project.id, task.id, { assignedTo: stranger.id }, ws.owner.id)).rejects.toMatchObject({ code: "invalid" });
+    await expect(updateTask(ws.project.id, task.id, { reviewerId: ws.outsider.id }, ws.owner.id)).rejects.toMatchObject({ code: "invalid" });
+    expect((await getTask(ws.project.id, task.id))?.assignedTo).toBe(ws.member.id);
+    expect(await eventsFor(task.id)).toEqual([]);
+  });
+
+  it("accepts agency staff who are not on the project and clearing a field", async () => {
+    const ws = await createWorkspace();
+    const second = await createProject(ws.agency.id);
+    const task = await createTaskData(second.id, { title: "t", status: "backlog", priority: "low", assignedTo: ws.member.id }, ws.owner.id);
+    expect(task.assignedTo).toBe(ws.member.id);
+    expect((await updateTask(second.id, task.id, { assignedTo: null }, ws.owner.id))?.assignedTo).toBeNull();
+  });
+});

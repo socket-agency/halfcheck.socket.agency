@@ -6,7 +6,7 @@ import type { CreateTaskInput, MoveTaskInput, TaskFilters, UpdateTaskInput } fro
 import { UNASSIGNED } from "@/lib/schemas/task";
 import { logTaskChanges, logTaskEvent } from "@/lib/task-events";
 import { DataError } from "./errors";
-import { agencyIdOfProject, deriveTeam } from "./shared";
+import { agencyIdOfProject, deriveTeam, teamOf } from "./shared";
 
 export type TaskScope = { projectId: string } | { agencyId: string };
 
@@ -90,12 +90,27 @@ async function nextPosition(projectId: string, status: TaskStatus, executor: Exe
   return (row?.max ?? 0) + POSITION_GAP;
 }
 
+/** Only agency staff and project members can be assigned or asked to review. */
+async function assertProjectPerson(
+  agencyId: string,
+  projectId: string,
+  userId: string | null | undefined,
+  executor: Executor,
+): Promise<void> {
+  if (!userId) return;
+  if ((await teamOf(agencyId, projectId, userId, executor)) === null) {
+    throw new DataError("invalid", "That person is not part of this project");
+  }
+}
+
 /** Appends the task to the bottom of its column and derives `team` from the assignee. */
 export async function createTask(projectId: string, input: CreateTaskInput, actorId: string): Promise<Task> {
   const agencyId = await agencyIdOfProject(projectId);
   if (!agencyId) throw new DataError("not_found", "Project not found");
 
   return db.transaction(async (tx) => {
+    await assertProjectPerson(agencyId, projectId, input.assignedTo, tx);
+    await assertProjectPerson(agencyId, projectId, input.reviewerId, tx);
     const team = input.team ?? (await deriveTeam(agencyId, projectId, input.assignedTo, tx));
     const [task] = await tx
       .insert(tasks)
@@ -148,9 +163,13 @@ export async function updateTask(
     for (const [key, value] of Object.entries(input)) {
       if (value !== undefined) (updates as Record<string, unknown>)[key] = value;
     }
-    if (input.assignedTo !== undefined && input.team === undefined) {
-      const agencyId = await agencyIdOfProject(projectId, tx);
-      if (agencyId) updates.team = await deriveTeam(agencyId, projectId, input.assignedTo, tx);
+    if (input.assignedTo !== undefined || input.reviewerId !== undefined) {
+      const agencyId = (await agencyIdOfProject(projectId, tx))!;
+      await assertProjectPerson(agencyId, projectId, input.assignedTo, tx);
+      await assertProjectPerson(agencyId, projectId, input.reviewerId, tx);
+      if (input.assignedTo !== undefined && input.team === undefined) {
+        updates.team = await deriveTeam(agencyId, projectId, input.assignedTo, tx);
+      }
     }
 
     const [task] = await tx
