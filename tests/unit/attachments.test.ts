@@ -4,7 +4,9 @@ import {
   MAX_ATTACHMENT_BYTES,
   attachmentPathPrefix,
   blobPathname,
+  downloadHeaders,
   isVercelBlobUrl,
+  uploadTokenOptions,
 } from "@/lib/attachments";
 
 const TASK = "20000000-0000-4000-a000-000000000001";
@@ -61,5 +63,41 @@ describe("blobPathname", () => {
 
   it("is null for anything that is not a store URL", () => {
     expect(blobPathname("https://evil.example.com/tasks/x/f.pdf")).toBeNull();
+  });
+});
+
+describe("uploadTokenOptions", () => {
+  it("issues a token limited to the task folder with the shared size and type policy", () => {
+    expect(uploadTokenOptions(TASK, `tasks/${TASK}/photo.png`)).toEqual({
+      allowedContentTypes: [...ALLOWED_CONTENT_TYPES],
+      maximumSizeInBytes: MAX_ATTACHMENT_BYTES,
+      addRandomSuffix: true,
+    });
+  });
+
+  it.each([`tasks/other/photo.png`, `photo.png`, `../tasks/${TASK}/photo.png`, `tasks/${TASK}`])(
+    "refuses to sign an upload outside the task folder: %s",
+    (pathname) => {
+      expect(() => uploadTokenOptions(TASK, pathname)).toThrow(/task folder/);
+    },
+  );
+});
+
+describe("downloadHeaders", () => {
+  it("serves images inline inside a sandbox so a crafted file cannot script the app origin", () => {
+    expect(downloadHeaders({ contentType: "image/png", filename: "a b.png" })).toEqual({
+      "Content-Type": "image/png",
+      "Content-Disposition": "inline; filename*=UTF-8''a%20b.png",
+      "Content-Security-Policy": "sandbox; default-src 'none'",
+      "X-Content-Type-Options": "nosniff",
+      "Cache-Control": "private, max-age=3600",
+    });
+  });
+
+  it("forces a download for everything else", () => {
+    const headers = downloadHeaders({ contentType: "application/pdf", filename: "r.pdf" });
+    expect(headers["Content-Disposition"]).toBe("attachment; filename*=UTF-8''r.pdf");
+    expect(headers["Content-Security-Policy"]).toBe("sandbox; default-src 'none'");
+    expect(headers["X-Content-Type-Options"]).toBe("nosniff");
   });
 });

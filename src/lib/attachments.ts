@@ -45,3 +45,31 @@ export function blobPathname(url: string): string | null {
   if (!isVercelBlobUrl(url)) return null;
   return decodeURIComponent(new URL(url).pathname.slice(1));
 }
+
+/** Client token policy for one upload: refuses any destination outside the task folder. */
+export function uploadTokenOptions(taskId: string, pathname: string) {
+  const prefix = attachmentPathPrefix(taskId);
+  if (!pathname.startsWith(prefix) || pathname.length === prefix.length) {
+    throw new Error("Uploads must go to the task folder");
+  }
+  return {
+    allowedContentTypes: [...ALLOWED_CONTENT_TYPES],
+    maximumSizeInBytes: MAX_ATTACHMENT_BYTES,
+    addRandomSuffix: true,
+  };
+}
+
+/**
+ * Response headers for serving a stored file from the app origin. Images render inline
+ * but sandboxed; everything else downloads. Nothing served here may run scripts.
+ */
+export function downloadHeaders(attachment: { contentType: string; filename: string }): Record<string, string> {
+  const disposition = attachment.contentType.startsWith("image/") ? "inline" : "attachment";
+  return {
+    "Content-Type": attachment.contentType,
+    "Content-Disposition": `${disposition}; filename*=UTF-8''${encodeURIComponent(attachment.filename)}`,
+    "Content-Security-Policy": "sandbox; default-src 'none'",
+    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": "private, max-age=3600",
+  };
+}

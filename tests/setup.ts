@@ -18,7 +18,8 @@ vi.mock("@/db", async () => ({ db: await getSharedDb() }));
 
 // External services: never reached from tests. Individual tests can assert on
 // or override these mocks via `vi.mocked(...)`.
-vi.mock("@vercel/blob", () => ({
+vi.mock("@vercel/blob", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@vercel/blob")>()),
   put: vi.fn(),
   del: vi.fn(async () => undefined),
   head: vi.fn(),
