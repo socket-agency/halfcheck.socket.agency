@@ -1,8 +1,10 @@
-/** Seeded accounts the E2E suite logs in as. Must match `src/db/seed.ts`. */
+import { FIXTURE_USERS } from "@/db/fixtures";
+
+/** Seeded accounts the E2E suite logs in as, one per role under test. */
 export const E2E_USERS = {
-  owner: { email: "admin@socket.agency", password: "admin123" },
-  member: { email: "jane@socket.agency", password: "member123" },
-  client: { email: "alice@example.com", password: "client123" },
+  owner: FIXTURE_USERS.owner,
+  member: FIXTURE_USERS.member,
+  client: FIXTURE_USERS.alice,
 } as const;
 
 export type E2ERole = keyof typeof E2E_USERS;

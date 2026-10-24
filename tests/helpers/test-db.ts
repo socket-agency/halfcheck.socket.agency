@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
-import { sql } from "drizzle-orm";
 import * as schema from "@/db/schema";
+import { truncateAllTables } from "@/db/fixtures";
 
 const MIGRATIONS_DIR = path.resolve(__dirname, "../../drizzle");
 
@@ -58,11 +58,12 @@ export async function createTestDb(options: { upToTag?: string } = {}) {
 
 /** Empties every table in the public schema; keeps structure and migrations. */
 export async function truncateAll(db: TestDb): Promise<void> {
-  const result = await db.execute<{ table_name: string }>(sql`
-    select table_name from information_schema.tables
-    where table_schema = 'public' and table_type = 'BASE TABLE'
-  `);
-  const names = result.rows.map((r: { table_name: string }) => `"${r.table_name}"`);
-  if (names.length === 0) return;
-  await db.execute(sql.raw(`TRUNCATE ${names.join(", ")} RESTART IDENTITY CASCADE`));
+  await truncateAllTables(db);
+}
+
+/** Postgres SQLSTATE of a failed query, unwrapping drizzle's query error. */
+export function pgErrorCode(err: unknown): string | undefined {
+  const candidate = (err as { code?: unknown; cause?: { code?: unknown } }) ?? {};
+  const code = candidate.code ?? candidate.cause?.code;
+  return typeof code === "string" ? code : undefined;
 }
