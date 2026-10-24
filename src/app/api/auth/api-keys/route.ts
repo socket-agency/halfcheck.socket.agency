@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { apiKeys, userRoles } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { requireOwner } from "@/lib/api-auth";
-import { generateApiKey } from "@/lib/mcp/auth";
+import { generateApiKey } from "@/lib/api-keys";
 
 const createKeySchema = z.object({
   name: z.string().min(1).max(100),

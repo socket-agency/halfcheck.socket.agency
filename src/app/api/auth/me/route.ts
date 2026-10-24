@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/db";
 import { users, DEFAULT_NOTIFICATION_PREFS } from "@/db/schema";
-import { getCurrentUser, verifyPassword } from "@/lib/auth";
+import { getCurrentUser } from "@/lib/auth";
+import { verifyPassword } from "@/lib/password";
 import { requireAuth } from "@/lib/api-auth";
 import { eq, and, ne } from "drizzle-orm";
 

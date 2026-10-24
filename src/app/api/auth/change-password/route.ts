@@ -4,11 +4,10 @@ import { db } from "@/db";
 import { users } from "@/db/schema";
 import { requireAuth } from "@/lib/api-auth";
 import {
-  hashPassword,
-  verifyPassword,
   invalidateUserSessions,
   createSession,
 } from "@/lib/auth";
+import { hashPassword, verifyPassword } from "@/lib/password";
 import { eq } from "drizzle-orm";
 
 const changePasswordSchema = z.object({

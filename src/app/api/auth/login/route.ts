@@ -3,7 +3,8 @@ import { z } from "zod";
 import { db } from "@/db";
 import { users, DEFAULT_NOTIFICATION_PREFS } from "@/db/schema";
 import { eq } from "drizzle-orm";
-import { verifyPassword, hashPassword, createSession } from "@/lib/auth";
+import { createSession } from "@/lib/auth";
+import { hashPassword, verifyPassword } from "@/lib/password";
 import { loginLimiter } from "@/lib/rate-limit";
 
 const loginSchema = z.object({

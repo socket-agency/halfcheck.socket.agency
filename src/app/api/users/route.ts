@@ -3,7 +3,8 @@ import { z } from "zod";
 import { db } from "@/db";
 import { users, userRoles } from "@/db/schema";
 import { requireOwner } from "@/lib/api-auth";
-import { hashPassword, invalidateUserSessions } from "@/lib/auth";
+import { invalidateUserSessions } from "@/lib/auth";
+import { hashPassword } from "@/lib/password";
 import { and, eq } from "drizzle-orm";
 
 const createUserSchema = z.object({

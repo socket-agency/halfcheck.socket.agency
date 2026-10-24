@@ -1,5 +1,4 @@
 import { SignJWT, jwtVerify } from "jose";
-import { hash, verify } from "@node-rs/argon2";
 import { cookies } from "next/headers";
 import { db } from "@/db";
 import { users, type User, type UserRole, type SafeUser } from "@/db/schema";
@@ -13,22 +12,6 @@ export interface SessionPayload {
   userId: string;
   role: UserRole;
   tokenVersion: number;
-}
-
-export async function hashPassword(password: string): Promise<string> {
-  return hash(password, {
-    memoryCost: 65536, // 64 MiB
-    timeCost: 3,
-    parallelism: 1,
-    algorithm: 2, // Argon2id
-  });
-}
-
-export async function verifyPassword(
-  hashed: string,
-  password: string
-): Promise<boolean> {
-  return verify(hashed, password);
 }
 
 export async function createSession(
