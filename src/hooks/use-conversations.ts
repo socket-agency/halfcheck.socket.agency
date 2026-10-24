@@ -1,90 +1,73 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { UIMessage } from "ai";
+import { ApiError, apiFetch } from "@/lib/api-client";
+import { toUIMessages, type StoredChatMessage } from "@/lib/chat-scope";
 
-export type ConversationSummary = {
+export interface ConversationSummary {
   id: string;
   title: string | null;
   createdAt: string;
   updatedAt: string;
-};
+}
 
-export function useConversations() {
+const base = (agencySlug: string) => `/api/${encodeURIComponent(agencySlug)}/conversations`;
+
+/** The viewer's chats in one agency: list, open one, forget one. */
+export function useConversations(agencySlug: string) {
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeId, setActiveId] = useState<string | null>(null);
-  const [activeMessages, setActiveMessages] = useState<UIMessage[]>([]);
-  const [loadingMessages, setLoadingMessages] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const fetchConversations = useCallback(async () => {
+  const refresh = useCallback(async () => {
     try {
-      const res = await fetch("/api/conversations");
-      if (!res.ok) throw new Error("Failed to fetch conversations");
-      const data = await res.json();
-      setConversations(data);
-    } catch (error) {
-      console.error("Failed to fetch conversations:", error);
+      const data = await apiFetch<{ conversations: ConversationSummary[] }>(base(agencySlug));
+      setConversations(data.conversations);
+      setError(null);
+    } catch (failure) {
+      setError(failure instanceof ApiError ? failure.message : "Could not load your chats");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [agencySlug]);
 
   useEffect(() => {
-    fetchConversations();
-  }, [fetchConversations]);
-
-  const loadMessages = useCallback(async (conversationId: string) => {
-    setLoadingMessages(true);
-    try {
-      const res = await fetch(
-        `/api/conversations/${conversationId}/messages`,
-      );
-      if (!res.ok) throw new Error("Failed to load messages");
-      const data: UIMessage[] = await res.json();
-      setActiveId(conversationId);
-      setActiveMessages(data);
-    } catch (error) {
-      console.error("Failed to load messages:", error);
-    } finally {
-      setLoadingMessages(false);
-    }
-  }, []);
-
-  const deleteConversation = useCallback(
-    async (conversationId: string) => {
-      const res = await fetch(`/api/conversations/${conversationId}`, {
-        method: "DELETE",
+    let active = true;
+    apiFetch<{ conversations: ConversationSummary[] }>(base(agencySlug))
+      .then((data) => {
+        if (!active) return;
+        setConversations(data.conversations);
+        setError(null);
+      })
+      .catch((failure: unknown) => {
+        if (active) setError(failure instanceof ApiError ? failure.message : "Could not load your chats");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
       });
-      if (!res.ok) throw new Error("Failed to delete conversation");
-      setConversations((prev) =>
-        prev.filter((c) => c.id !== conversationId),
+    return () => {
+      active = false;
+    };
+  }, [agencySlug]);
+
+  const loadMessages = useCallback(
+    async (conversationId: string): Promise<UIMessage[]> => {
+      const data = await apiFetch<{ messages: StoredChatMessage[] }>(
+        `${base(agencySlug)}/${encodeURIComponent(conversationId)}/messages`,
       );
-      if (activeId === conversationId) {
-        setActiveId(null);
-        setActiveMessages([]);
-      }
+      return toUIMessages(data.messages);
     },
-    [activeId],
+    [agencySlug],
   );
 
-  const createNew = useCallback(() => {
-    const newId = crypto.randomUUID();
-    setActiveId(newId);
-    setActiveMessages([]);
-    return newId;
-  }, []);
+  const remove = useCallback(
+    async (conversationId: string) => {
+      await apiFetch(`${base(agencySlug)}/${encodeURIComponent(conversationId)}`, { method: "DELETE" });
+      setConversations((current) => current.filter((conversation) => conversation.id !== conversationId));
+    },
+    [agencySlug],
+  );
 
-  return {
-    conversations,
-    loading,
-    activeId,
-    activeMessages,
-    loadingMessages,
-    fetchConversations,
-    loadMessages,
-    deleteConversation,
-    createNew,
-    setActiveId,
-  };
+  return { conversations, loading, error, refresh, loadMessages, remove };
 }
