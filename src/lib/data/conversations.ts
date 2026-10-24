@@ -32,6 +32,17 @@ export async function appendMessage(conversationId: string, message: StoredMessa
   await db.update(conversations).set({ updatedAt: new Date() }).where(eq(conversations.id, conversationId));
 }
 
+/** Deletes every message stored after the given one, so a retried turn replaces what followed it. */
+export async function deleteMessagesAfter(conversationId: string, messageId: string): Promise<void> {
+  const after = db
+    .select({ seq: chatMessages.seq })
+    .from(chatMessages)
+    .where(and(eq(chatMessages.conversationId, conversationId), eq(chatMessages.id, messageId)));
+  await db
+    .delete(chatMessages)
+    .where(and(eq(chatMessages.conversationId, conversationId), sql`${chatMessages.seq} > (${after})`));
+}
+
 export async function listMessages(conversationId: string): Promise<StoredMessage[]> {
   return db
     .select({ id: chatMessages.id, role: chatMessages.role, parts: chatMessages.parts })

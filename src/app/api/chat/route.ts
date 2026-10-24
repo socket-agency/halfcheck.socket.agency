@@ -5,7 +5,7 @@ import { getModel } from "@/lib/ai/model";
 import { getSystemPrompt } from "@/lib/ai/system-prompt";
 import { getTools } from "@/lib/ai/tools";
 import { requireAuth } from "@/lib/api-auth";
-import { appendMessage, ensureConversation, listMessages } from "@/lib/data/conversations";
+import { appendMessage, deleteMessagesAfter, ensureConversation, listMessages } from "@/lib/data/conversations";
 import { isDataError } from "@/lib/data/errors";
 import { dataErrorResponse, jsonError, parseJson } from "@/lib/http";
 import { chatLimiter } from "@/lib/rate-limit";
@@ -36,16 +36,22 @@ export async function POST(request: Request) {
   const ctx = await resolveChatContext(userId, agencySlug, projectSlug);
   if (!ctx) return jsonError(404, "Not found");
 
+  let conversation;
   try {
-    await ensureConversation(id, ctx.agency.id, userId);
+    conversation = await ensureConversation(id, ctx.agency.id, userId);
   } catch (err) {
     if (isDataError(err)) return dataErrorResponse(err);
     throw err;
   }
+  const needsTitle = conversation.title === null;
 
-  const history = (await listMessages(id)) as unknown as UIMessage[];
-  const isNewConversation = history.length === 0;
-  await appendMessage(id, { id: message.id, role: "user", parts: message.parts });
+  // A message id we already hold is a retry of that turn: whatever followed it (a failed or
+  // partial reply) is discarded so the stored transcript matches what the person sees.
+  const stored = (await listMessages(id)) as unknown as UIMessage[];
+  const replayAt = stored.findIndex((m) => m.id === message.id);
+  const history = replayAt === -1 ? stored : stored.slice(0, replayAt);
+  if (replayAt === -1) await appendMessage(id, { id: message.id, role: "user", parts: message.parts });
+  else await deleteMessagesAfter(id, message.id);
   const messages: UIMessage[] = [...history, message as UIMessage];
 
   const result = streamText({
@@ -62,7 +68,7 @@ export async function POST(request: Request) {
     onFinish: async ({ responseMessage }) => {
       try {
         await appendMessage(id, { id: responseMessage.id, role: responseMessage.role, parts: responseMessage.parts });
-        if (isNewConversation) {
+        if (needsTitle) {
           const firstText = message.parts.map((p) => p.text).join("\n");
           await generateConversationTitle(id, firstText);
         }

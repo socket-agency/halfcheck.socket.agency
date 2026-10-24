@@ -117,6 +117,23 @@ describe("POST /api/chat", () => {
     expect(roles).toEqual(["system", "user", "assistant", "user"]);
   });
 
+  it("retrying a turn feeds the user message once and replaces the failed reply", async () => {
+    const ws = await createWorkspace();
+    model.doStream.mockImplementation(textReply("first try"));
+    model.doGenerate.mockImplementation(titleReply);
+    await settle(await send(ws, ws.owner, { message: userMessage("first", "m-1") }), async () => (await listMessages(CHAT_ID)).length === 2);
+
+    model.doStream.mockImplementation(textReply("second try"));
+    const retried = await send(ws, ws.owner, { message: userMessage("first", "m-1") });
+    expect(retried.status).toBe(200);
+    await settle(retried, async () => JSON.stringify(await listMessages(CHAT_ID)).includes("second try"));
+
+    expect(lastCall().prompt.map((m: { role: string }) => m.role)).toEqual(["system", "user"]);
+    const stored = await listMessages(CHAT_ID);
+    expect(stored.map((m) => m.role)).toEqual(["user", "assistant"]);
+    expect(JSON.stringify(stored)).not.toContain("first try");
+  });
+
   it("offers each role its own tools", async () => {
     const ws = await createWorkspace();
     model.doStream.mockImplementation(textReply("ok"));
