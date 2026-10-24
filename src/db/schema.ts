@@ -8,22 +8,27 @@ import {
   timestamp,
   jsonb,
   index,
+  unique,
+  check,
 } from "drizzle-orm/pg-core";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
-export const userRoles = ["owner", "client"] as const;
-export type UserRole = (typeof userRoles)[number];
+/** DB-level guard mirroring a TypeScript enum column. */
+const enumCheck = (name: string, column: string, values: readonly string[]) =>
+  check(name, sql.raw(`"${column}" IN (${values.map((v) => `'${v}'`).join(", ")})`));
 
-export interface NotificationPrefs {
-  emailEnabled: boolean;
-  digestIntervalHours: number | null;
-  digestHourUtc: number;
-}
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
 
-export const DEFAULT_NOTIFICATION_PREFS: Record<UserRole, NotificationPrefs> = {
-  owner: { emailEnabled: true, digestIntervalHours: null, digestHourUtc: 9 },
-  client: { emailEnabled: false, digestIntervalHours: 24, digestHourUtc: 9 },
-};
+export const agencyRoles = ["owner", "member"] as const;
+export type AgencyRole = (typeof agencyRoles)[number];
+
+export const projectRoles = ["manager", "contributor", "client"] as const;
+export type ProjectRole = (typeof projectRoles)[number];
+
+export const projectStatuses = ["active", "archived"] as const;
+export type ProjectStatus = (typeof projectStatuses)[number];
 
 export const taskStatuses = [
   "backlog",
@@ -37,118 +42,14 @@ export type TaskStatus = (typeof taskStatuses)[number];
 export const taskPriorities = ["low", "medium", "high", "urgent"] as const;
 export type TaskPriority = (typeof taskPriorities)[number];
 
-export const taskAssignees = ["agency", "client"] as const;
-export type TaskAssignee = (typeof taskAssignees)[number];
+export const taskTeams = ["agency", "client"] as const;
+export type TaskTeam = (typeof taskTeams)[number];
 
-export const users = pgTable("users", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  name: text("name").notNull(),
-  email: text("email").notNull().unique(),
-  password: text("password").notNull(),
-  role: text("role", { enum: userRoles }).notNull().default("client"),
-  notificationPrefs: jsonb("notification_prefs").$type<NotificationPrefs>(),
-  lastDigestSentAt: timestamp("last_digest_sent_at", { withTimezone: true }),
-  tokenVersion: integer("token_version").default(0).notNull(),
-  isDeleted: boolean("is_deleted").notNull().default(false),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-});
-
-export const tasks = pgTable("tasks", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  title: text("title").notNull(),
-  description: text("description"),
-  status: text("status", { enum: taskStatuses }).notNull().default("backlog"),
-  priority: text("priority", { enum: taskPriorities })
-    .notNull()
-    .default("medium"),
-  assignee: text("assignee", { enum: taskAssignees })
-    .notNull()
-    .default("agency"),
-  reviewer: text("reviewer", { enum: taskAssignees }),
-  position: integer("position").notNull().default(0),
-  dueDate: date("due_date"),
-  createdBy: uuid("created_by").references(() => users.id),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true })
-    .notNull()
-    .defaultNow()
-    .$onUpdate(() => new Date()),
-  isDeleted: boolean("is_deleted").notNull().default(false),
-  deletedAt: timestamp("deleted_at", { withTimezone: true }),
-});
-
-/** Reusable filter to exclude soft-deleted tasks from queries. */
-export const notDeleted = eq(tasks.isDeleted, false);
-
-export const comments = pgTable("comments", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  taskId: uuid("task_id")
-    .notNull()
-    .references(() => tasks.id, { onDelete: "cascade" }),
-  authorId: uuid("author_id")
-    .notNull()
-    .references(() => users.id),
-  body: text("body").notNull(),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-});
-
-export const attachments = pgTable("attachments", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  taskId: uuid("task_id")
-    .notNull()
-    .references(() => tasks.id, { onDelete: "cascade" }),
-  uploadedBy: uuid("uploaded_by")
-    .notNull()
-    .references(() => users.id),
-  url: text("url").notNull(),
-  pathname: text("pathname").notNull(),
-  filename: text("filename").notNull(),
-  contentType: text("content_type").notNull(),
-  size: integer("size").notNull(),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-});
-
-export const apiKeys = pgTable("api_keys", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  userId: uuid("user_id")
-    .notNull()
-    .references(() => users.id, { onDelete: "cascade" }),
-  name: text("name").notNull(),
-  keyHash: text("key_hash").notNull().unique(),
-  keyPrefix: text("key_prefix").notNull(),
-  role: text("role", { enum: userRoles }).notNull(),
-  lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-  expiresAt: timestamp("expires_at", { withTimezone: true }),
-});
+export const viewScopes = ["project", "agency", "global"] as const;
+export type ViewScope = (typeof viewScopes)[number];
 
 export const emailTypes = ["event", "digest"] as const;
 export type EmailType = (typeof emailTypes)[number];
-
-export const sentEmails = pgTable("sent_emails", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  userId: uuid("user_id")
-    .notNull()
-    .references(() => users.id, { onDelete: "cascade" }),
-  type: text("type", { enum: emailTypes }).notNull(),
-  subject: text("subject").notNull(),
-  resendId: text("resend_id"),
-  taskId: uuid("task_id").references(() => tasks.id, { onDelete: "set null" }),
-  eventType: text("event_type"),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-});
 
 export const taskEventTypes = [
   "task_created",
@@ -166,6 +67,215 @@ export const taskEventTypes = [
 ] as const;
 export type TaskEventType = (typeof taskEventTypes)[number];
 
+export const messageRoles = ["user", "assistant", "system"] as const;
+export type MessageRole = (typeof messageRoles)[number];
+
+// ---------------------------------------------------------------------------
+// Tables — Multi-tenant hierarchy: Agency → Project → Task
+// ---------------------------------------------------------------------------
+
+export const agencies = pgTable("agencies", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  slug: text("slug").notNull().unique(),
+  logoUrl: text("logo_url"),
+  anthropicApiKey: text("anthropic_api_key"),
+  allowClientApiKeys: boolean("allow_client_api_keys").notNull().default(true),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date()),
+});
+
+export const agencyMembers = pgTable(
+  "agency_members",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    agencyId: uuid("agency_id")
+      .notNull()
+      .references(() => agencies.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    role: text("role", { enum: agencyRoles }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    unique("agency_members_agency_user").on(table.agencyId, table.userId),
+    index("agency_members_user_id_idx").on(table.userId),
+    enumCheck("agency_members_role_check", "role", agencyRoles),
+  ],
+);
+
+export const projects = pgTable(
+  "projects",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    agencyId: uuid("agency_id")
+      .notNull()
+      .references(() => agencies.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    slug: text("slug").notNull(),
+    description: text("description"),
+    status: text("status", { enum: projectStatuses })
+      .notNull()
+      .default("active"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    unique("projects_agency_slug").on(table.agencyId, table.slug),
+    enumCheck("projects_status_check", "status", projectStatuses),
+  ],
+);
+
+export const projectMembers = pgTable(
+  "project_members",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    role: text("role", { enum: projectRoles }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    unique("project_members_project_user").on(table.projectId, table.userId),
+    index("project_members_user_id_idx").on(table.userId),
+    enumCheck("project_members_role_check", "role", projectRoles),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// Users — global identity, no inherent role (roles are per-agency/project)
+// ---------------------------------------------------------------------------
+
+export const users = pgTable("users", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  email: text("email").notNull().unique(),
+  password: text("password").notNull(),
+  avatarUrl: text("avatar_url"),
+  lastActiveAgencyId: uuid("last_active_agency_id").references(
+    () => agencies.id,
+    { onDelete: "set null" },
+  ),
+  tokenVersion: integer("token_version").default(0).notNull(),
+  isDeleted: boolean("is_deleted").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+// ---------------------------------------------------------------------------
+// Tasks — belong to a project
+// ---------------------------------------------------------------------------
+
+export const tasks = pgTable(
+  "tasks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    description: text("description"),
+    status: text("status", { enum: taskStatuses }).notNull().default("backlog"),
+    priority: text("priority", { enum: taskPriorities })
+      .notNull()
+      .default("medium"),
+    assignedTo: uuid("assigned_to").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    team: text("team", { enum: taskTeams }).notNull().default("agency"),
+    reviewerId: uuid("reviewer_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    position: integer("position").notNull().default(0),
+    dueDate: date("due_date"),
+    createdBy: uuid("created_by").references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+    isDeleted: boolean("is_deleted").notNull().default(false),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (table) => [
+    index("tasks_project_id_idx").on(table.projectId),
+    index("tasks_project_status_position_idx").on(
+      table.projectId,
+      table.status,
+      table.position,
+    ),
+    enumCheck("tasks_status_check", "status", taskStatuses),
+    enumCheck("tasks_priority_check", "priority", taskPriorities),
+    enumCheck("tasks_team_check", "team", taskTeams),
+  ],
+);
+
+/** Reusable filter to exclude soft-deleted tasks from queries. */
+export const notDeleted = eq(tasks.isDeleted, false);
+
+// ---------------------------------------------------------------------------
+// Task-related tables (unchanged structure, just references)
+// ---------------------------------------------------------------------------
+
+export const comments = pgTable("comments", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  taskId: uuid("task_id")
+    .notNull()
+    .references(() => tasks.id, { onDelete: "cascade" }),
+  authorId: uuid("author_id")
+    .notNull()
+    .references(() => users.id),
+  body: text("body").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+export const attachments = pgTable(
+  "attachments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    taskId: uuid("task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    uploadedBy: uuid("uploaded_by")
+      .notNull()
+      .references(() => users.id),
+    url: text("url").notNull(),
+    pathname: text("pathname").notNull(),
+    filename: text("filename").notNull(),
+    contentType: text("content_type").notNull(),
+    size: integer("size").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  // One blob can be registered once: blocks re-registering another task's file.
+  (table) => [unique("attachments_url_unique").on(table.url)],
+);
+
 export const taskEvents = pgTable(
   "task_events",
   {
@@ -182,26 +292,86 @@ export const taskEvents = pgTable(
       .notNull()
       .defaultNow(),
   },
-  (table) => [index("task_events_task_id_idx").on(table.taskId)],
+  (table) => [
+    index("task_events_task_id_idx").on(table.taskId),
+    enumCheck("task_events_type_check", "type", taskEventTypes),
+  ],
 );
 
-export const messageRoles = ["user", "assistant", "system"] as const;
-export type MessageRole = (typeof messageRoles)[number];
+// ---------------------------------------------------------------------------
+// API keys — scoped to an agency
+// ---------------------------------------------------------------------------
 
-export const conversations = pgTable("conversations", {
-  id: text("id").primaryKey(),
-  userId: uuid("user_id")
-    .notNull()
-    .references(() => users.id, { onDelete: "cascade" }),
-  title: text("title"),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true })
-    .notNull()
-    .defaultNow()
-    .$onUpdate(() => new Date()),
-});
+export const apiKeys = pgTable(
+  "api_keys",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    agencyId: uuid("agency_id")
+      .notNull()
+      .references(() => agencies.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    keyHash: text("key_hash").notNull().unique(),
+    keyPrefix: text("key_prefix").notNull(),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+  },
+  (table) => [index("api_keys_agency_id_idx").on(table.agencyId)],
+);
+
+// ---------------------------------------------------------------------------
+// Email tracking (unchanged)
+// ---------------------------------------------------------------------------
+
+export const sentEmails = pgTable(
+  "sent_emails",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    type: text("type", { enum: emailTypes }).notNull(),
+    subject: text("subject").notNull(),
+    resendId: text("resend_id"),
+    taskId: uuid("task_id").references(() => tasks.id, { onDelete: "set null" }),
+    eventType: text("event_type"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  () => [enumCheck("sent_emails_type_check", "type", emailTypes)],
+);
+
+// ---------------------------------------------------------------------------
+// AI conversations — scoped to an agency
+// ---------------------------------------------------------------------------
+
+export const conversations = pgTable(
+  "conversations",
+  {
+    id: text("id").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    agencyId: uuid("agency_id")
+      .notNull()
+      .references(() => agencies.id, { onDelete: "cascade" }),
+    title: text("title"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [index("conversations_agency_user_idx").on(table.agencyId, table.userId)],
+);
 
 export const chatMessages = pgTable(
   "chat_messages",
@@ -216,11 +386,57 @@ export const chatMessages = pgTable(
       .notNull()
       .defaultNow(),
   },
-  (table) => [index("chat_messages_conversation_id_idx").on(table.conversationId)],
+  (table) => [
+    index("chat_messages_conversation_id_idx").on(table.conversationId),
+    enumCheck("chat_messages_role_check", "role", messageRoles),
+  ],
 );
+
+// ---------------------------------------------------------------------------
+// Saved views — per-user filter presets
+// ---------------------------------------------------------------------------
+
+export const savedViews = pgTable(
+  "saved_views",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    agencyId: uuid("agency_id")
+      .notNull()
+      .references(() => agencies.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    scope: text("scope", { enum: viewScopes }).notNull(),
+    projectId: uuid("project_id").references(() => projects.id, {
+      onDelete: "cascade",
+    }),
+    filters: jsonb("filters").notNull(),
+    isDefault: boolean("is_default").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("saved_views_user_id_idx").on(table.userId),
+    enumCheck("saved_views_scope_check", "scope", viewScopes),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// Type exports
+// ---------------------------------------------------------------------------
 
 export type User = typeof users.$inferSelect;
 export type NewUser = typeof users.$inferInsert;
+export type Agency = typeof agencies.$inferSelect;
+export type NewAgency = typeof agencies.$inferInsert;
+export type AgencyMember = typeof agencyMembers.$inferSelect;
+export type NewAgencyMember = typeof agencyMembers.$inferInsert;
+export type Project = typeof projects.$inferSelect;
+export type NewProject = typeof projects.$inferInsert;
+export type ProjectMember = typeof projectMembers.$inferSelect;
+export type NewProjectMember = typeof projectMembers.$inferInsert;
 export type Task = typeof tasks.$inferSelect;
 export type NewTask = typeof tasks.$inferInsert;
 export type Comment = typeof comments.$inferSelect;
@@ -237,6 +453,8 @@ export type TaskEvent = typeof taskEvents.$inferSelect;
 export type NewTaskEvent = typeof taskEvents.$inferInsert;
 export type SentEmail = typeof sentEmails.$inferSelect;
 export type NewSentEmail = typeof sentEmails.$inferInsert;
+export type SavedView = typeof savedViews.$inferSelect;
+export type NewSavedView = typeof savedViews.$inferInsert;
 
 /** User type without the password hash — safe for passing around. */
 export type SafeUser = Omit<User, "password">;

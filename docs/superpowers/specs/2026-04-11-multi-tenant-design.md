@@ -106,8 +106,12 @@ Unique constraint: `(projectId, userId)`
 - **Remove:** `role` column (now contextual per-agency via `agencyMembers`)
 - **Remove:** `notificationPrefs` column (notification preferences are deferred — not part of this phase. The email digest system will be redesigned separately once the multi-tenant structure is stable.)
 - **Remove:** `lastDigestSentAt` column (same — deferred with notifications)
+- **Keep:** `tokenVersion` column (integer, NOT NULL, default 0) — session revocation mechanism from security hardening
+- **Keep:** `isDeleted` column (boolean, NOT NULL, default false) — user soft-delete from security hardening
 - **Add:** `lastActiveAgencyId` (uuid, FK → agencies, nullable) — for workspace switcher memory
 - **Add:** `avatarUrl` (text, nullable)
+
+**`SafeUser` type update:** Remove `role`, `notificationPrefs`, `lastDigestSentAt` from the Omit. Add `lastActiveAgencyId`, `avatarUrl`. Keep `tokenVersion`, `isDeleted`.
 
 #### `tasks` — changes
 
@@ -137,13 +141,55 @@ Unique constraint: `(projectId, userId)`
 
 The current `notificationPrefs` and `lastDigestSentAt` columns on `users` are removed in this migration. The email notification system (digest emails, event emails) is **paused** during the multi-tenant transition and will be redesigned in a follow-up phase to support per-agency notification settings.
 
+### Security Hardening Integration
+
+The following security features from recent hardening commits must be preserved and extended:
+
+#### DB CHECK Constraints
+- **Drop** existing constraints on columns being removed/changed: `users_role_check`, `tasks_assignee_check`, `tasks_reviewer_check`, `api_keys_role_check`
+- **Add** new constraints for new enums: `agency_members_role_check`, `project_members_role_check`, `projects_status_check`, `tasks_team_check`, `saved_views_scope_check`
+- **Keep** unchanged constraints: `tasks_status_check`, `tasks_priority_check`, `task_events_type_check`, `sent_emails_type_check`, `chat_messages_role_check`
+
+#### Soft-Delete Filtering
+All new queries that touch `users` must include `eq(users.isDeleted, false)`:
+- Agency member listings
+- Project member listings
+- User pickers (assignee/reviewer dropdowns)
+- Invitation lookups
+
+#### Rate Limiting
+- **Keep:** `chatLimiter` (20/min per user) and `loginLimiter` (5/min per email)
+- **Add:** `registerLimiter` (3/min per IP) for the new registration endpoint
+- Chat limiter stays per-user, not per-agency (prevents one user from monopolizing agency budget)
+
+#### Env Validation
+- `ANTHROPIC_API_KEY` becomes **optional** in `src/lib/env.ts` (BYOK model — each agency provides their own key)
+- All other env vars unchanged
+
+#### JSON Parsing Pattern
+All new API routes must follow the established try/catch pattern:
+```typescript
+let body;
+try { body = await request.json(); } catch { return NextResponse.json({ error: "Invalid JSON" }, { status: 400 }); }
+```
+
+#### Atomic Task Position
+The `MAX()` query for task positions must be scoped to project:
+```sql
+SELECT coalesce(max(position), 0) FROM tasks WHERE project_id = $1 AND NOT is_deleted
+```
+
+#### Proxy Updates
+- Add `/register` to public paths in `src/proxy.ts`
+- Path matching must handle the new `/<agencySlug>/...` URL structure
+
 ---
 
 ## 2. Authentication & Authorization
 
 ### Session
 
-JWT payload simplifies to `{ userId: string }`. Role is contextual — resolved per-request from membership tables.
+JWT payload changes to `{ userId: string, tokenVersion: number }`. Role is removed (contextual — resolved per-request from membership tables). `tokenVersion` is preserved from the security hardening for session revocation support.
 
 ### Agency Context Resolution
 
@@ -439,19 +485,22 @@ Single Drizzle migration with backfill. All new columns start nullable, get back
 
 ### Steps
 
-1. **Create new tables:** `agencies`, `agencyMembers`, `projects`, `projectMembers`, `savedViews`
-2. **Insert default agency:** `{ name: "Socket Agency", slug: "socket-agency" }`
-3. **Insert default project:** `{ name: "Default Project", slug: "default", agencyId: <above> }`
-4. **Populate `agencyMembers`:** Only for users with `role = 'owner'` → `agencyMembers.role = 'owner'`. Clients do NOT become agency members.
-5. **Populate `projectMembers`:** For owners → `role: 'manager'`. For clients → `role: 'client'`. Both get membership in the default project.
-6. **Add `tasks.projectId`:** nullable, backfill with default project ID, then set NOT NULL
-7. **Add `tasks.assignedTo`:** nullable user FK (leave null for now — current enum can't map cleanly to users)
-8. **Add `tasks.team`:** backfill from current `assignee` column values
-9. **Add `tasks.reviewerId`:** nullable user FK (leave null — same reason)
-10. **Drop `tasks.assignee`** and **`tasks.reviewer`** (old enum columns)
-11. **Add `conversations.agencyId`:** backfill with default agency
-12. **Add `apiKeys.agencyId`:** backfill with default agency
-13. **Modify `users`:** drop `role`, drop `notificationPrefs`, drop `lastDigestSentAt`, add `lastActiveAgencyId`, add `avatarUrl`
+1. **Drop old CHECK constraints** that reference columns being removed/changed: `users_role_check`, `tasks_assignee_check`, `tasks_reviewer_check`, `api_keys_role_check`
+2. **Create new tables:** `agencies`, `agencyMembers`, `projects`, `projectMembers`, `savedViews`
+3. **Insert default agency:** `{ name: "Socket Agency", slug: "socket-agency" }`
+4. **Insert default project:** `{ name: "Default Project", slug: "default", agencyId: <above> }`
+5. **Populate `agencyMembers`:** Only for users with `role = 'owner'` → `agencyMembers.role = 'owner'`. Clients do NOT become agency members.
+6. **Populate `projectMembers`:** For owners → `role: 'manager'`. For clients → `role: 'client'`. Both get membership in the default project.
+7. **Add `tasks.projectId`:** nullable, backfill with default project ID, then set NOT NULL
+8. **Add `tasks.assignedTo`:** nullable user FK (leave null for now — current enum can't map cleanly to users)
+9. **Add `tasks.team`:** backfill from current `assignee` column values
+10. **Add `tasks.reviewerId`:** nullable user FK (leave null — same reason)
+11. **Drop `tasks.assignee`** and **`tasks.reviewer`** (old enum columns)
+12. **Add `conversations.agencyId`:** backfill with default agency
+13. **Add `apiKeys.agencyId`:** backfill with default agency
+14. **Modify `users`:** drop `role`, drop `notificationPrefs`, drop `lastDigestSentAt`, add `lastActiveAgencyId`, add `avatarUrl`. **Keep** `tokenVersion` and `isDeleted` columns intact.
+15. **Drop `apiKeys.role`** column
+16. **Add new CHECK constraints:** `agency_members_role_check`, `project_members_role_check`, `projects_status_check`, `tasks_team_check`, `saved_views_scope_check`
 
 ### Data Preservation
 
