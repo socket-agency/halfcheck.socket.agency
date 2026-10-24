@@ -12,6 +12,7 @@ import {
   moveTask,
   updateTask,
 } from "@/lib/data/tasks";
+import * as tasksData from "@/lib/data/tasks";
 import { EMPTY_FILTERS } from "@/lib/task-filters";
 import { createProject, createTask, createWorkspace } from "../../helpers/factories";
 
@@ -299,5 +300,38 @@ describe("findTaskAcrossProjects", () => {
     expect(await findTaskAcrossProjects([other.id], mine.id)).toBeNull();
     expect(await findTaskAcrossProjects([ws.project.id], gone.id)).toBeNull();
     expect(await findTaskAcrossProjects([], mine.id)).toBeNull();
+  });
+});
+
+describe("locateTask", () => {
+  it("returns the agency and project slugs for a task the user can reach", async () => {
+    const ws = await createWorkspace();
+    const task = await createTask(ws.project.id, { title: "Find me" });
+    await expect(tasksData.locateTask(ws.client.id, task.id)).resolves.toEqual({
+      agencySlug: ws.agency.slug,
+      projectSlug: ws.project.slug,
+    });
+    await expect(tasksData.locateTask(ws.member.id, task.id)).resolves.toEqual({
+      agencySlug: ws.agency.slug,
+      projectSlug: ws.project.slug,
+    });
+  });
+
+  it("lets agency staff reach projects they are not members of, but nobody else", async () => {
+    const ws = await createWorkspace();
+    const other = await createProject(ws.agency.id, { name: "Other", slug: "other" });
+    const task = await createTask(other.id, { title: "Staff only" });
+    await expect(tasksData.locateTask(ws.owner.id, task.id)).resolves.toEqual({
+      agencySlug: ws.agency.slug,
+      projectSlug: "other",
+    });
+    await expect(tasksData.locateTask(ws.client.id, task.id)).resolves.toBeNull();
+    await expect(tasksData.locateTask(ws.outsider.id, task.id)).resolves.toBeNull();
+  });
+
+  it("ignores deleted tasks", async () => {
+    const ws = await createWorkspace();
+    const task = await createTask(ws.project.id, { title: "Gone", isDeleted: true });
+    await expect(tasksData.locateTask(ws.owner.id, task.id)).resolves.toBeNull();
   });
 });

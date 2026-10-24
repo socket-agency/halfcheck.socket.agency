@@ -1,10 +1,11 @@
 import { and, asc, eq, ilike, inArray, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
 import { del } from "@vercel/blob";
 import { db, type Executor } from "@/db";
-import { attachments, notDeleted, projects, tasks, type Task, type TaskStatus } from "@/db/schema";
+import { agencies, attachments, notDeleted, projects, tasks, type Task, type TaskStatus } from "@/db/schema";
 import type { CreateTaskInput, MoveTaskInput, TaskFilters, UpdateTaskInput } from "@/lib/schemas/task";
 import { UNASSIGNED } from "@/lib/schemas/task";
 import { logTaskChanges, logTaskEvent } from "@/lib/task-events";
+import { resolveProjectAccess } from "./access";
 import { DataError } from "./errors";
 import { agencyIdOfProject, deriveTeam, teamOf } from "./shared";
 
@@ -292,4 +293,23 @@ export async function findTaskAcrossProjects(projectIds: string[], taskId: strin
     .where(and(inArray(tasks.projectId, projectIds), eq(tasks.id, taskId), notDeleted))
     .limit(1);
   return task ?? null;
+}
+
+export interface TaskLocation {
+  agencySlug: string;
+  projectSlug: string;
+}
+
+/** Where a task lives, for callers that only have its id, provided the user can open that project. */
+export async function locateTask(userId: string, taskId: string): Promise<TaskLocation | null> {
+  const [row] = await db
+    .select({ agencySlug: agencies.slug, projectSlug: projects.slug })
+    .from(tasks)
+    .innerJoin(projects, eq(tasks.projectId, projects.id))
+    .innerJoin(agencies, eq(projects.agencyId, agencies.id))
+    .where(and(eq(tasks.id, taskId), notDeleted))
+    .limit(1);
+  if (!row) return null;
+  const access = await resolveProjectAccess(userId, row.agencySlug, row.projectSlug);
+  return access ? row : null;
 }
