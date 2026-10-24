@@ -1,384 +1,234 @@
 import { tool } from "ai";
 import { z } from "zod";
-import { db } from "@/db";
-import { tasks, notDeleted } from "@/db/schema";
-import { eq, asc, and, sql } from "drizzle-orm";
-import type { UserRole } from "@/db/schema";
-import { logTaskEvent, logTaskChanges, getTaskForComparison } from "@/lib/task-events";
-import { canEditTask, filterClientUpdates } from "@/lib/permissions";
+import { taskPriorities, taskStatuses, taskTeams, type Task } from "@/db/schema";
+import { isDataError } from "@/lib/data/errors";
+import { listProjectPeople } from "@/lib/data/members";
+import type { ProjectWithRole } from "@/lib/data/projects";
+import { definedEntries } from "@/lib/data/shared";
+import { getBoardSummary } from "@/lib/data/summary";
+import {
+  createTask as createTaskRow,
+  deleteTask as deleteTaskRow,
+  findTaskAcrossProjects,
+  listTasks as listTaskRows,
+  updateTask as updateTaskRow,
+  type TaskScope,
+} from "@/lib/data/tasks";
+import {
+  allowedCreateStatus,
+  canChangeStatus,
+  canDeleteTask,
+  canEditTask,
+  filterClientUpdates,
+  isAgencyStaff,
+} from "@/lib/permissions";
+import { createTaskSchema, updateTaskSchema } from "@/lib/schemas/task";
+import { parseTaskFilters } from "@/lib/task-filters";
+import type { ChatContext } from "./context";
 
-function readTools() {
+type ToolError = { error: string };
+const NOT_FOUND: ToolError = { error: "Task not found" };
+
+const projectSlugField = z.string().optional().describe("Project slug; defaults to the current project");
+
+/** The project a tool call is about: the named one, the chat's project, or the only one visible. */
+function projectFor(ctx: ChatContext, projectSlug?: string): ProjectWithRole | ToolError {
+  if (projectSlug) {
+    return ctx.projects.find((p) => p.slug === projectSlug) ?? { error: `Project "${projectSlug}" not found` };
+  }
+  if (ctx.project) return ctx.project;
+  if (ctx.projects.length === 1) return ctx.projects[0];
+  return { error: `Say which project: ${ctx.projects.map((p) => p.slug).join(", ")}` };
+}
+
+/** Where to read tasks from: one project, the whole agency for staff, or each visible project. */
+function scopesFor(ctx: ChatContext, projectSlug?: string): TaskScope[] | ToolError {
+  if (projectSlug || ctx.project) {
+    const project = projectFor(ctx, projectSlug);
+    return "error" in project ? project : [{ projectId: project.id }];
+  }
+  if (isAgencyStaff(ctx.agencyRole)) return [{ agencyId: ctx.agency.id }];
+  return ctx.projects.map((p) => ({ projectId: p.id }));
+}
+
+const isError = (value: unknown): value is ToolError =>
+  typeof value === "object" && value !== null && "error" in value;
+
+const roleOn = (ctx: ChatContext, projectId: string) => ctx.projects.find((p) => p.id === projectId)?.role ?? null;
+
+function summarizeTask(ctx: ChatContext, task: Task) {
+  return {
+    id: task.id,
+    project: ctx.projects.find((p) => p.id === task.projectId)?.slug ?? task.projectId,
+    title: task.title,
+    status: task.status,
+    priority: task.priority,
+    team: task.team,
+    assignedTo: task.assignedTo,
+    reviewerId: task.reviewerId,
+    dueDate: task.dueDate,
+  };
+}
+
+async function collectTasks(ctx: ChatContext, projectSlug: string | undefined, filters: Record<string, string | undefined>) {
+  const scopes = scopesFor(ctx, projectSlug);
+  if (isError(scopes)) return scopes;
+  const parsed = parseTaskFilters(filters);
+  const lists = await Promise.all(scopes.map((scope) => listTaskRows(scope, parsed)));
+  return lists.flat();
+}
+
+async function reachableTask(ctx: ChatContext, taskId: string): Promise<Task | null> {
+  const projectIds = ctx.project ? [ctx.project.id] : ctx.projects.map((p) => p.id);
+  return findTaskAcrossProjects(projectIds, taskId);
+}
+
+const today = () => new Date().toISOString().slice(0, 10);
+
+function readTools(ctx: ChatContext) {
   return {
     listTasks: tool({
-      description:
-        "List all tasks, optionally filtered by status, priority, or assignee",
+      description: "List tasks, optionally filtered. Returns ids you can pass to other tools.",
       inputSchema: z.object({
-        status: z
-          .enum(["backlog", "todo", "in_progress", "in_review", "done"])
-          .optional()
-          .describe("Filter by status"),
-        priority: z
-          .enum(["low", "medium", "high", "urgent"])
-          .optional()
-          .describe("Filter by priority"),
-        assignee: z
-          .enum(["agency", "client"])
-          .optional()
-          .describe("Filter by assignee"),
-        reviewer: z
-          .enum(["agency", "client"])
-          .optional()
-          .describe("Filter by reviewer"),
+        projectSlug: projectSlugField,
+        status: z.enum(taskStatuses).optional(),
+        priority: z.enum(taskPriorities).optional(),
+        team: z.enum(taskTeams).optional().describe("Which side owns the task"),
+        assignedTo: z.string().optional().describe("A user id from listMembers, or 'none' for unassigned"),
+        overdue: z.boolean().optional().describe("Only tasks past their due date and not done"),
+        search: z.string().max(200).optional().describe("Match against title and description"),
       }),
-      execute: async (params) => {
-        let allTasks = await db
-          .select()
-          .from(tasks)
-          .where(notDeleted)
-          .orderBy(asc(tasks.position));
-
-        if (params.status)
-          allTasks = allTasks.filter((t) => t.status === params.status);
-        if (params.priority)
-          allTasks = allTasks.filter((t) => t.priority === params.priority);
-        if (params.assignee)
-          allTasks = allTasks.filter((t) => t.assignee === params.assignee);
-        if (params.reviewer)
-          allTasks = allTasks.filter((t) => t.reviewer === params.reviewer);
-
-        return allTasks.map((t) => ({
-          id: t.id,
-          title: t.title,
-          status: t.status,
-          priority: t.priority,
-          assignee: t.assignee,
-          reviewer: t.reviewer,
-          dueDate: t.dueDate,
-        }));
+      execute: async ({ projectSlug, overdue, ...filters }) => {
+        const found = await collectTasks(ctx, projectSlug, { ...filters, overdue: overdue ? "1" : undefined });
+        return isError(found) ? found : found.map((t) => summarizeTask(ctx, t));
       },
     }),
 
     getTask: tool({
-      description: "Get full details of a specific task by ID",
-      inputSchema: z.object({
-        taskId: z.string().uuid().describe("The task ID"),
-      }),
-      execute: async ({ taskId }) => {
-        const [task] = await db
-          .select()
-          .from(tasks)
-          .where(and(eq(tasks.id, taskId), notDeleted))
-          .limit(1);
-        return task || { error: "Task not found" };
+      description: "Get full details of one task by id",
+      inputSchema: z.object({ taskId: z.string().uuid() }),
+      execute: async ({ taskId }) => (await reachableTask(ctx, taskId)) ?? NOT_FOUND,
+    }),
+
+    getBoardSummary: tool({
+      description: "Counts per status, priority and team, overdue and stale tasks, completion rate",
+      inputSchema: z.object({ projectSlug: projectSlugField }),
+      execute: async ({ projectSlug }) => {
+        if (!projectSlug && !ctx.project && isAgencyStaff(ctx.agencyRole)) return getBoardSummary({ agencyId: ctx.agency.id });
+        const project = projectFor(ctx, projectSlug);
+        return isError(project) ? project : getBoardSummary({ projectId: project.id });
       },
     }),
 
-    getStatusSummary: tool({
-      description:
-        "Get a summary of tasks: counts per status, overdue tasks, and progress stats",
+    listProjects: tool({
+      description: "Projects of this agency the user can see, with their role on each",
       inputSchema: z.object({}),
-      execute: async () => {
-        const allTasks = await db.select().from(tasks).where(notDeleted);
-        const today = new Date().toISOString().split("T")[0];
+      execute: async () => ctx.projects.map((p) => ({ id: p.id, name: p.name, slug: p.slug, status: p.status, yourRole: p.role })),
+    }),
 
-        const byStatus: Record<string, number> = {};
-        const byPriority: Record<string, number> = {};
-        const byAssignee: Record<string, number> = {};
-        const byReviewer: Record<string, number> = {};
-        let overdue = 0;
-
-        for (const t of allTasks) {
-          byStatus[t.status] = (byStatus[t.status] || 0) + 1;
-          byPriority[t.priority] = (byPriority[t.priority] || 0) + 1;
-          byAssignee[t.assignee] = (byAssignee[t.assignee] || 0) + 1;
-          if (t.reviewer) byReviewer[t.reviewer] = (byReviewer[t.reviewer] || 0) + 1;
-          if (t.dueDate && t.dueDate < today && t.status !== "done") {
-            overdue++;
-          }
-        }
-
-        return {
-          total: allTasks.length,
-          byStatus,
-          byPriority,
-          byAssignee,
-          byReviewer,
-          overdue,
-          completionRate: allTasks.length
-            ? Math.round(((byStatus["done"] || 0) / allTasks.length) * 100)
-            : 0,
-        };
+    listMembers: tool({
+      description: "People on a project (agency team and client team) with the ids used for assignment",
+      inputSchema: z.object({ projectSlug: projectSlugField }),
+      execute: async ({ projectSlug }) => {
+        const project = projectFor(ctx, projectSlug);
+        if (isError(project)) return project;
+        const people = await listProjectPeople(project.id);
+        const brief = (list: typeof people.agencyTeam) => list.map((p) => ({ id: p.id, name: p.name, role: p.role }));
+        return { agencyTeam: brief(people.agencyTeam), clients: brief(people.clients) };
       },
     }),
   };
 }
 
-function writeTools(userId: string, role: string) {
+function createTool(ctx: ChatContext) {
+  const backlogOnly = ctx.role === "client";
   return {
     createTask: tool({
-      description: "Create a new task",
-      inputSchema: z.object({
-        title: z.string().describe("Task title"),
-        description: z
-          .string()
-          .optional()
-          .describe("Task description (markdown)"),
-        status: z
-          .enum(["backlog", "todo", "in_progress", "in_review", "done"])
-          .default("backlog"),
-        priority: z
-          .enum(["low", "medium", "high", "urgent"])
-          .default("medium"),
-        assignee: z.enum(["agency", "client"]).default("agency"),
-        reviewer: z.enum(["agency", "client"]).nullish().describe("Task reviewer (optional)"),
-        dueDate: z
-          .string()
-          .optional()
-          .describe("Due date in YYYY-MM-DD format"),
-      }),
-      execute: async (params) => {
-        const [{ maxPos }] = await db
-          .select({ maxPos: sql<number>`coalesce(max(${tasks.position}), 0)` })
-          .from(tasks)
-          .where(notDeleted);
-
-        const [task] = await db
-          .insert(tasks)
-          .values({
-            title: params.title,
-            description: params.description || null,
-            status: params.status as "backlog",
-            priority: params.priority as "medium",
-            assignee: params.assignee as "agency",
-            reviewer: params.reviewer ?? null,
-            position: maxPos + 1000,
-            dueDate: params.dueDate || null,
-            createdBy: userId,
-          })
-          .returning();
-
-        await logTaskEvent({
-          taskId: task.id,
-          actorId: userId,
-          type: "task_created",
-          newValue: { status: task.status, priority: task.priority, assignee: task.assignee, reviewer: task.reviewer },
-        });
-
-        return { created: { id: task.id, title: task.title } };
+      description: backlogOnly ? "Create a new task. It will go to the Backlog column." : "Create a new task",
+      inputSchema: createTaskSchema.extend({ projectSlug: projectSlugField }),
+      execute: async ({ projectSlug, ...input }) => {
+        const project = projectFor(ctx, projectSlug);
+        if (isError(project)) return project;
+        try {
+          const task = await createTaskRow(project.id, { ...input, status: allowedCreateStatus(project.role, input.status) }, ctx.userId);
+          return { created: { id: task.id, title: task.title, status: task.status, project: project.slug } };
+        } catch (err) {
+          if (isDataError(err)) return { error: err.message };
+          throw err;
+        }
       },
     }),
+  };
+}
 
+function writeTools(ctx: ChatContext) {
+  return {
     updateTask: tool({
-      description: "Update an existing task's fields",
-      inputSchema: z.object({
-        taskId: z.string().uuid().describe("The task ID to update"),
-        title: z.string().optional(),
-        description: z.string().optional(),
-        status: z
-          .enum(["backlog", "todo", "in_progress", "in_review", "done"])
-          .optional(),
-        priority: z.enum(["low", "medium", "high", "urgent"]).optional(),
-        assignee: z.enum(["agency", "client"]).optional(),
-        reviewer: z.enum(["agency", "client"]).nullish().describe("Reviewer, or null to clear"),
-        dueDate: z
-          .string()
-          .optional()
-          .describe("YYYY-MM-DD or empty to clear"),
-      }),
-      execute: async (params) => {
-        const oldTask = await getTaskForComparison(params.taskId);
-        if (!oldTask) return { error: "Task not found" };
-
-        if (!canEditTask({ userId, role }, oldTask)) {
-          return { error: "You do not have permission to edit this task" };
+      description: "Update fields of an existing task",
+      inputSchema: updateTaskSchema.extend({ taskId: z.string().uuid() }),
+      execute: async ({ taskId, ...fields }) => {
+        const task = await reachableTask(ctx, taskId);
+        if (!task) return NOT_FOUND;
+        const role = roleOn(ctx, task.projectId);
+        if (!canEditTask(role, ctx.userId, task)) return { error: "You do not have permission to edit this task" };
+        const updates = definedEntries(fields);
+        if (role === "client" && filterClientUpdates(updates) === null) return { error: "Clients cannot change the status of a task" };
+        try {
+          const updated = await updateTaskRow(task.projectId, taskId, updates, ctx.userId, {
+            guard: (row) => canEditTask(role, ctx.userId, row),
+          });
+          return updated ? { updated: { id: updated.id, title: updated.title } } : NOT_FOUND;
+        } catch (err) {
+          if (isDataError(err)) return { error: err.message };
+          throw err;
         }
-
-        const setValues: Record<string, unknown> = {};
-        if (params.title !== undefined) setValues.title = params.title;
-        if (params.description !== undefined)
-          setValues.description = params.description;
-        if (params.status !== undefined) setValues.status = params.status;
-        if (params.priority !== undefined) setValues.priority = params.priority;
-        if (params.assignee !== undefined) setValues.assignee = params.assignee;
-        if (params.reviewer !== undefined) setValues.reviewer = params.reviewer;
-        if (params.dueDate !== undefined)
-          setValues.dueDate = params.dueDate || null;
-
-        if (role === "client") {
-          const filtered = filterClientUpdates(setValues);
-          if (!filtered) {
-            return { error: "Clients cannot change status or position" };
-          }
-        }
-
-        const [task] = await db
-          .update(tasks)
-          .set(setValues)
-          .where(and(eq(tasks.id, params.taskId), notDeleted))
-          .returning();
-
-        if (!task) return { error: "Task not found" };
-
-        await logTaskChanges(oldTask, setValues, userId);
-
-        return { updated: { id: task.id, title: task.title } };
-      },
-    }),
-
-    deleteTask: tool({
-      description: "Delete a task by ID",
-      inputSchema: z.object({
-        taskId: z.string().uuid().describe("The task ID to delete"),
-      }),
-      execute: async ({ taskId }) => {
-        const [existing] = await db
-          .select({ id: tasks.id, createdBy: tasks.createdBy, status: tasks.status })
-          .from(tasks)
-          .where(and(eq(tasks.id, taskId), notDeleted))
-          .limit(1);
-
-        if (!existing) return { error: "Task not found" };
-
-        if (!canEditTask({ userId, role }, existing)) {
-          return { error: "You do not have permission to delete this task" };
-        }
-
-        const [task] = await db
-          .update(tasks)
-          .set({ isDeleted: true, deletedAt: new Date() })
-          .where(and(eq(tasks.id, taskId), notDeleted))
-          .returning();
-        if (!task) return { error: "Task not found" };
-
-        await logTaskEvent({
-          taskId: task.id,
-          actorId: userId,
-          type: "task_deleted",
-        });
-
-        return { deleted: task.title };
       },
     }),
 
     generateReport: tool({
-      description:
-        "Generate a progress report summarizing the current state of all tasks",
-      inputSchema: z.object({
-        format: z
-          .enum(["brief", "detailed"])
-          .default("brief")
-          .describe("Report format"),
-      }),
-      execute: async ({ format }) => {
-        const allTasks = await db.select().from(tasks).where(notDeleted);
-        const today = new Date().toISOString().split("T")[0];
-
-        const done = allTasks.filter((t) => t.status === "done");
-        const inProgress = allTasks.filter(
-          (t) => t.status === "in_progress" || t.status === "in_review"
-        );
-        const overdue = allTasks.filter(
-          (t) => t.dueDate && t.dueDate < today && t.status !== "done"
-        );
-
+      description: "A progress report: done, in progress, overdue and upcoming tasks",
+      inputSchema: z.object({ projectSlug: projectSlugField, format: z.enum(["brief", "detailed"]).default("brief") }),
+      execute: async ({ projectSlug, format }) => {
+        const all = await collectTasks(ctx, projectSlug, {});
+        if (isError(all)) return all;
+        const day = today();
+        const done = all.filter((t) => t.status === "done");
+        const inProgress = all.filter((t) => t.status === "in_progress" || t.status === "in_review");
+        const overdue = all.filter((t) => t.dueDate !== null && t.dueDate < day && t.status !== "done");
+        const upcoming = all.filter((t) => t.dueDate !== null && t.dueDate >= day && t.status !== "done");
+        const completionRate = all.length ? `${Math.round((done.length / all.length) * 100)}%` : "0%";
         if (format === "brief") {
-          return {
-            total: allTasks.length,
-            completed: done.length,
-            inProgress: inProgress.length,
-            overdue: overdue.length,
-            completionRate: allTasks.length
-              ? `${Math.round((done.length / allTasks.length) * 100)}%`
-              : "0%",
-          };
+          return { total: all.length, completed: done.length, inProgress: inProgress.length, overdue: overdue.length, completionRate };
         }
-
-        return {
-          total: allTasks.length,
-          completed: done.map((t) => t.title),
-          inProgress: inProgress.map((t) => ({
-            title: t.title,
-            status: t.status,
-            assignee: t.assignee,
-            reviewer: t.reviewer,
-          })),
-          overdue: overdue.map((t) => ({
-            title: t.title,
-            dueDate: t.dueDate,
-          })),
-          upcoming: allTasks
-            .filter(
-              (t) => t.dueDate && t.dueDate >= today && t.status !== "done"
-            )
-            .map((t) => ({
-              title: t.title,
-              dueDate: t.dueDate,
-              assignee: t.assignee,
-              reviewer: t.reviewer,
-            })),
-        };
+        const brief = (list: Task[]) => list.map((t) => summarizeTask(ctx, t));
+        return { total: all.length, completionRate, completed: brief(done), inProgress: brief(inProgress), overdue: brief(overdue), upcoming: brief(upcoming) };
       },
     }),
   };
 }
 
-function clientCreateTool(userId: string) {
+function deleteTool(ctx: ChatContext) {
   return {
-    createTask: tool({
-      description: "Create a new task. It will go to the Backlog column.",
-      inputSchema: z.object({
-        title: z.string().describe("Task title"),
-        description: z
-          .string()
-          .optional()
-          .describe("Task description (markdown)"),
-        priority: z
-          .enum(["low", "medium", "high", "urgent"])
-          .default("medium"),
-        assignee: z.enum(["agency", "client"]).default("client"),
-        reviewer: z.enum(["agency", "client"]).nullish().describe("Task reviewer (optional)"),
-        dueDate: z
-          .string()
-          .optional()
-          .describe("Due date in YYYY-MM-DD format"),
-      }),
-      execute: async (params) => {
-        const [{ maxPos }] = await db
-          .select({ maxPos: sql<number>`coalesce(max(${tasks.position}), 0)` })
-          .from(tasks)
-          .where(notDeleted);
-
-        const [task] = await db
-          .insert(tasks)
-          .values({
-            title: params.title,
-            description: params.description || null,
-            status: "backlog",
-            priority: params.priority as "medium",
-            assignee: params.assignee as "agency",
-            reviewer: params.reviewer ?? null,
-            position: maxPos + 1000,
-            dueDate: params.dueDate || null,
-            createdBy: userId,
-          })
-          .returning();
-
-        await logTaskEvent({
-          taskId: task.id,
-          actorId: userId,
-          type: "task_created",
-          newValue: { status: "backlog", priority: task.priority, assignee: task.assignee, reviewer: task.reviewer },
-        });
-
-        return { created: { id: task.id, title: task.title, status: "backlog" } };
+    deleteTask: tool({
+      description: "Delete a task by id (it stays in the activity log)",
+      inputSchema: z.object({ taskId: z.string().uuid() }),
+      execute: async ({ taskId }) => {
+        const task = await reachableTask(ctx, taskId);
+        if (!task) return NOT_FOUND;
+        if (!canDeleteTask(roleOn(ctx, task.projectId))) return { error: "You do not have permission to delete this task" };
+        const deleted = await deleteTaskRow(task.projectId, taskId, ctx.userId);
+        return deleted ? { deleted: deleted.title } : NOT_FOUND;
       },
     }),
   };
 }
 
-export function getTools(role: UserRole, userId: string) {
-  if (role === "client") {
-    return { ...readTools(), ...clientCreateTool(userId) };
-  }
-  return { ...readTools(), ...writeTools(userId, role) };
+/** The tool set for one chat, sized by the caller's capability ceiling; every call re-checks per project. */
+export function getTools(ctx: ChatContext) {
+  return {
+    ...readTools(ctx),
+    ...createTool(ctx),
+    ...(canChangeStatus(ctx.role) ? writeTools(ctx) : {}),
+    ...(canDeleteTask(ctx.role) ? deleteTool(ctx) : {}),
+  };
 }

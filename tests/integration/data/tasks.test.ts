@@ -6,6 +6,7 @@ import { attachments, taskEvents } from "@/db/schema";
 import {
   createTask as createTaskData,
   deleteTask,
+  findTaskAcrossProjects,
   getTask,
   listTasks,
   moveTask,
@@ -282,5 +283,21 @@ describe("updateTask guard", () => {
     expect((await getTask(project.id, task.id))?.title).toBe(task.title);
     expect(await eventsFor(task.id)).toEqual([]);
     expect((await updateTask(project.id, task.id, { title: "ok" }, owner.id, { guard: () => true }))?.title).toBe("ok");
+  });
+});
+
+describe("findTaskAcrossProjects", () => {
+  it("finds a live task only inside the projects it is told about", async () => {
+    const ws = await createWorkspace();
+    const other = await createProject(ws.agency.id);
+    const mine = await createTask(ws.project.id);
+    const gone = await createTask(ws.project.id, { isDeleted: true });
+    const elsewhere = await createTask(other.id);
+
+    expect((await findTaskAcrossProjects([ws.project.id, other.id], mine.id))?.id).toBe(mine.id);
+    expect((await findTaskAcrossProjects([ws.project.id, other.id], elsewhere.id))?.id).toBe(elsewhere.id);
+    expect(await findTaskAcrossProjects([other.id], mine.id)).toBeNull();
+    expect(await findTaskAcrossProjects([ws.project.id], gone.id)).toBeNull();
+    expect(await findTaskAcrossProjects([], mine.id)).toBeNull();
   });
 });

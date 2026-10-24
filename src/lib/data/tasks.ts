@@ -282,3 +282,14 @@ export async function moveTask(
     return { task, column: await columnOf(projectId, target.status, tx) };
   });
 }
+
+/** A live task by id, provided it sits in one of the given projects (the caller's reach). */
+export async function findTaskAcrossProjects(projectIds: string[], taskId: string): Promise<Task | null> {
+  if (projectIds.length === 0) return null;
+  const [task] = await db
+    .select()
+    .from(tasks)
+    .where(and(inArray(tasks.projectId, projectIds), eq(tasks.id, taskId), notDeleted))
+    .limit(1);
+  return task ?? null;
+}
