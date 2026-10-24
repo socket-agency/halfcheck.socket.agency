@@ -1,0 +1,173 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { BarChart3, KeyRound, ListChecks, Plus, Settings, Users } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { SignOutButton } from "@/components/sign-out-button";
+import { UserAvatar } from "@/components/user-avatar";
+import { useCurrentUser } from "@/components/user-provider";
+import { Wordmark } from "@/components/wordmark";
+import {
+  canCreateProject,
+  canManageAgency,
+  canManageApiKeys,
+  canViewDashboard,
+  isAgencyStaff,
+} from "@/lib/permissions";
+import { projectColor } from "@/lib/project-color";
+import { cn } from "@/lib/utils";
+import { AgencySwitcher } from "./agency-switcher";
+import { CreateProjectDialog } from "./create-project-dialog";
+import { useWorkspace, type WorkspaceProject } from "./workspace-provider";
+
+function NavLink({
+  href,
+  exact = false,
+  children,
+}: {
+  href: string;
+  exact?: boolean;
+  children: React.ReactNode;
+}) {
+  const pathname = usePathname();
+  const active = exact ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
+  return (
+    <Link
+      href={href}
+      aria-current={active ? "page" : undefined}
+      className={cn(
+        "flex min-w-0 items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-sm outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50",
+        active ? "bg-primary/10 font-medium text-primary" : "text-muted-foreground hover:bg-accent hover:text-foreground",
+      )}
+    >
+      {children}
+    </Link>
+  );
+}
+
+function ProjectLink({ agencySlug, project }: { agencySlug: string; project: WorkspaceProject }) {
+  return (
+    <NavLink href={`/${agencySlug}/${project.slug}`}>
+      <span
+        aria-hidden
+        className="size-2 shrink-0 rounded-full"
+        style={{ backgroundColor: projectColor(project.slug) }}
+      />
+      <span className={cn("truncate", project.status === "archived" && "line-through decoration-muted-foreground/60")}>
+        {project.name}
+      </span>
+    </NavLink>
+  );
+}
+
+/** The agency navigation. Rendered in the fixed column on wide screens and inside a sheet on narrow ones. */
+export function Sidebar() {
+  const user = useCurrentUser();
+  const { agency, role, projects } = useWorkspace();
+  const staff = isAgencyStaff(role);
+  const active = projects.filter((project) => project.status === "active");
+  const archived = projects.filter((project) => project.status === "archived");
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="space-y-3 px-3 pt-4">
+        <Link href="/" className="inline-block rounded-md px-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+          <Wordmark className="text-base" />
+        </Link>
+        <AgencySwitcher />
+      </div>
+
+      <nav aria-label="Agency" className="min-h-0 flex-1 overflow-y-auto px-3 py-4">
+        {canViewDashboard(role) ? (
+          <div className="space-y-0.5">
+            <NavLink href={`/${agency.slug}`} exact>
+              <BarChart3 aria-hidden className="size-4" strokeWidth={1.75} />
+              Dashboard
+            </NavLink>
+            <NavLink href={`/${agency.slug}/all-tasks`}>
+              <ListChecks aria-hidden className="size-4" strokeWidth={1.75} />
+              All tasks
+            </NavLink>
+            {canManageAgency(role) ? (
+              <NavLink href={`/${agency.slug}/members`}>
+                <Users aria-hidden className="size-4" strokeWidth={1.75} />
+                Members
+              </NavLink>
+            ) : null}
+            {canManageApiKeys(role, agency.allowClientApiKeys) ? (
+              <NavLink href={`/${agency.slug}/api-keys`}>
+                <KeyRound aria-hidden className="size-4" strokeWidth={1.75} />
+                API keys
+              </NavLink>
+            ) : null}
+            {canManageAgency(role) ? (
+              <NavLink href={`/${agency.slug}/settings`}>
+                <Settings aria-hidden className="size-4" strokeWidth={1.75} />
+                Settings
+              </NavLink>
+            ) : null}
+          </div>
+        ) : null}
+
+        <div role="group" aria-labelledby="sidebar-projects" className={cn("space-y-0.5", canViewDashboard(role) && "mt-6")}>
+          <div className="flex items-center justify-between px-2.5 pb-1">
+            <p id="sidebar-projects" className="text-xs font-medium text-muted-foreground">
+              {staff ? "Projects" : "My projects"}
+            </p>
+            {canCreateProject(role) ? (
+              <CreateProjectDialog
+                trigger={
+                  <Button variant="ghost" size="icon-xs" aria-label="New project" className="text-muted-foreground" />
+                }
+              >
+                <Plus />
+              </CreateProjectDialog>
+            ) : !staff ? (
+              <Badge variant="outline">Client</Badge>
+            ) : null}
+          </div>
+          {projects.length === 0 ? (
+            <p className="px-2.5 py-1.5 text-sm text-muted-foreground">No projects yet.</p>
+          ) : null}
+          {active.map((project) => (
+            <ProjectLink key={project.id} agencySlug={agency.slug} project={project} />
+          ))}
+          {archived.length > 0 ? (
+            <details className="pt-2">
+              <summary className="cursor-pointer px-2.5 py-1 text-xs text-muted-foreground hover:text-foreground">
+                Archived ({archived.length})
+              </summary>
+              {archived.map((project) => (
+                <ProjectLink key={project.id} agencySlug={agency.slug} project={project} />
+              ))}
+            </details>
+          ) : null}
+          {!staff && canManageApiKeys(role, agency.allowClientApiKeys) ? (
+            <div className="pt-4">
+              <NavLink href={`/${agency.slug}/api-keys`}>
+                <KeyRound aria-hidden className="size-4" strokeWidth={1.75} />
+                API keys
+              </NavLink>
+            </div>
+          ) : null}
+        </div>
+      </nav>
+
+      <div className="flex items-center gap-2 border-t border-border px-3 py-3">
+        <Link
+          href="/account"
+          className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 py-1.5 outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50"
+        >
+          <UserAvatar name={user.name} avatarUrl={user.avatarUrl} size="sm" />
+          <span className="min-w-0">
+            <span className="block truncate text-sm font-medium">{user.name}</span>
+            <span className="block truncate text-xs text-muted-foreground">Account</span>
+          </span>
+        </Link>
+        <SignOutButton className="shrink-0 px-2" />
+      </div>
+    </div>
+  );
+}

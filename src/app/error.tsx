@@ -1,14 +1,29 @@
 "use client";
 
-export default function Error() {
+import { useEffect } from "react";
+import { Button } from "@/components/ui/button";
+
+export default function RootError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
+  useEffect(() => {
+    console.error(error);
+  }, [error]);
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-950 text-white">
-      <div className="text-center">
-        <h1 className="text-2xl font-bold">Something went wrong</h1>
-        <p className="mt-2 text-zinc-400">An unexpected error occurred. Please try again later.</p>
-        <a href="/" className="mt-4 inline-block text-blue-400 hover:underline">
-          Go home
-        </a>
+    <div className="flex min-h-dvh items-center justify-center px-4">
+      <div className="max-w-sm text-center">
+        <h1 className="text-2xl font-semibold">Something broke</h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          The page could not be shown. Trying again usually fixes it.
+          {error.digest ? (
+            <>
+              {" "}
+              Reference: <span className="font-mono">{error.digest}</span>
+            </>
+          ) : null}
+        </p>
+        <Button onClick={reset} variant="outline" className="mt-6">
+          Try again
+        </Button>
       </div>
     </div>
   );
