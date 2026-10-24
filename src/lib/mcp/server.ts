@@ -1,26 +1,216 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { registerTaskTools } from "./tools/tasks";
-import { registerCommentTools } from "./tools/comments";
-import { registerAttachmentTools } from "./tools/attachments";
-import { registerSummaryTools } from "./tools/summary";
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { get, put } from "@vercel/blob";
+import { z } from "zod";
+import { taskPriorities, taskStatuses, taskTeams, type Task } from "@/db/schema";
+import { NOT_FOUND, collectTasks, isToolError, projectFor, reachableTask, roleOn, summarizeTask } from "@/lib/ai/scope";
+import { ALLOWED_CONTENT_TYPES, MAX_ATTACHMENT_BYTES, attachmentPathPrefix } from "@/lib/attachments";
+import { getAttachment, listAttachments, registerAttachment } from "@/lib/data/attachments";
+import { addComment, listComments } from "@/lib/data/comments";
+import { isDataError } from "@/lib/data/errors";
+import { listProjectPeople } from "@/lib/data/members";
+import { definedEntries } from "@/lib/data/shared";
+import { getBoardSummary } from "@/lib/data/summary";
+import { createTask, deleteTask, updateTask } from "@/lib/data/tasks";
+import { allowedCreateStatus, canChangeStatus, canDeleteTask, canEditTask, filterClientUpdates, isAgencyStaff } from "@/lib/permissions";
+import { createCommentSchema } from "@/lib/schemas/comment";
+import { createTaskSchema, updateTaskSchema } from "@/lib/schemas/task";
+import { defineTool } from "./define-tool";
+import type { McpContext } from "./context";
 
-export function createMcpServer() {
-  const server = new McpServer({
-    name: "plan-socket-agency",
-    version: "1.0.0",
-  }, {
-    instructions:
-      "Task management server for plan.socket.agency. " +
-      "Use list_tasks to see all tasks, get_task for details, " +
-      "get_task_comments and get_task_attachments for related data. " +
-      "Use get_attachment_file to view image attachments inline. " +
-      "Write operations (create/update/delete) require owner role.",
+/** Files bigger than this are described rather than returned inline. */
+const MAX_INLINE_BYTES = 5 * 1024 * 1024;
+
+const ok = (data: unknown): CallToolResult => ({ content: [{ type: "text", text: JSON.stringify(data, null, 2) }] });
+const fail = (error: string): CallToolResult => ({ content: [{ type: "text", text: JSON.stringify({ error }) }], isError: true });
+const reply = (data: unknown): CallToolResult => (isToolError(data) ? fail(data.error) : ok(data));
+
+const projectSlugField = z.string().optional().describe("Project slug; defaults to your only project");
+const taskIdField = z.string().uuid().describe("The task id");
+
+const isImage = (contentType: string) => contentType.startsWith("image/");
+const isText = (contentType: string) => contentType.startsWith("text/");
+
+async function guarded<T>(work: () => Promise<T>): Promise<T | CallToolResult> {
+  try {
+    return await work();
+  } catch (err) {
+    if (isDataError(err)) return fail(err.message);
+    throw err;
+  }
+}
+
+function registerReadTools(server: McpServer, ctx: McpContext) {
+  defineTool(server, "list_projects", "Projects of this agency you can see, with your role on each", {}, async () =>
+    ok(ctx.projects.map((p) => ({ id: p.id, name: p.name, slug: p.slug, status: p.status, yourRole: p.role }))),
+  );
+
+  defineTool(
+    server,
+    "list_tasks",
+    "List tasks, optionally filtered by project, status, priority, team, assignee, overdue or text",
+    {
+      projectSlug: projectSlugField,
+      status: z.enum(taskStatuses).optional(),
+      priority: z.enum(taskPriorities).optional(),
+      team: z.enum(taskTeams).optional(),
+      assignedTo: z.string().optional().describe("A user id, or 'none' for unassigned"),
+      overdue: z.boolean().optional(),
+      search: z.string().max(200).optional(),
+    },
+    async ({ projectSlug, overdue, ...filters }) => {
+      const found = await collectTasks(ctx, projectSlug, { ...filters, overdue: overdue ? "1" : undefined });
+      return reply(isToolError(found) ? found : found.map((t: Task) => summarizeTask(ctx, t)));
+    },
+  );
+
+  defineTool(server, "get_task", "Full details of a task, with comment and attachment counts", { taskId: taskIdField }, async ({ taskId }) => {
+    const task = await reachableTask(ctx, taskId);
+    if (!task) return fail(NOT_FOUND.error);
+    const [comments, files] = await Promise.all([listComments(taskId), listAttachments(taskId)]);
+    return ok({ ...task, commentCount: comments.length, attachmentCount: files.length });
   });
 
-  registerTaskTools(server);
-  registerCommentTools(server);
-  registerAttachmentTools(server);
-  registerSummaryTools(server);
+  defineTool(server, "get_task_comments", "Comments on a task with author and team", { taskId: taskIdField }, async ({ taskId }) =>
+    (await reachableTask(ctx, taskId)) ? ok(await listComments(taskId)) : fail(NOT_FOUND.error),
+  );
 
+  defineTool(server, "get_task_attachments", "Attachment metadata of a task", { taskId: taskIdField }, async ({ taskId }) =>
+    (await reachableTask(ctx, taskId))
+      ? ok((await listAttachments(taskId)).map(({ id, filename, contentType, size, createdAt }) => ({ id, filename, contentType, size, createdAt })))
+      : fail(NOT_FOUND.error),
+  );
+
+  defineTool(
+    server,
+    "get_attachment_file",
+    "The content of an attachment: base64 image data for images, text for text files, metadata otherwise",
+    { taskId: taskIdField, attachmentId: z.string().uuid() },
+    async ({ taskId, attachmentId }) => {
+      if (!(await reachableTask(ctx, taskId))) return fail(NOT_FOUND.error);
+      const attachment = await getAttachment(taskId, attachmentId);
+      if (!attachment) return fail("Attachment not found");
+      const meta = { filename: attachment.filename, contentType: attachment.contentType, size: attachment.size };
+      if (attachment.size > MAX_INLINE_BYTES) return ok({ ...meta, note: "File too large for inline transfer. Use the app UI." });
+      if (!isImage(attachment.contentType) && !isText(attachment.contentType)) return ok({ ...meta, note: "Binary file. Use the app UI to download." });
+
+      const stored = await get(attachment.url, { access: "private" });
+      if (!stored || stored.statusCode !== 200) return fail("File not found in storage");
+      const bytes = Buffer.from(await new Response(stored.stream).arrayBuffer());
+      if (isImage(attachment.contentType)) {
+        return { content: [{ type: "image", data: bytes.toString("base64"), mimeType: attachment.contentType }] };
+      }
+      return { content: [{ type: "text", text: `--- ${attachment.filename} ---\n${bytes.toString("utf8")}` }] };
+    },
+  );
+
+  defineTool(
+    server,
+    "get_board_summary",
+    "Counts per status, priority and team, overdue and stale tasks, completion rate",
+    { projectSlug: projectSlugField },
+    async ({ projectSlug }) => {
+      if (!projectSlug && isAgencyStaff(ctx.agencyRole)) return ok(await getBoardSummary({ agencyId: ctx.agency.id }));
+      const project = projectFor(ctx, projectSlug);
+      return isToolError(project) ? fail(project.error) : ok(await getBoardSummary({ projectId: project.id }));
+    },
+  );
+}
+
+function registerContributionTools(server: McpServer, ctx: McpContext) {
+  defineTool(
+    server,
+    "create_task",
+    ctx.role === "client" ? "Create a task; it goes to the Backlog for the agency to review" : "Create a task",
+    { ...createTaskSchema.shape, projectSlug: projectSlugField },
+    async ({ projectSlug, ...input }) => {
+      const project = projectFor(ctx, projectSlug);
+      if (isToolError(project)) return fail(project.error);
+      return guarded(async () => {
+        const task = await createTask(project.id, { ...input, status: allowedCreateStatus(project.role, input.status) }, ctx.userId);
+        return ok({ created: { id: task.id, title: task.title, status: task.status, project: project.slug } });
+      });
+    },
+  );
+
+  defineTool(server, "add_comment", "Comment on a task", { taskId: taskIdField, ...createCommentSchema.shape }, async ({ taskId, body }) => {
+    if (!(await reachableTask(ctx, taskId))) return fail(NOT_FOUND.error);
+    const comment = await addComment(taskId, ctx.userId, body);
+    return ok({ created: { id: comment.id, taskId } });
+  });
+
+  defineTool(
+    server,
+    "add_attachment",
+    `Attach a base64-encoded file to a task (max ${MAX_ATTACHMENT_BYTES / 1024 / 1024} MB)`,
+    {
+      taskId: taskIdField,
+      filename: z.string().trim().min(1).max(255),
+      contentType: z.enum(ALLOWED_CONTENT_TYPES),
+      base64Content: z.string().min(1),
+    },
+    async ({ taskId, filename, contentType, base64Content }) => {
+      if (!(await reachableTask(ctx, taskId))) return fail(NOT_FOUND.error);
+      const bytes = Buffer.from(base64Content, "base64");
+      if (bytes.length === 0) return fail("The file is empty");
+      if (bytes.length > MAX_ATTACHMENT_BYTES) return fail("The file is too large");
+      const blob = await put(`${attachmentPathPrefix(taskId)}${filename}`, bytes, { access: "private", contentType, addRandomSuffix: true });
+      return guarded(async () => {
+        const attachment = await registerAttachment(taskId, ctx.userId, { url: blob.url, pathname: blob.pathname, filename, contentType, size: bytes.length });
+        return ok({ created: { id: attachment.id, taskId, filename, size: bytes.length } });
+      });
+    },
+  );
+
+  defineTool(server, "list_members", "People on a project with the ids used for assignment", { projectSlug: projectSlugField }, async ({ projectSlug }) => {
+    const project = projectFor(ctx, projectSlug);
+    if (isToolError(project)) return fail(project.error);
+    const people = await listProjectPeople(project.id);
+    const brief = (list: typeof people.agencyTeam) => list.map((p) => ({ id: p.id, name: p.name, role: p.role }));
+    return ok({ agencyTeam: brief(people.agencyTeam), clients: brief(people.clients) });
+  });
+}
+
+function registerWriteTools(server: McpServer, ctx: McpContext) {
+  defineTool(server, "update_task", "Update fields of a task", { taskId: taskIdField, ...updateTaskSchema.shape }, async ({ taskId, ...fields }) => {
+    const task = await reachableTask(ctx, taskId);
+    if (!task) return fail(NOT_FOUND.error);
+    const role = roleOn(ctx, task.projectId);
+    if (!canEditTask(role, ctx.userId, task)) return fail("You do not have permission to edit this task");
+    const updates = definedEntries(fields);
+    if (role === "client" && filterClientUpdates(updates) === null) return fail("Clients cannot change the status of a task");
+    return guarded(async () => {
+      const updated = await updateTask(task.projectId, taskId, updates, ctx.userId, { guard: (row) => canEditTask(role, ctx.userId, row) });
+      return updated ? ok({ updated: { id: updated.id, title: updated.title } }) : fail(NOT_FOUND.error);
+    });
+  });
+}
+
+function registerDeleteTool(server: McpServer, ctx: McpContext) {
+  defineTool(server, "delete_task", "Delete a task (it stays in the activity log)", { taskId: taskIdField }, async ({ taskId }) => {
+    const task = await reachableTask(ctx, taskId);
+    if (!task) return fail(NOT_FOUND.error);
+    if (!canDeleteTask(roleOn(ctx, task.projectId))) return fail("You do not have permission to delete this task");
+    const deleted = await deleteTask(task.projectId, taskId, ctx.userId);
+    return deleted ? ok({ deleted: deleted.title }) : fail(NOT_FOUND.error);
+  });
+}
+
+/** One server per request, bound to the caller: tools are offered by role and re-check rights per project. */
+export function createMcpServer(ctx: McpContext): McpServer {
+  const server = new McpServer(
+    { name: "plan-socket-agency", version: "2.0.0" },
+    {
+      instructions:
+        `Task management for the agency "${ctx.agency.name}". ` +
+        "Use list_projects to see projects and your role on each, list_tasks and get_task for tasks, " +
+        "get_task_comments and get_task_attachments for related data, get_attachment_file to view an image inline. " +
+        "Pass projectSlug when you belong to several projects.",
+    },
+  );
+  registerReadTools(server, ctx);
+  registerContributionTools(server, ctx);
+  if (canChangeStatus(ctx.role)) registerWriteTools(server, ctx);
+  if (canDeleteTask(ctx.role)) registerDeleteTool(server, ctx);
   return server;
 }

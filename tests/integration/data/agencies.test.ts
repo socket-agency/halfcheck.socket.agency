@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { agencies, agencyMembers, projectMembers, users } from "@/db/schema";
 import {
   createAgencyWithOwner,
+  getAgencyById,
   getAgencyBySlug,
   listAccessibleAgencies,
   resolveLandingPath,
@@ -107,5 +108,15 @@ describe("updateAgency with nothing to change", () => {
     const agency = await createAgency({ slug: "acme" });
     expect(await updateAgency(agency.id, {})).toMatchObject({ id: agency.id, name: agency.name });
     expect(await updateAgency("00000000-0000-4000-a000-000000000000", {})).toBeNull();
+  });
+});
+
+describe("getAgencyById", () => {
+  it("returns the agency without its secrets, or null", async () => {
+    const ws = await createWorkspace();
+    const agency = await getAgencyById(ws.agency.id);
+    expect(agency).toMatchObject({ id: ws.agency.id, slug: ws.agency.slug });
+    expect(agency).not.toHaveProperty("anthropicApiKey");
+    expect(await getAgencyById("00000000-0000-4000-a000-000000000000")).toBeNull();
   });
 });

@@ -39,5 +39,6 @@ export function defineTool<T extends ToolInput>(
   schema: T,
   handler: ToolHandler<T>,
 ): void {
-  (server.tool as Function)(name, description, schema, handler);
+  type Register = (name: string, description: string, schema: T, handler: ToolHandler<T>) => void;
+  (server.tool as unknown as Register)(name, description, schema, handler);
 }

@@ -84,3 +84,8 @@ export async function resolveLandingPath(userId: string): Promise<string> {
 }
 
 export { agencyRoleOf };
+
+export async function getAgencyById(id: string): Promise<SafeAgency | null> {
+  const [agency] = await db.select(safeAgencyColumns).from(agencies).where(eq(agencies.id, id)).limit(1);
+  return agency ?? null;
+}

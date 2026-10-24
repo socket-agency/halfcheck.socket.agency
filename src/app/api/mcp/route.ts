@@ -1,46 +1,26 @@
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import { buildMcpContext } from "@/lib/mcp/context";
 import { createMcpServer } from "@/lib/mcp/server";
-import { verifyApiKey } from "@/lib/mcp/auth";
 
+const rpcError = (status: number, message: string) =>
+  new Response(JSON.stringify({ jsonrpc: "2.0", error: { code: -32000, message }, id: null }), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+
+/** Stateless Streamable HTTP: every request authenticates with its Bearer key and gets a fresh server. */
 async function handleMcpRequest(request: Request): Promise<Response> {
-  const authHeader = request.headers.get("Authorization");
-  const token = authHeader?.replace("Bearer ", "");
+  const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim();
+  if (!token) return rpcError(401, "Unauthorized: missing Bearer token");
 
-  if (!token) {
-    return new Response(
-      JSON.stringify({
-        jsonrpc: "2.0",
-        error: { code: -32000, message: "Unauthorized: missing Bearer token" },
-        id: null,
-      }),
-      { status: 401, headers: { "Content-Type": "application/json" } }
-    );
-  }
+  const built = await buildMcpContext(token);
+  if ("error" in built) return rpcError(built.error.status, built.error.message);
 
-  const keyInfo = await verifyApiKey(token);
-  if (!keyInfo) {
-    return new Response(
-      JSON.stringify({
-        jsonrpc: "2.0",
-        error: { code: -32000, message: "Unauthorized: invalid API key" },
-        id: null,
-      }),
-      { status: 401, headers: { "Content-Type": "application/json" } }
-    );
-  }
-
-  const server = createMcpServer();
+  const server = createMcpServer(built.ctx);
   const transport = new WebStandardStreamableHTTPServerTransport();
-
   await server.connect(transport);
-
   return transport.handleRequest(request, {
-    authInfo: {
-      token,
-      clientId: keyInfo.userId,
-      scopes: [keyInfo.role],
-      extra: { role: keyInfo.role, userId: keyInfo.userId },
-    },
+    authInfo: { token, clientId: built.ctx.userId, scopes: [built.ctx.role] },
   });
 }
 

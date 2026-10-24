@@ -3,87 +3,15 @@ import { z } from "zod";
 import { taskPriorities, taskStatuses, taskTeams, type Task } from "@/db/schema";
 import { isDataError } from "@/lib/data/errors";
 import { listProjectPeople } from "@/lib/data/members";
-import type { ProjectWithRole } from "@/lib/data/projects";
 import { definedEntries } from "@/lib/data/shared";
 import { getBoardSummary } from "@/lib/data/summary";
-import {
-  createTask as createTaskRow,
-  deleteTask as deleteTaskRow,
-  findTaskAcrossProjects,
-  listTasks as listTaskRows,
-  updateTask as updateTaskRow,
-  type TaskScope,
-} from "@/lib/data/tasks";
-import {
-  allowedCreateStatus,
-  canChangeStatus,
-  canDeleteTask,
-  canEditTask,
-  filterClientUpdates,
-  isAgencyStaff,
-} from "@/lib/permissions";
+import { createTask as createTaskRow, deleteTask as deleteTaskRow, updateTask as updateTaskRow } from "@/lib/data/tasks";
+import { allowedCreateStatus, canChangeStatus, canDeleteTask, canEditTask, filterClientUpdates, isAgencyStaff } from "@/lib/permissions";
 import { createTaskSchema, updateTaskSchema } from "@/lib/schemas/task";
-import { parseTaskFilters } from "@/lib/task-filters";
 import type { ChatContext } from "./context";
-
-type ToolError = { error: string };
-const NOT_FOUND: ToolError = { error: "Task not found" };
+import { NOT_FOUND, collectTasks, isToolError as isError, projectFor, reachableTask, roleOn, summarizeTask, today } from "./scope";
 
 const projectSlugField = z.string().optional().describe("Project slug; defaults to the current project");
-
-/** The project a tool call is about: the named one, the chat's project, or the only one visible. */
-function projectFor(ctx: ChatContext, projectSlug?: string): ProjectWithRole | ToolError {
-  if (projectSlug) {
-    return ctx.projects.find((p) => p.slug === projectSlug) ?? { error: `Project "${projectSlug}" not found` };
-  }
-  if (ctx.project) return ctx.project;
-  if (ctx.projects.length === 1) return ctx.projects[0];
-  return { error: `Say which project: ${ctx.projects.map((p) => p.slug).join(", ")}` };
-}
-
-/** Where to read tasks from: one project, the whole agency for staff, or each visible project. */
-function scopesFor(ctx: ChatContext, projectSlug?: string): TaskScope[] | ToolError {
-  if (projectSlug || ctx.project) {
-    const project = projectFor(ctx, projectSlug);
-    return "error" in project ? project : [{ projectId: project.id }];
-  }
-  if (isAgencyStaff(ctx.agencyRole)) return [{ agencyId: ctx.agency.id }];
-  return ctx.projects.map((p) => ({ projectId: p.id }));
-}
-
-const isError = (value: unknown): value is ToolError =>
-  typeof value === "object" && value !== null && "error" in value;
-
-const roleOn = (ctx: ChatContext, projectId: string) => ctx.projects.find((p) => p.id === projectId)?.role ?? null;
-
-function summarizeTask(ctx: ChatContext, task: Task) {
-  return {
-    id: task.id,
-    project: ctx.projects.find((p) => p.id === task.projectId)?.slug ?? task.projectId,
-    title: task.title,
-    status: task.status,
-    priority: task.priority,
-    team: task.team,
-    assignedTo: task.assignedTo,
-    reviewerId: task.reviewerId,
-    dueDate: task.dueDate,
-  };
-}
-
-async function collectTasks(ctx: ChatContext, projectSlug: string | undefined, filters: Record<string, string | undefined>) {
-  const scopes = scopesFor(ctx, projectSlug);
-  if (isError(scopes)) return scopes;
-  const parsed = parseTaskFilters(filters);
-  const lists = await Promise.all(scopes.map((scope) => listTaskRows(scope, parsed)));
-  return lists.flat();
-}
-
-async function reachableTask(ctx: ChatContext, taskId: string): Promise<Task | null> {
-  const projectIds = ctx.project ? [ctx.project.id] : ctx.projects.map((p) => p.id);
-  return findTaskAcrossProjects(projectIds, taskId);
-}
-
-const today = () => new Date().toISOString().slice(0, 10);
 
 function readTools(ctx: ChatContext) {
   return {

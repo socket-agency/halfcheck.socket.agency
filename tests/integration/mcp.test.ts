@@ -1,0 +1,196 @@
+import { describe, expect, it, vi } from "vitest";
+import { eq } from "drizzle-orm";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { get, put } from "@vercel/blob";
+import { db } from "@/db";
+import { agencies, attachments, tasks } from "@/db/schema";
+import { createApiKey } from "@/lib/data/api-keys";
+import { removeProjectMember } from "@/lib/data/members";
+import { registerAttachment } from "@/lib/data/attachments";
+import { buildMcpContext } from "@/lib/mcp/context";
+import { createMcpServer } from "@/lib/mcp/server";
+import { addProjectMember, createProject, createTask as seedTask, createUser, createWorkspace } from "../helpers/factories";
+
+type Workspace = Awaited<ReturnType<typeof createWorkspace>>;
+
+async function contextFor(ws: Workspace, user: Workspace["owner"]) {
+  const { raw } = await createApiKey(ws.agency.id, user.id, { name: "t" });
+  const built = await buildMcpContext(raw);
+  if ("error" in built) throw new Error(`expected a context, got ${built.error.status}`);
+  return built.ctx;
+}
+
+async function clientFor(ws: Workspace, user: Workspace["owner"]) {
+  const server = createMcpServer(await contextFor(ws, user));
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await server.connect(serverTransport);
+  const client = new Client({ name: "test", version: "0.0.0" });
+  await client.connect(clientTransport);
+  return client;
+}
+
+const text = (result: Awaited<ReturnType<Client["callTool"]>>) => {
+  const [first] = result.content as Array<{ type: string; text?: string; data?: string; mimeType?: string }>;
+  return first;
+};
+const json = (result: Awaited<ReturnType<Client["callTool"]>>) => JSON.parse(text(result).text ?? "null");
+
+describe("buildMcpContext", () => {
+  it("turns a live key into the caller's agency context", async () => {
+    const ws = await createWorkspace();
+    const ctx = await contextFor(ws, ws.member);
+    expect(ctx).toMatchObject({ userId: ws.member.id, agency: { id: ws.agency.id }, role: "member", project: null });
+    expect(ctx.projects.map((p) => p.id)).toEqual([ws.project.id]);
+  });
+
+  it("rejects unknown keys and keys of people who left the agency", async () => {
+    const ws = await createWorkspace();
+    expect(await buildMcpContext("sk_live_nope")).toMatchObject({ error: { status: 401 } });
+    const { raw } = await createApiKey(ws.agency.id, ws.client.id, { name: "t" });
+    await removeProjectMember(ws.project.id, ws.client.id);
+    expect(await buildMcpContext(raw)).toMatchObject({ error: { status: 401 } });
+  });
+
+  it("refuses client keys once the agency switches them off", async () => {
+    const ws = await createWorkspace();
+    const { raw } = await createApiKey(ws.agency.id, ws.client.id, { name: "t" });
+    expect("ctx" in (await buildMcpContext(raw))).toBe(true);
+    await db.update(agencies).set({ allowClientApiKeys: false }).where(eq(agencies.id, ws.agency.id));
+    expect(await buildMcpContext(raw)).toMatchObject({ error: { status: 403 } });
+  });
+});
+
+describe("MCP server", () => {
+  it("lists tools according to the caller's role", async () => {
+    const ws = await createWorkspace();
+    const names = async (user: Workspace["owner"]) => (await (await clientFor(ws, user)).listTools()).tools.map((t) => t.name).sort();
+    const owner = await names(ws.owner);
+    expect(owner).toEqual(
+      [
+        "list_projects", "list_members", "list_tasks", "get_task", "create_task", "update_task", "delete_task",
+        "get_task_comments", "add_comment", "get_task_attachments", "add_attachment", "get_attachment_file", "get_board_summary",
+      ].sort(),
+    );
+    const client = await names(ws.client);
+    expect(client).not.toContain("update_task");
+    expect(client).not.toContain("delete_task");
+    expect(client).toContain("create_task");
+    expect(client).toContain("add_comment");
+  });
+
+  it("creates, reads, updates and deletes tasks inside the caller's projects", async () => {
+    const ws = await createWorkspace();
+    const client = await clientFor(ws, ws.owner);
+    const created = json(await client.callTool({ name: "create_task", arguments: { title: "Via MCP", status: "todo" } }));
+    expect(created.created).toMatchObject({ title: "Via MCP", status: "todo", project: ws.project.slug });
+
+    const fetched = json(await client.callTool({ name: "get_task", arguments: { taskId: created.created.id } }));
+    expect(fetched).toMatchObject({ id: created.created.id, projectId: ws.project.id, commentCount: 0, attachmentCount: 0 });
+
+    const updated = json(await client.callTool({ name: "update_task", arguments: { taskId: created.created.id, priority: "urgent" } }));
+    expect(updated.updated).toMatchObject({ id: created.created.id });
+    expect((await db.select().from(tasks).where(eq(tasks.id, created.created.id)))[0].priority).toBe("urgent");
+
+    const listed = json(await client.callTool({ name: "list_tasks", arguments: { priority: "urgent" } }));
+    expect(listed.map((t: { id: string }) => t.id)).toEqual([created.created.id]);
+
+    const deleted = json(await client.callTool({ name: "delete_task", arguments: { taskId: created.created.id } }));
+    expect(deleted).toEqual({ deleted: "Via MCP" });
+    expect((await db.select().from(tasks).where(eq(tasks.id, created.created.id)))[0].isDeleted).toBe(true);
+  });
+
+  it("keeps clients in the backlog and away from other projects", async () => {
+    const ws = await createWorkspace();
+    const hidden = await seedTask((await createProject(ws.agency.id)).id);
+    const client = await clientFor(ws, ws.client);
+
+    const created = json(await client.callTool({ name: "create_task", arguments: { title: "Please", status: "done" } }));
+    expect(created.created.status).toBe("backlog");
+
+    const result = await client.callTool({ name: "get_task", arguments: { taskId: hidden.id } });
+    expect(result.isError).toBe(true);
+    expect(json(result)).toEqual({ error: "Task not found" });
+  });
+
+  it("asks a project-only person with several projects which project they mean", async () => {
+    const ws = await createWorkspace();
+    const second = await createProject(ws.agency.id);
+    const contributor = await createUser({ name: "C" });
+    await addProjectMember(ws.project.id, contributor.id, "contributor");
+    await addProjectMember(second.id, contributor.id, "contributor");
+    const client = await clientFor(ws, contributor);
+
+    const result = await client.callTool({ name: "create_task", arguments: { title: "Where?" } });
+    expect(result.isError).toBe(true);
+    expect(json(result).error).toContain(second.slug);
+
+    const ok = json(await client.callTool({ name: "create_task", arguments: { title: "Here", projectSlug: second.slug } }));
+    expect(ok.created.project).toBe(second.slug);
+  });
+
+  it("comments and lists comments with team attribution", async () => {
+    const ws = await createWorkspace();
+    const task = await seedTask(ws.project.id);
+    const client = await clientFor(ws, ws.client);
+    const added = json(await client.callTool({ name: "add_comment", arguments: { taskId: task.id, body: "Looks good" } }));
+    expect(added.created).toMatchObject({ taskId: task.id });
+    const listed = json(await client.callTool({ name: "get_task_comments", arguments: { taskId: task.id } }));
+    expect(listed).toHaveLength(1);
+    expect(listed[0]).toMatchObject({ body: "Looks good", authorName: "Client", authorTeam: "client" });
+  });
+
+  it("uploads attachments into the task folder with an allowed type only", async () => {
+    const ws = await createWorkspace();
+    const task = await seedTask(ws.project.id);
+    const client = await clientFor(ws, ws.member);
+    vi.mocked(put).mockImplementation(async (pathname) => ({
+      url: `https://abc.private.blob.vercel-storage.com/${pathname}-r1`,
+      downloadUrl: "", pathname: `${pathname}-r1`, contentType: "image/png", contentDisposition: "", etag: "e1",
+    }));
+
+    const content = Buffer.from("png-bytes").toString("base64");
+    const added = json(await client.callTool({ name: "add_attachment", arguments: { taskId: task.id, filename: "shot.png", contentType: "image/png", base64Content: content } }));
+    expect(added.created).toMatchObject({ taskId: task.id, filename: "shot.png", size: 9 });
+    expect(put).toHaveBeenCalledWith(`tasks/${task.id}/shot.png`, expect.any(Buffer), expect.objectContaining({ access: "private", contentType: "image/png", addRandomSuffix: true }));
+    expect(await db.select().from(attachments).where(eq(attachments.taskId, task.id))).toHaveLength(1);
+
+    const html = await client.callTool({ name: "add_attachment", arguments: { taskId: task.id, filename: "x.html", contentType: "text/html", base64Content: content } });
+    expect(html.isError).toBe(true);
+
+    const listed = json(await client.callTool({ name: "get_task_attachments", arguments: { taskId: task.id } }));
+    expect(listed.map((a: { filename: string }) => a.filename)).toEqual(["shot.png"]);
+  });
+
+  it("returns image bytes as base64 and refuses files on tasks the caller cannot see", async () => {
+    const ws = await createWorkspace();
+    const task = await seedTask(ws.project.id);
+    const hidden = await seedTask((await createProject(ws.agency.id)).id);
+    const blob = (taskId: string) => ({ url: `https://abc.private.blob.vercel-storage.com/tasks/${taskId}/a.png`, pathname: `tasks/${taskId}/a.png`, filename: "a.png", contentType: "image/png", size: 3 });
+    const mine = await registerAttachment(task.id, ws.owner.id, blob(task.id));
+    const theirs = await registerAttachment(hidden.id, ws.owner.id, blob(hidden.id));
+    const client = await clientFor(ws, ws.client);
+
+    const bytes = new Uint8Array(70_000).fill(65);
+    vi.mocked(get).mockResolvedValueOnce({ statusCode: 200, stream: new Blob([bytes]).stream(), headers: new Headers(), blob: {} } as never);
+    const image = text(await client.callTool({ name: "get_attachment_file", arguments: { taskId: task.id, attachmentId: mine.id } }));
+    expect(image.type).toBe("image");
+    expect(image.mimeType).toBe("image/png");
+    expect(Buffer.from(image.data ?? "", "base64")).toHaveLength(70_000);
+
+    const refused = await client.callTool({ name: "get_attachment_file", arguments: { taskId: hidden.id, attachmentId: theirs.id } });
+    expect(refused.isError).toBe(true);
+    expect(get).toHaveBeenCalledTimes(1);
+  });
+
+  it("summarises one project or, for staff, the whole agency", async () => {
+    const ws = await createWorkspace();
+    await seedTask(ws.project.id, { status: "done" });
+    await seedTask((await createProject(ws.agency.id)).id, { status: "todo" });
+    const owner = await clientFor(ws, ws.owner);
+    expect(json(await owner.callTool({ name: "get_board_summary", arguments: {} })).total).toBe(2);
+    expect(json(await owner.callTool({ name: "get_board_summary", arguments: { projectSlug: ws.project.slug } })).total).toBe(1);
+    const client = await clientFor(ws, ws.client);
+    expect(json(await client.callTool({ name: "get_board_summary", arguments: {} })).total).toBe(1);
+  });
+});

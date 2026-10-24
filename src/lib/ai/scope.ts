@@ -1,0 +1,73 @@
+/**
+ * What an assistant (AI chat or MCP) may reach on behalf of a user, derived
+ * from their `ChatContext`. Shared so both surfaces enforce one rule set.
+ */
+import type { Task } from "@/db/schema";
+import type { ProjectWithRole } from "@/lib/data/projects";
+import { findTaskAcrossProjects, listTasks, type TaskScope } from "@/lib/data/tasks";
+import { isAgencyStaff } from "@/lib/permissions";
+import { parseTaskFilters } from "@/lib/task-filters";
+import type { ChatContext } from "./context";
+
+export type ToolError = { error: string };
+export const NOT_FOUND: ToolError = { error: "Task not found" };
+
+export const isToolError = (value: unknown): value is ToolError =>
+  typeof value === "object" && value !== null && "error" in value;
+
+/** The project a call is about: the named one, the chat's project, or the only one visible. */
+export function projectFor(ctx: ChatContext, projectSlug?: string): ProjectWithRole | ToolError {
+  if (projectSlug) {
+    return ctx.projects.find((p) => p.slug === projectSlug) ?? { error: `Project "${projectSlug}" not found` };
+  }
+  if (ctx.project) return ctx.project;
+  if (ctx.projects.length === 1) return ctx.projects[0];
+  return { error: `Say which project: ${ctx.projects.map((p) => p.slug).join(", ")}` };
+}
+
+/** Where to read tasks from: one project, the whole agency for staff, or each visible project. */
+export function scopesFor(ctx: ChatContext, projectSlug?: string): TaskScope[] | ToolError {
+  if (projectSlug || ctx.project) {
+    const project = projectFor(ctx, projectSlug);
+    return isToolError(project) ? project : [{ projectId: project.id }];
+  }
+  if (isAgencyStaff(ctx.agencyRole)) return [{ agencyId: ctx.agency.id }];
+  return ctx.projects.map((p) => ({ projectId: p.id }));
+}
+
+export const roleOn = (ctx: ChatContext, projectId: string) =>
+  ctx.projects.find((p) => p.id === projectId)?.role ?? null;
+
+export function summarizeTask(ctx: ChatContext, task: Task) {
+  return {
+    id: task.id,
+    project: ctx.projects.find((p) => p.id === task.projectId)?.slug ?? task.projectId,
+    title: task.title,
+    status: task.status,
+    priority: task.priority,
+    team: task.team,
+    assignedTo: task.assignedTo,
+    reviewerId: task.reviewerId,
+    dueDate: task.dueDate,
+  };
+}
+
+export async function collectTasks(
+  ctx: ChatContext,
+  projectSlug: string | undefined,
+  filters: Record<string, string | undefined>,
+): Promise<Task[] | ToolError> {
+  const scopes = scopesFor(ctx, projectSlug);
+  if (isToolError(scopes)) return scopes;
+  const parsed = parseTaskFilters(filters);
+  const lists = await Promise.all(scopes.map((scope) => listTasks(scope, parsed)));
+  return lists.flat();
+}
+
+/** A live task the caller can see, wherever it lives among their projects. */
+export async function reachableTask(ctx: ChatContext, taskId: string): Promise<Task | null> {
+  const projectIds = ctx.project ? [ctx.project.id] : ctx.projects.map((p) => p.id);
+  return findTaskAcrossProjects(projectIds, taskId);
+}
+
+export const today = () => new Date().toISOString().slice(0, 10);
