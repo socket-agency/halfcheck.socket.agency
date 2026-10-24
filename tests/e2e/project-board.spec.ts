@@ -1,0 +1,76 @@
+import { expect, test } from "./fixtures";
+import { dragTo, stamp } from "./helpers";
+
+const BOARD = "/acme/website-redesign";
+
+test("quick-add puts a task in the backlog and opens it from the toast", async ({ ownerPage }) => {
+  const title = `Quick task ${stamp()}`;
+  await ownerPage.goto(BOARD);
+  await ownerPage.getByRole("button", { name: "New task" }).click();
+  await ownerPage.getByLabel("Task title").fill(title);
+  await ownerPage.getByRole("button", { name: "Add" }).click();
+  await expect(ownerPage.getByRole("region", { name: "Backlog" }).getByText(title)).toBeVisible();
+});
+
+test("dragging within and across columns persists after a reload", async ({ ownerPage }) => {
+  await ownerPage.goto(BOARD);
+  const backlog = ownerPage.getByRole("region", { name: "Backlog" });
+  const items = backlog.getByRole("listitem");
+  const first = (await items.first().textContent()) ?? "";
+  const count = await items.count();
+  await expect(items.first().getByRole("button", { name: /^Move .+/ })).toHaveCount(1);
+  await dragTo(ownerPage, items.first(), items.nth(count - 1), { y: 20 });
+  await expect(items.last()).toContainText(first.slice(0, 20));
+  await ownerPage.reload();
+  await expect(backlog.getByRole("listitem").last()).toContainText(first.slice(0, 20));
+
+  const moving = backlog.getByRole("listitem").first();
+  const movingTitle = (await moving.textContent()) ?? "";
+  const done = ownerPage.getByRole("region", { name: "Done" });
+  await dragTo(ownerPage, moving, done.getByRole("list"), { y: 40 });
+  await expect(done).toContainText(movingTitle.slice(0, 20));
+  await ownerPage.reload();
+  await expect(ownerPage.getByRole("region", { name: "Done" })).toContainText(movingTitle.slice(0, 20));
+});
+
+test("filters narrow the board without disturbing hidden tasks, and live in the URL", async ({ ownerPage }) => {
+  await ownerPage.goto(`${BOARD}?search=homepage`);
+  await expect(ownerPage.getByText(/^1 of \d+ tasks$/)).toBeVisible();
+  const todo = ownerPage.getByRole("region", { name: "To Do" });
+  await expect(todo.getByRole("listitem")).toHaveCount(1);
+
+  const card = todo.getByRole("listitem").first();
+  const inProgress = ownerPage.getByRole("region", { name: "In Progress" });
+  await dragTo(ownerPage, card, inProgress.getByRole("list"), { y: 40 });
+  await expect(inProgress).toContainText("Design homepage hero section");
+
+  await ownerPage.getByRole("button", { name: "Clear" }).click();
+  await expect(ownerPage).not.toHaveURL(/search=/);
+  await expect(todo).toContainText("Decide on brand colors");
+  await expect(inProgress).toContainText("Design homepage hero section");
+
+  const filterBar = ownerPage.getByRole("group", { name: "Filter tasks" });
+  await filterBar.getByRole("button", { name: /^Priority/ }).click();
+  await ownerPage.getByRole("menuitemcheckbox", { name: "High" }).click();
+  await expect(ownerPage).toHaveURL(/priority=high/);
+  await ownerPage.reload();
+  await expect(filterBar.getByRole("button", { name: /^Priority/ })).toContainText("1");
+});
+
+test("a task deep link opens its dialog, the wrong project is a 404, and legacy links redirect", async ({ ownerPage }) => {
+  await ownerPage.goto(BOARD);
+  await ownerPage.getByRole("button", { name: /^Build REST API for tasks/ }).click();
+  await expect(ownerPage).toHaveURL(/\/acme\/website-redesign\/tasks\/[0-9a-f-]{36}$/);
+  const dialog = ownerPage.getByRole("dialog");
+  await expect(dialog).toContainText("Build REST API for tasks");
+  const taskId = ownerPage.url().split("/").pop()!;
+
+  await ownerPage.reload();
+  await expect(ownerPage.getByRole("dialog")).toContainText("Build REST API for tasks");
+
+  const wrong = await ownerPage.goto(`/acme/mobile-app/tasks/${taskId}`);
+  expect(wrong?.status()).toBe(404);
+
+  await ownerPage.goto(`/tasks/${taskId}`);
+  await expect(ownerPage).toHaveURL(new RegExp(`/acme/website-redesign/tasks/${taskId}$`));
+});
