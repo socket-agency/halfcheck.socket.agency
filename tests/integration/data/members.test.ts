@@ -13,8 +13,14 @@ import {
   updateAgencyMemberRole,
   updateProjectMemberRole,
 } from "@/lib/data/members";
+import * as membersData from "@/lib/data/members";
 import { verifyPassword } from "@/lib/password";
-import { createUser, createWorkspace } from "../../helpers/factories";
+import {
+  addProjectMember as addProjectMemberRow,
+  createProject as createProjectFactory,
+  createUser,
+  createWorkspace,
+} from "../../helpers/factories";
 
 describe("agency members", () => {
   it("lists live members with their user details, sorted by name", async () => {
@@ -140,5 +146,43 @@ describe("project members", () => {
     );
     expect(await removeProjectMember(project.id, result.userId)).toBe(true);
     expect(await removeProjectMember(project.id, result.userId)).toBe(false);
+  });
+});
+
+describe("listAgencyPeople", () => {
+  it("groups agency staff and every client across the agency's projects, once each", async () => {
+    const { agency, project, owner, member, client } = await createWorkspace();
+    const second = await createProjectFactory(agency.id, { name: "Second" });
+    const sharedClient = await createUser({ name: "Shared client" });
+    await addProjectMemberRow(project.id, sharedClient.id, "client");
+    await addProjectMemberRow(second.id, sharedClient.id, "client");
+    const gone = await createUser({ name: "Gone", isDeleted: true });
+    await addProjectMemberRow(second.id, gone.id, "client");
+    const elsewhere = await createWorkspace();
+
+    const people = await membersData.listAgencyPeople(agency.id);
+    expect(people.agencyTeam.map((p) => [p.name, p.role])).toEqual([
+      [member.name, "member"],
+      [owner.name, "owner"],
+    ]);
+    expect(people.clients.map((p) => [p.name, p.role])).toEqual([
+      [client.name, "client"],
+      [sharedClient.name, "client"],
+    ]);
+    expect(people.clients.map((p) => p.id)).not.toContain(elsewhere.client.id);
+    expect(people.clients[0]).not.toHaveProperty("password");
+  });
+});
+
+describe("listAgencyPeople limited to projects", () => {
+  it("keeps all staff but only the clients of the given projects", async () => {
+    const { agency, project, owner, member, client } = await createWorkspace();
+    const second = await createProjectFactory(agency.id, { name: "Second" });
+    const otherClient = await createUser({ name: "Other client" });
+    await addProjectMemberRow(second.id, otherClient.id, "client");
+
+    const people = await membersData.listAgencyPeople(agency.id, [project.id]);
+    expect(people.agencyTeam.map((p) => p.name).sort()).toEqual([member.name, owner.name].sort());
+    expect(people.clients.map((p) => p.name)).toEqual([client.name]);
   });
 });

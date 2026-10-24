@@ -1,0 +1,266 @@
+"use client";
+
+import { useMemo } from "react";
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import {
+  createColumnHelper,
+  flexRender,
+  getCoreRowModel,
+  useReactTable,
+  type SortingState,
+} from "@tanstack/react-table";
+import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
+import { TaskFilterBar } from "@/components/task-filter-bar";
+import { UserAvatar } from "@/components/user-avatar";
+import { formatDueDate, formatRelativeTime, isOverdue } from "@/lib/dates";
+import type { Person } from "@/lib/data/members";
+import { projectColor } from "@/lib/project-color";
+import { priorityColors, priorityLabels, statusColors, statusLabels } from "@/lib/task-config";
+import {
+  applyTaskFilters,
+  compareTasks,
+  hasActiveFilters,
+  parseTaskFilters,
+  serializeTaskFilters,
+  type TaskFilters,
+  type TaskSortField,
+} from "@/lib/task-filters";
+import type { Task } from "@/lib/types";
+import { cn } from "@/lib/utils";
+
+interface ProjectRef {
+  id: string;
+  name: string;
+  slug: string;
+}
+
+interface Props {
+  agencySlug: string;
+  initialTasks: Task[];
+  people: { agencyTeam: Person[]; clients: Person[] };
+  projects: ProjectRef[];
+}
+
+const columnHelper = createColumnHelper<Task>();
+
+/** Column ids double as the URL `sort` values, so a header click is one URL change. */
+const SORTABLE: ReadonlySet<string> = new Set<TaskSortField>(["title", "priority", "dueDate", "updatedAt"]);
+
+export function AllTasksTable({ agencySlug, initialTasks, people, projects }: Props) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const filters = useMemo(() => parseTaskFilters(searchParams), [searchParams]);
+  const filtered = hasActiveFilters(filters);
+
+  const projectById = useMemo(() => new Map(projects.map((project) => [project.id, project])), [projects]);
+  const personById = useMemo(
+    () => new Map([...people.agencyTeam, ...people.clients].map((person) => [person.id, person])),
+    [people],
+  );
+
+  const rows = useMemo(
+    () => applyTaskFilters(initialTasks, filters).sort(compareTasks(filters.sort, filters.order)),
+    [initialTasks, filters],
+  );
+
+  function setFilters(next: TaskFilters) {
+    const query = serializeTaskFilters(next).toString();
+    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+  }
+
+  const columns = useMemo(
+    () => [
+      columnHelper.accessor("title", {
+        id: "title",
+        header: "Task",
+        cell: ({ row }) => {
+          const project = projectById.get(row.original.projectId);
+          return project ? (
+            <Link
+              href={`/${agencySlug}/${project.slug}/tasks/${row.original.id}`}
+              className="block max-w-md truncate font-medium outline-none hover:underline focus-visible:underline"
+            >
+              {row.original.title}
+            </Link>
+          ) : (
+            <span className="block max-w-md truncate font-medium">{row.original.title}</span>
+          );
+        },
+      }),
+      columnHelper.accessor("projectId", {
+        id: "project",
+        header: "Project",
+        cell: ({ getValue }) => {
+          const project = projectById.get(getValue());
+          return project ? (
+            <span className="flex items-center gap-2 text-muted-foreground">
+              <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: projectColor(project.slug) }} />
+              <span className="truncate">{project.name}</span>
+            </span>
+          ) : null;
+        },
+      }),
+      columnHelper.accessor("status", {
+        id: "status",
+        header: "Status",
+        cell: ({ getValue }) => (
+          <span className="flex items-center gap-2">
+            <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: statusColors[getValue()] }} />
+            {statusLabels[getValue()]}
+          </span>
+        ),
+      }),
+      columnHelper.accessor("priority", {
+        id: "priority",
+        header: "Priority",
+        cell: ({ getValue }) => (
+          <span
+            className="rounded px-1.5 py-0.5 text-[11px] font-medium"
+            style={{ color: priorityColors[getValue()], backgroundColor: `${priorityColors[getValue()]}1a` }}
+          >
+            {priorityLabels[getValue()]}
+          </span>
+        ),
+      }),
+      columnHelper.accessor("assignedTo", {
+        id: "assignee",
+        header: "Assignee",
+        cell: ({ getValue }) => {
+          const person = getValue() ? personById.get(getValue()!) : undefined;
+          return person ? (
+            <span className="flex items-center gap-2">
+              <UserAvatar name={person.name} avatarUrl={person.avatarUrl} size="sm" />
+              <span className="truncate">{person.name}</span>
+            </span>
+          ) : (
+            <span className="text-muted-foreground">Unassigned</span>
+          );
+        },
+      }),
+      columnHelper.accessor("dueDate", {
+        id: "dueDate",
+        header: "Due",
+        cell: ({ row }) => {
+          const label = formatDueDate(row.original.dueDate);
+          if (!label) return <span className="text-muted-foreground">None</span>;
+          const overdue = isOverdue(row.original.dueDate, row.original.status);
+          return <span className={cn("tabular-nums", overdue && "text-primary")}>{label}</span>;
+        },
+      }),
+      columnHelper.accessor("updatedAt", {
+        id: "updatedAt",
+        header: "Updated",
+        cell: ({ getValue }) => <span className="text-muted-foreground">{formatRelativeTime(getValue())}</span>,
+      }),
+    ],
+    [agencySlug, projectById, personById],
+  );
+
+  const sorting: SortingState = [{ id: filters.sort, desc: filters.order === "desc" }];
+  const table = useReactTable({
+    data: rows,
+    columns,
+    getCoreRowModel: getCoreRowModel(),
+    manualSorting: true,
+    state: { sorting },
+  });
+
+  function toggleSort(columnId: string) {
+    if (!SORTABLE.has(columnId)) return;
+    const sort = columnId as TaskSortField;
+    const order = filters.sort === sort && filters.order === "asc" ? "desc" : "asc";
+    setFilters({ ...filters, sort, order });
+  }
+
+  return (
+    <div className="mx-auto w-full max-w-6xl space-y-4 p-4 sm:p-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold">All tasks</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {filtered ? `${rows.length} of ${initialTasks.length}` : initialTasks.length}{" "}
+            {initialTasks.length === 1 ? "task" : "tasks"} across {projects.length}{" "}
+            {projects.length === 1 ? "project" : "projects"}
+          </p>
+        </div>
+      </div>
+
+      <TaskFilterBar filters={filters} onChange={setFilters} people={people} projects={projects} showStatus />
+
+      {initialTasks.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-border px-6 py-12 text-center">
+          <p className="text-base font-medium">No tasks yet</p>
+          <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
+            Tasks added to any project will show up here.
+          </p>
+        </div>
+      ) : rows.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-border px-6 py-12 text-center">
+          <p className="text-base font-medium">No matches</p>
+          <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">Try fewer filters or a different search.</p>
+        </div>
+      ) : (
+        <div className="overflow-x-auto rounded-xl border border-border">
+          <table className="w-full min-w-[56rem] text-sm">
+            <thead className="bg-card text-left text-xs text-muted-foreground">
+              {table.getHeaderGroups().map((headerGroup) => (
+                <tr key={headerGroup.id}>
+                  {headerGroup.headers.map((header) => {
+                    const sortable = SORTABLE.has(header.column.id);
+                    const active = filters.sort === header.column.id;
+                    const label = flexRender(header.column.columnDef.header, header.getContext());
+                    return (
+                      <th
+                        key={header.id}
+                        scope="col"
+                        aria-sort={active ? (filters.order === "asc" ? "ascending" : "descending") : undefined}
+                        className="px-3 py-2 font-medium first:pl-4 last:pr-4"
+                      >
+                        {sortable ? (
+                          <button
+                            type="button"
+                            onClick={() => toggleSort(header.column.id)}
+                            className={cn(
+                              "-mx-1.5 inline-flex items-center gap-1 rounded px-1.5 py-0.5 outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
+                              active && "text-foreground",
+                            )}
+                          >
+                            {label}
+                            {active ? (
+                              filters.order === "asc" ? (
+                                <ArrowUp aria-hidden className="size-3.5" />
+                              ) : (
+                                <ArrowDown aria-hidden className="size-3.5" />
+                              )
+                            ) : (
+                              <ArrowUpDown aria-hidden className="size-3.5 opacity-50" />
+                            )}
+                          </button>
+                        ) : (
+                          label
+                        )}
+                      </th>
+                    );
+                  })}
+                </tr>
+              ))}
+            </thead>
+            <tbody className="divide-y divide-border">
+              {table.getRowModel().rows.map((row) => (
+                <tr key={row.id} className="transition-colors hover:bg-accent/50">
+                  {row.getVisibleCells().map((cell) => (
+                    <td key={cell.id} className="px-3 py-2.5 align-middle first:pl-4 last:pr-4">
+                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}

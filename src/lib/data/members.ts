@@ -1,4 +1,4 @@
-import { and, asc, eq, ne } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   agencyMembers,
@@ -206,4 +206,43 @@ export async function removeProjectMember(projectId: string, userId: string): Pr
     .where(and(eq(projectMembers.projectId, projectId), eq(projectMembers.userId, userId)))
     .returning({ id: projectMembers.id });
   return removed !== undefined;
+}
+
+/** Everyone who can hold a task in the agency: staff, plus each client of any of its projects. */
+export async function listAgencyPeople(
+  agencyId: string,
+  projectIds?: string[],
+): Promise<{ agencyTeam: Person[]; clients: Person[] }> {
+  const clientScope = projectIds
+    ? projectIds.length > 0
+      ? inArray(projects.id, projectIds)
+      : sql`false`
+    : eq(projects.agencyId, agencyId);
+  const [staff, clientRows] = await Promise.all([
+    db
+      .select({ ...publicUserColumns, agencyRole: agencyMembers.role })
+      .from(agencyMembers)
+      .innerJoin(users, eq(agencyMembers.userId, users.id))
+      .where(and(eq(agencyMembers.agencyId, agencyId), liveUser)),
+    db
+      .select(publicUserColumns)
+      .from(projectMembers)
+      .innerJoin(projects, eq(projectMembers.projectId, projects.id))
+      .innerJoin(users, eq(projectMembers.userId, users.id))
+      .where(and(clientScope, eq(projectMembers.role, "client"), liveUser)),
+  ]);
+
+  const people = new Map<string, Person>();
+  for (const { agencyRole, ...user } of staff) {
+    people.set(user.id, { ...user, role: effectiveRole({ agencyRole, projectRole: null })! });
+  }
+  for (const user of clientRows) {
+    if (!people.has(user.id)) people.set(user.id, { ...user, role: "client" });
+  }
+
+  const sorted = [...people.values()].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+  return {
+    agencyTeam: sorted.filter((p) => p.role !== "client"),
+    clients: sorted.filter((p) => p.role === "client"),
+  };
 }
