@@ -1,0 +1,44 @@
+import { NextResponse } from "next/server";
+import { requireProjectAccess } from "@/lib/api-auth";
+import { isDataError } from "@/lib/data/errors";
+import { createTask, listTasks } from "@/lib/data/tasks";
+import { dataErrorResponse, jsonError, parseJson } from "@/lib/http";
+import { allowedCreateStatus } from "@/lib/permissions";
+import { createTaskSchema } from "@/lib/schemas/task";
+import { parseTaskFilters } from "@/lib/task-filters";
+
+type Context = { params: Promise<{ agencySlug: string; projectSlug: string }> };
+
+/** Live tasks of the project; filters and sorting come from the query string. */
+export async function GET(request: Request, { params }: Context) {
+  const { agencySlug, projectSlug } = await params;
+  const access = await requireProjectAccess(request, agencySlug, projectSlug);
+  if (access.error) return access.error;
+
+  const filters = parseTaskFilters(new URL(request.url).searchParams);
+  return NextResponse.json({ tasks: await listTasks({ projectId: access.project.id }, filters) });
+}
+
+/** Anyone on the project can add a task; clients always land in the backlog. */
+export async function POST(request: Request, { params }: Context) {
+  const { agencySlug, projectSlug } = await params;
+  const access = await requireProjectAccess(request, agencySlug, projectSlug);
+  if (access.error) return access.error;
+
+  const body = await parseJson(request);
+  if (body.error) return body.error;
+  const parsed = createTaskSchema.safeParse(body.data);
+  if (!parsed.success) return jsonError(400, "Invalid task data", parsed.error.flatten());
+
+  try {
+    const task = await createTask(
+      access.project.id,
+      { ...parsed.data, status: allowedCreateStatus(access.role, parsed.data.status) },
+      access.session.userId,
+    );
+    return NextResponse.json({ task }, { status: 201 });
+  } catch (err) {
+    if (isDataError(err)) return dataErrorResponse(err);
+    throw err;
+  }
+}

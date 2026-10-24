@@ -1,0 +1,133 @@
+import { describe, expect, it } from "vitest";
+import { asc, eq } from "drizzle-orm";
+import { db } from "@/db";
+import { taskEvents, tasks } from "@/db/schema";
+import { GET as listTasks, POST as createTask } from "@/app/api/[agencySlug]/[projectSlug]/tasks/route";
+import { DELETE as deleteTask, GET as getTask, PATCH as patchTask } from "@/app/api/[agencySlug]/[projectSlug]/tasks/[id]/route";
+import { createProject, createTask as seedTask, createWorkspace } from "../../helpers/factories";
+import { jsonRequest } from "../../helpers/request";
+import { cookieFor } from "../../helpers/session";
+
+type Workspace = Awaited<ReturnType<typeof createWorkspace>>;
+const listParams = (ws: Workspace) => ({ params: Promise.resolve({ agencySlug: ws.agency.slug, projectSlug: ws.project.slug }) });
+const taskParams = (ws: Workspace, id: string) => ({ params: Promise.resolve({ agencySlug: ws.agency.slug, projectSlug: ws.project.slug, id }) });
+
+describe("GET /api/[agencySlug]/[projectSlug]/tasks", () => {
+  it("lists live tasks of the project, honouring query-string filters", async () => {
+    const ws = await createWorkspace();
+    const other = await createProject(ws.agency.id);
+    const todo = await seedTask(ws.project.id, { status: "todo", priority: "high" });
+    await seedTask(ws.project.id, { status: "done" });
+    await seedTask(ws.project.id, { isDeleted: true });
+    await seedTask(other.id, { status: "todo" });
+    const cookie = await cookieFor(ws.client);
+
+    const all = await listTasks(jsonRequest("/x", { cookie }), listParams(ws));
+    expect(all.status).toBe(200);
+    expect((await all.json()).tasks).toHaveLength(2);
+
+    const filtered = await listTasks(jsonRequest("/x?status=todo&priority=high", { cookie }), listParams(ws));
+    expect((await filtered.json()).tasks.map((t: { id: string }) => t.id)).toEqual([todo.id]);
+    expect((await listTasks(jsonRequest("/x", { cookie: await cookieFor(ws.outsider) }), listParams(ws))).status).toBe(404);
+  });
+});
+
+describe("POST /api/[agencySlug]/[projectSlug]/tasks", () => {
+  it("creates a task for staff with the requested status and a derived team", async () => {
+    const ws = await createWorkspace();
+    const response = await createTask(
+      jsonRequest("/x", { method: "POST", cookie: await cookieFor(ws.member), body: { title: "Ship", status: "todo", assignedTo: ws.client.id } }),
+      listParams(ws),
+    );
+    expect(response.status).toBe(201);
+    const { task } = await response.json();
+    expect(task).toMatchObject({ projectId: ws.project.id, title: "Ship", status: "todo", team: "client", createdBy: ws.member.id, position: 1000 });
+  });
+
+  it("forces client-created tasks into the backlog", async () => {
+    const ws = await createWorkspace();
+    const response = await createTask(
+      jsonRequest("/x", { method: "POST", cookie: await cookieFor(ws.client), body: { title: "Please", status: "done" } }),
+      listParams(ws),
+    );
+    expect(response.status).toBe(201);
+    expect((await response.json()).task.status).toBe("backlog");
+  });
+
+  it("rejects bad input, people outside the project and strangers", async () => {
+    const ws = await createWorkspace();
+    const post = async (user: typeof ws.owner, body: unknown) =>
+      createTask(jsonRequest("/x", { method: "POST", cookie: await cookieFor(user), body }), listParams(ws));
+    expect((await post(ws.owner, { title: "" })).status).toBe(400);
+    expect((await post(ws.owner, { title: "x", dueDate: "2026-02-30" })).status).toBe(400);
+    expect((await post(ws.owner, { title: "x", assignedTo: ws.outsider.id })).status).toBe(400);
+    expect((await post(ws.outsider, { title: "x" })).status).toBe(404);
+  });
+});
+
+describe("GET /api/[agencySlug]/[projectSlug]/tasks/[id]", () => {
+  it("reads a task inside the project only", async () => {
+    const ws = await createWorkspace();
+    const other = await createProject(ws.agency.id);
+    const task = await seedTask(ws.project.id);
+    const foreign = await seedTask(other.id);
+    const cookie = await cookieFor(ws.client);
+    expect((await getTask(jsonRequest("/x", { cookie }), taskParams(ws, task.id))).status).toBe(200);
+    expect((await getTask(jsonRequest("/x", { cookie }), taskParams(ws, foreign.id))).status).toBe(404);
+    expect((await getTask(jsonRequest("/x", { cookie }), taskParams(ws, "nope"))).status).toBe(400);
+  });
+});
+
+describe("PATCH /api/[agencySlug]/[projectSlug]/tasks/[id]", () => {
+  it("lets staff change any field and logs the changes", async () => {
+    const ws = await createWorkspace();
+    const task = await seedTask(ws.project.id, { status: "todo" });
+    const response = await patchTask(
+      jsonRequest("/x", { method: "PATCH", cookie: await cookieFor(ws.member), body: { status: "in_progress", title: "Renamed" } }),
+      taskParams(ws, task.id),
+    );
+    expect(response.status).toBe(200);
+    expect((await response.json()).task).toMatchObject({ status: "in_progress", title: "Renamed" });
+    const types = (await db.select().from(taskEvents).where(eq(taskEvents.taskId, task.id)).orderBy(asc(taskEvents.seq))).map((e) => e.type);
+    expect(types.sort()).toEqual(["status_changed", "title_changed"]);
+  });
+
+  it("limits clients to their own backlog tasks and to safe fields", async () => {
+    const ws = await createWorkspace();
+    const own = await seedTask(ws.project.id, { status: "backlog", createdBy: ws.client.id });
+    const theirs = await seedTask(ws.project.id, { status: "backlog", createdBy: ws.owner.id });
+    const cookie = await cookieFor(ws.client);
+    const patch = (id: string, body: unknown) => patchTask(jsonRequest("/x", { method: "PATCH", cookie, body }), taskParams(ws, id));
+
+    expect((await patch(own.id, { title: "Edited", priority: "high" })).status).toBe(200);
+    expect((await patch(own.id, { status: "todo" })).status).toBe(403);
+    expect((await patch(theirs.id, { title: "Nope" })).status).toBe(403);
+    await db.update(tasks).set({ status: "todo" }).where(eq(tasks.id, own.id));
+    expect((await patch(own.id, { title: "Too late" })).status).toBe(403);
+  });
+
+  it("rejects invalid bodies and unknown tasks", async () => {
+    const ws = await createWorkspace();
+    const task = await seedTask(ws.project.id);
+    const cookie = await cookieFor(ws.owner);
+    expect((await patchTask(jsonRequest("/x", { method: "PATCH", cookie, body: { priority: "extreme" } }), taskParams(ws, task.id))).status).toBe(400);
+    expect((await patchTask(jsonRequest("/x", { method: "PATCH", cookie, body: "{" }), taskParams(ws, task.id))).status).toBe(400);
+    expect((await patchTask(jsonRequest("/x", { method: "PATCH", cookie, body: { title: "x" } }), taskParams(ws, "00000000-0000-4000-a000-000000000000"))).status).toBe(404);
+  });
+});
+
+describe("DELETE /api/[agencySlug]/[projectSlug]/tasks/[id]", () => {
+  it("soft-deletes for staff and refuses contributors and clients", async () => {
+    const ws = await createWorkspace();
+    const freelancer = (await createWorkspace()).outsider;
+    await db.insert((await import("@/db/schema")).projectMembers).values({ projectId: ws.project.id, userId: freelancer.id, role: "contributor" });
+    const task = await seedTask(ws.project.id, { createdBy: ws.client.id });
+    const remove = async (user: typeof ws.owner) => deleteTask(jsonRequest("/x", { method: "DELETE", cookie: await cookieFor(user) }), taskParams(ws, task.id));
+
+    expect((await remove(ws.client)).status).toBe(403);
+    expect((await remove(freelancer)).status).toBe(403);
+    expect((await remove(ws.member)).status).toBe(200);
+    expect((await db.select().from(tasks).where(eq(tasks.id, task.id)))[0].isDeleted).toBe(true);
+    expect((await remove(ws.owner)).status).toBe(404);
+  });
+});
