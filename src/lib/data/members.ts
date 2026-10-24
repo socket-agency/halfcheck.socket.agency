@@ -115,13 +115,23 @@ export async function updateAgencyMemberRole(agencyId: string, userId: string, r
   if (!updated) throw new DataError("not_found", "Not a member of this agency");
 }
 
+/** Leaving the agency also leaves every project in it, so "Remove" means no access at all. */
 export async function removeAgencyMember(agencyId: string, userId: string): Promise<boolean> {
   await assertNotLastOwner(agencyId, userId);
-  const [removed] = await db
-    .delete(agencyMembers)
-    .where(and(eq(agencyMembers.agencyId, agencyId), eq(agencyMembers.userId, userId)))
-    .returning({ id: agencyMembers.id });
-  return removed !== undefined;
+  return db.transaction(async (tx) => {
+    const [removed] = await tx
+      .delete(agencyMembers)
+      .where(and(eq(agencyMembers.agencyId, agencyId), eq(agencyMembers.userId, userId)))
+      .returning({ id: agencyMembers.id });
+    if (!removed) return false;
+    await tx.delete(projectMembers).where(
+      and(
+        eq(projectMembers.userId, userId),
+        inArray(projectMembers.projectId, tx.select({ id: projects.id }).from(projects).where(eq(projects.agencyId, agencyId))),
+      ),
+    );
+    return true;
+  });
 }
 
 // --- Project ----------------------------------------------------------------

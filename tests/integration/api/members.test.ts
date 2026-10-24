@@ -6,7 +6,8 @@ import { GET as listAgencyMembers, POST as addAgencyMember } from "@/app/api/[ag
 import { DELETE as removeAgencyMember, PATCH as patchAgencyMember } from "@/app/api/[agencySlug]/members/[userId]/route";
 import { GET as listProjectPeople, POST as addProjectMember } from "@/app/api/[agencySlug]/[projectSlug]/members/route";
 import { DELETE as removeProjectMember, PATCH as patchProjectMember } from "@/app/api/[agencySlug]/[projectSlug]/members/[userId]/route";
-import { createUser, createWorkspace } from "../../helpers/factories";
+import { GET as listProjectTasks } from "@/app/api/[agencySlug]/[projectSlug]/tasks/route";
+import { addProjectMember as addProjectMemberRow, createProject, createUser, createWorkspace } from "../../helpers/factories";
 import { jsonRequest } from "../../helpers/request";
 import { cookieFor } from "../../helpers/session";
 
@@ -63,6 +64,18 @@ describe("agency members API", () => {
     expect((await patchAgencyMember(jsonRequest("/x", { method: "PATCH", cookie, body: { role: "owner" } }), agencyParams(ws, ws.member.id))).status).toBe(200);
     expect((await removeAgencyMember(jsonRequest("/x", { method: "DELETE", cookie }), agencyParams(ws, ws.owner.id))).status).toBe(200);
     expect((await db.select().from(agencyMembers).where(eq(agencyMembers.agencyId, ws.agency.id))).map((m) => m.userId)).toEqual([ws.member.id]);
+  });
+
+  it("removing an agency member also removes them from every project of the agency", async () => {
+    const ws = await createWorkspace();
+    const other = await createProject(ws.agency.id);
+    await addProjectMemberRow(other.id, ws.member.id, "manager");
+    const cookie = await cookieFor(ws.owner);
+    expect((await removeAgencyMember(jsonRequest("/x", { method: "DELETE", cookie }), agencyParams(ws, ws.member.id))).status).toBe(200);
+
+    const remaining = await db.select().from(projectMembers).where(eq(projectMembers.userId, ws.member.id));
+    expect(remaining).toEqual([]);
+    expect((await listProjectTasks(jsonRequest("/x", { cookie: await cookieFor(ws.member) }), projectParams(ws))).status).toBe(404);
   });
 
   it("answers 404 for unknown members and 400 for malformed ids", async () => {
