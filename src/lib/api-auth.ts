@@ -1,32 +1,14 @@
 import { NextResponse } from "next/server";
-import { verifySession, type SessionPayload } from "@/lib/auth";
+import { getSessionTokenFromRequest, verifySessionToken, type SessionPayload } from "@/lib/auth";
+import { jsonError } from "@/lib/http";
 
-export { canEditTask, filterClientUpdates, CLIENT_EDITABLE_FIELDS } from "@/lib/permissions";
+/** Either the resolved context or a ready-made error response, never both. */
+export type AuthResult<T> = (T & { error?: never }) | ({ [K in keyof T]?: never } & { error: NextResponse });
 
-export async function requireAuth(): Promise<
-  | { session: SessionPayload; error?: never }
-  | { session?: never; error: NextResponse }
-> {
-  const session = await verifySession();
-  if (!session) {
-    return {
-      error: NextResponse.json({ error: "Unauthorized" }, { status: 401 }),
-    };
-  }
+/** The signed-in user behind a route handler request, or a 401 to return as-is. */
+export async function requireAuth(request: Request): Promise<AuthResult<{ session: SessionPayload }>> {
+  const token = getSessionTokenFromRequest(request);
+  const session = token ? await verifySessionToken(token) : null;
+  if (!session) return { error: jsonError(401, "Unauthorized") };
   return { session };
-}
-
-export async function requireOwner(): Promise<
-  | { session: SessionPayload; error?: never }
-  | { session?: never; error: NextResponse }
-> {
-  const result = await requireAuth();
-  if (result.error) return result;
-
-  if (result.session.role !== "owner") {
-    return {
-      error: NextResponse.json({ error: "Forbidden" }, { status: 403 }),
-    };
-  }
-  return result;
 }

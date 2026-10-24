@@ -1,46 +1,32 @@
-import type { TaskEventType } from "@/db/schema";
+// Types shared between server and client code. Only `import type` from here
+// in client components: the modules these come from touch the database.
 
 export type {
-  Task,
-  Comment,
-  User,
+  Agency,
+  AgencyRole,
   Attachment,
-  TaskStatus,
-  TaskPriority,
-  TaskAssignee,
+  Comment,
+  Project,
+  ProjectRole,
+  ProjectStatus,
+  Task,
   TaskEventType,
-  UserRole,
+  TaskPriority,
+  TaskStatus,
+  TaskTeam,
+  User,
 } from "@/db/schema";
+export { taskPriorities, taskStatuses, taskTeams } from "@/db/schema";
+export type { EffectiveRole } from "@/lib/permissions";
+export type { CommentWithAuthor } from "@/lib/data/comments";
+export type { TaskEventWithActor } from "@/lib/data/events";
+export type { BoardSummary, ProjectSummary, StaleTask, StalenessLevel } from "@/lib/data/summary";
 
-export { taskStatuses, taskPriorities, taskAssignees } from "@/db/schema";
-
-export interface TaskEventWithActor {
-  id: string;
-  type: TaskEventType;
-  oldValue: unknown;
-  newValue: unknown;
-  metadata: Record<string, unknown> | null;
-  createdAt: string;
-  actorId: string | null;
-  actorName: string | null;
-  actorRole: "owner" | "client" | null;
-}
-
-export interface CommentWithAuthor {
-  id: string;
-  body: string;
-  createdAt: string;
-  authorId: string;
-  authorName: string;
-  authorRole: "owner" | "client";
-}
-
-export type { NotificationPrefs } from "@/db/schema";
-
+/** The signed-in person, as Server Components and the `me` endpoint expose them. */
 export interface CurrentUser {
   id: string;
   name: string;
   email: string;
-  role: "owner" | "client";
-  notificationPrefs: import("@/db/schema").NotificationPrefs;
+  avatarUrl: string | null;
+  lastActiveAgencyId: string | null;
 }
