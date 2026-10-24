@@ -140,3 +140,8 @@ export async function teamLookupForTask(
     return role === "client" ? "client" : "agency";
   };
 }
+
+/** The keys of a partial update that actually carry a value. */
+export function definedEntries<T extends object>(input: T): Partial<T> {
+  return Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined)) as Partial<T>;
+}

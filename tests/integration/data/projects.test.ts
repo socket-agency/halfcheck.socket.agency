@@ -105,3 +105,10 @@ describe("deleteProject", () => {
     expect(vi.mocked(del)).not.toHaveBeenCalled();
   });
 });
+
+describe("updateProject with nothing to change", () => {
+  it("returns the project unchanged instead of failing", async () => {
+    const { project } = await createWorkspace();
+    expect(await updateProject(project.id, {})).toMatchObject({ id: project.id, name: project.name });
+  });
+});

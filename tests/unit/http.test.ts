@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DrizzleQueryError } from "drizzle-orm/errors";
-import { isUniqueViolation, jsonError, parseJson, pgErrorCode } from "@/lib/http";
+import { DataError } from "@/lib/data/errors";
+import { dataErrorResponse, isUniqueViolation, jsonError, parseJson, pgErrorCode } from "@/lib/http";
 
 describe("jsonError", () => {
   it("builds a JSON response with the status and error message", async () => {
@@ -64,5 +65,21 @@ describe("pgErrorCode / isUniqueViolation", () => {
     expect(isUniqueViolation(new Error("plain"))).toBe(false);
     expect(isUniqueViolation(null)).toBe(false);
     expect(pgErrorCode(undefined)).toBeUndefined();
+  });
+});
+
+describe("dataErrorResponse", () => {
+  it("maps each DataError code to its HTTP status with the message", async () => {
+    const cases = [
+      ["not_found", 404],
+      ["conflict", 409],
+      ["forbidden", 403],
+      ["invalid", 400],
+    ] as const;
+    for (const [code, status] of cases) {
+      const response = dataErrorResponse(new DataError(code, `msg ${code}`));
+      expect(response.status).toBe(status);
+      expect(await response.json()).toEqual({ error: `msg ${code}` });
+    }
   });
 });

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import type { DataError, DataErrorCode } from "@/lib/data/errors";
 
 /** `{ error, details? }` JSON body with the given status; the shape every route returns on failure. */
 export function jsonError(status: number, error: string, details?: unknown): NextResponse {
@@ -26,4 +27,16 @@ export function pgErrorCode(err: unknown): string | undefined {
 
 export function isUniqueViolation(err: unknown): boolean {
   return pgErrorCode(err) === "23505";
+}
+
+const DATA_ERROR_STATUS: Record<DataErrorCode, number> = {
+  not_found: 404,
+  conflict: 409,
+  forbidden: 403,
+  invalid: 400,
+};
+
+/** The HTTP answer for a business-rule failure raised by the data layer. */
+export function dataErrorResponse(err: DataError): NextResponse {
+  return jsonError(DATA_ERROR_STATUS[err.code], err.message);
 }

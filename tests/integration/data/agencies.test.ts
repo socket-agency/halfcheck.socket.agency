@@ -101,3 +101,11 @@ describe("resolveLandingPath", () => {
     expect(await resolveLandingPath(ws.owner.id)).toBe(`/${ws.agency.slug}`);
   });
 });
+
+describe("updateAgency with nothing to change", () => {
+  it("returns the agency unchanged instead of failing", async () => {
+    const agency = await createAgency({ slug: "acme" });
+    expect(await updateAgency(agency.id, {})).toMatchObject({ id: agency.id, name: agency.name });
+    expect(await updateAgency("00000000-0000-4000-a000-000000000000", {})).toBeNull();
+  });
+});

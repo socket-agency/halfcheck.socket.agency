@@ -6,7 +6,7 @@ import { isUniqueViolation } from "@/lib/http";
 import { effectiveRole, isAgencyStaff, type EffectiveRole } from "@/lib/permissions";
 import type { CreateProjectInput, UpdateProjectInput } from "@/lib/schemas/project";
 import { DataError } from "./errors";
-import { agencyRoleOf } from "./shared";
+import { agencyRoleOf, definedEntries } from "./shared";
 
 export type ProjectWithRole = Project & { role: EffectiveRole };
 
@@ -65,7 +65,12 @@ export async function createProject(
 }
 
 export async function updateProject(projectId: string, input: UpdateProjectInput): Promise<Project | null> {
-  const [project] = await db.update(projects).set(input).where(eq(projects.id, projectId)).returning();
+  const changes = definedEntries(input);
+  if (Object.keys(changes).length === 0) {
+    const [project] = await db.select().from(projects).where(eq(projects.id, projectId)).limit(1);
+    return project ?? null;
+  }
+  const [project] = await db.update(projects).set(changes).where(eq(projects.id, projectId)).returning();
   return project ?? null;
 }
 

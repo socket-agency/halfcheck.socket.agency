@@ -4,7 +4,7 @@ import { agencies, agencyMembers, projectMembers, projects, users, type AgencyRo
 import { isUniqueViolation } from "@/lib/http";
 import type { CreateAgencyInput, UpdateAgencyInput } from "@/lib/schemas/agency";
 import { DataError } from "./errors";
-import { agencyRoleOf, safeAgencyColumns, type SafeAgency } from "./shared";
+import { agencyRoleOf, definedEntries, safeAgencyColumns, type SafeAgency } from "./shared";
 
 export type AccessibleAgency = SafeAgency & { agencyRole: AgencyRole | null };
 
@@ -51,9 +51,14 @@ export async function createAgencyWithOwner(
 }
 
 export async function updateAgency(agencyId: string, input: UpdateAgencyInput): Promise<SafeAgency | null> {
+  const changes = definedEntries(input);
+  if (Object.keys(changes).length === 0) {
+    const [agency] = await db.select(safeAgencyColumns).from(agencies).where(eq(agencies.id, agencyId)).limit(1);
+    return agency ?? null;
+  }
   const [agency] = await db
     .update(agencies)
-    .set(input)
+    .set(changes)
     .where(eq(agencies.id, agencyId))
     .returning(safeAgencyColumns);
   return agency ?? null;
