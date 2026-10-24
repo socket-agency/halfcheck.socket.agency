@@ -95,3 +95,20 @@ export function canManageApiKeys(role: Role, allowClientApiKeys: boolean): boole
   if (!isEffectiveRole(role)) return false;
   return role !== "client" || allowClientApiKeys;
 }
+
+const PROJECT_ROLE_RANK: Record<ProjectRole, number> = { manager: 3, contributor: 2, client: 1 };
+
+/**
+ * One role for a person across a whole agency, for features that are not tied to a
+ * project (API keys, chat): staff keep their agency role; everyone else gets the
+ * strongest role they hold on any project of the agency.
+ */
+export function agencyWideRole(memberships: {
+  agencyRole: AgencyRole | null;
+  projectRoles: Record<string, ProjectRole>;
+}): EffectiveRole | null {
+  if (memberships.agencyRole !== null) return memberships.agencyRole;
+  const roles = Object.values(memberships.projectRoles);
+  if (roles.length === 0) return null;
+  return roles.reduce((best, role) => (PROJECT_ROLE_RANK[role] > PROJECT_ROLE_RANK[best] ? role : best));
+}

@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { users } from "@/db/schema";
 import {
   resolveAgencyAccess,
+  resolveAgencyWideRole,
   resolveMembershipInAgency,
   resolveProjectAccess,
 } from "@/lib/data/access";
@@ -90,5 +91,17 @@ describe("resolveMembershipInAgency", () => {
       agencyRole: null,
       projectRoles: {},
     });
+  });
+});
+
+describe("resolveAgencyWideRole", () => {
+  it("collapses every membership in the agency into one role", async () => {
+    const ws = await createWorkspace();
+    const second = await createProject(ws.agency.id);
+    await addProjectMember(second.id, ws.client.id, "contributor");
+    expect(await resolveAgencyWideRole(ws.owner.id, ws.agency.id)).toBe("owner");
+    expect(await resolveAgencyWideRole(ws.member.id, ws.agency.id)).toBe("member");
+    expect(await resolveAgencyWideRole(ws.client.id, ws.agency.id)).toBe("contributor");
+    expect(await resolveAgencyWideRole(ws.outsider.id, ws.agency.id)).toBeNull();
   });
 });

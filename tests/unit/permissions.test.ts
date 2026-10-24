@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  agencyWideRole,
   CLIENT_EDITABLE_FIELDS,
   allowedCreateStatus,
   canChangeStatus,
@@ -199,5 +200,22 @@ describe("deny by default", () => {
       expect(canManageApiKeys(role, true), String(role)).toBe(false);
       expect(allowedCreateStatus(role, "done"), String(role)).toBe("backlog");
     }
+  });
+});
+
+describe("agencyWideRole", () => {
+  it("is the agency role for staff, whatever their project roles", () => {
+    expect(agencyWideRole({ agencyRole: "owner", projectRoles: {} })).toBe("owner");
+    expect(agencyWideRole({ agencyRole: "member", projectRoles: { p1: "client" } })).toBe("member");
+  });
+
+  it("is the strongest project role for project-only people", () => {
+    expect(agencyWideRole({ agencyRole: null, projectRoles: { p1: "client", p2: "contributor" } })).toBe("contributor");
+    expect(agencyWideRole({ agencyRole: null, projectRoles: { p1: "manager", p2: "client" } })).toBe("manager");
+    expect(agencyWideRole({ agencyRole: null, projectRoles: { p1: "client" } })).toBe("client");
+  });
+
+  it("is null without any membership", () => {
+    expect(agencyWideRole({ agencyRole: null, projectRoles: {} })).toBeNull();
   });
 });

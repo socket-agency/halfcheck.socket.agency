@@ -9,7 +9,7 @@ import {
   type Project,
   type ProjectRole,
 } from "@/db/schema";
-import { effectiveRole, type EffectiveRole } from "@/lib/permissions";
+import { agencyWideRole, effectiveRole, type EffectiveRole } from "@/lib/permissions";
 import { agencyRoleOf, liveUser, projectRoleOf, safeAgencyColumns, type SafeAgency } from "./shared";
 
 export interface AgencyAccess {
@@ -105,4 +105,9 @@ export async function resolveMembershipInAgency(
     agencyRole,
     projectRoles: Object.fromEntries(rows.map((r) => [r.projectId, r.role])),
   };
+}
+
+/** The caller's agency-wide role (see `agencyWideRole`), or null for strangers. */
+export async function resolveAgencyWideRole(userId: string, agencyId: string): Promise<EffectiveRole | null> {
+  return agencyWideRole(await resolveMembershipInAgency(userId, agencyId));
 }
