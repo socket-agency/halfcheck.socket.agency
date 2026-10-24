@@ -18,6 +18,9 @@ describe("safeNextPath", () => {
     expect(safeNextPath("/\\evil.example")).toBe("/");
     expect(safeNextPath("javascript:alert(1)")).toBe("/");
     expect(safeNextPath("acme")).toBe("/");
+    expect(safeNextPath("/\t/evil.example")).toBe("/");
+    expect(safeNextPath("/\n/evil.example")).toBe("/");
+    expect(safeNextPath("/\\evil.example")).toBe("/");
   });
 
   it("never bounces back to the login page itself", () => {

@@ -1,12 +1,22 @@
+const BASE = "http://local.invalid";
+const CONTROL_OR_BACKSLASH = /[\u0000-\u001f\u007f\\]/;
+
 /**
- * The path to send someone to after they sign in. Only a same-origin,
- * absolute path is honored (`/acme?x=1`), never a scheme, a protocol-relative
- * `//host`, a backslash trick, or the login page itself; everything else
- * lands on the root router.
+ * The path to send someone to after they sign in. The value is parsed the way
+ * a browser would and must stay on this origin: no scheme, no `//host`, no
+ * backslash or control-character tricks, and never the login page itself.
+ * Anything else lands on the root router.
  */
 export function safeNextPath(raw: string | null | undefined): string {
-  if (!raw || !raw.startsWith("/")) return "/";
-  if (raw.startsWith("//") || raw.startsWith("/\\")) return "/";
-  if (raw === "/login" || raw.startsWith("/login?")) return "/";
-  return raw;
+  if (!raw || !raw.startsWith("/") || CONTROL_OR_BACKSLASH.test(raw)) return "/";
+  let url: URL;
+  try {
+    url = new URL(raw, BASE);
+  } catch {
+    return "/";
+  }
+  if (url.origin !== BASE) return "/";
+  const path = url.pathname + url.search + url.hash;
+  if (url.pathname.replace(/\/+$/, "").toLowerCase() === "/login") return "/";
+  return path;
 }
