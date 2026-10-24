@@ -367,7 +367,7 @@ Please open an issue first for large changes to discuss the approach.
 
 ## Roadmap
 
-See [TODO.md](TODO.md). Next up: email invites, saved views, a cross-agency "My tasks" page and per-agency AI keys.
+Next up: email invites, saved views, a cross-agency "My tasks" page and per-agency AI keys.
 
 ---
 
