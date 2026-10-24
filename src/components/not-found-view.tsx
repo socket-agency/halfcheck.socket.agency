@@ -1,6 +1,5 @@
 import Link from "next/link";
-import { buttonVariants } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 
 /** The page for a URL that does not exist or that this person cannot see; both read the same so nothing leaks. */
 export function NotFoundView({ homeHref = "/" }: { homeHref?: string }) {
@@ -12,9 +11,9 @@ export function NotFoundView({ homeHref = "/" }: { homeHref?: string }) {
         <p className="mt-2 text-sm text-muted-foreground">
           The link may be wrong, or this page belongs to a workspace you are not part of.
         </p>
-        <Link href={homeHref} className={cn(buttonVariants({ variant: "outline" }), "mt-6")}>
+        <Button variant="outline" className="mt-6" render={<Link href={homeHref} />}>
           Back to your workspace
-        </Link>
+        </Button>
       </div>
     </div>
   );

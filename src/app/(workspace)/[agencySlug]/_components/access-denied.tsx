@@ -1,6 +1,5 @@
 import Link from "next/link";
-import { buttonVariants } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 
 /** Shown in place of a page the viewer belongs to the agency for, but lacks the role to open. */
 export function AccessDenied({
@@ -20,9 +19,9 @@ export function AccessDenied({
         <p className="mt-2 text-sm text-muted-foreground">
           Only {who} can open {what}. Ask an owner of the agency if you need it.
         </p>
-        <Link href={`/${agencySlug}`} className={cn(buttonVariants({ variant: "outline" }), "mt-6")}>
+        <Button variant="outline" className="mt-6" render={<Link href={`/${agencySlug}`} />}>
           Back to the agency
-        </Link>
+        </Button>
       </div>
     </div>
   );
