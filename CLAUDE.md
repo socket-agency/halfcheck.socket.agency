@@ -10,39 +10,48 @@ alwaysApply: true
 # plan.socket.agency
 
 ## Overview
-Kanban board / task management tool for Socket Agency. Two user types: owner (full CRUD + AI assistant) and client (read-only + AI Q&A).
+Multi-tenant kanban boards for agencies. An account can belong to many agencies; an agency has many projects; a project has tasks, comments, attachments and an activity log. Agency owners and members are staff and see every project. Managers, contributors and clients are attached to single projects. The assistant (chat) and the MCP server act with the caller's memberships.
 
 ## Tech Stack
-- **Framework**: Next.js 16 (App Router)
-- **UI**: shadcn/ui + Tailwind CSS (dark mode)
-- **Database**: Vercel Postgres (Neon) + Drizzle ORM
-- **Auth**: Password-based, Argon2id hashing, JWT session cookies
-- **Drag & Drop**: @dnd-kit/core + @dnd-kit/sortable
-- **AI Chat**: Vercel AI SDK (`ai` + `@ai-sdk/anthropic`) — Claude
-- **Runtime**: Bun
-- **Deployment**: Vercel
+- **Framework**: Next.js 16 (App Router), React 19, Bun
+- **UI**: shadcn/ui (Base UI primitives, `render={<Link/>}` instead of `asChild`) + Tailwind CSS v4, dark only
+- **Database**: Neon Postgres via `drizzle-orm/neon-serverless` `Pool` (transactions work), Drizzle ORM
+- **Auth**: Argon2id, JWT session cookie carrying `{ userId, tokenVersion }`, Upstash rate limiting
+- **AI**: Vercel AI SDK 6 + `@ai-sdk/anthropic`; `src/lib/ai/model.ts` names the models
+- **MCP**: `@modelcontextprotocol/sdk`, stateless Streamable HTTP at `/api/mcp`, Bearer API key
+- **Files**: Vercel Blob
+- **Tests**: Vitest (`tests/unit`, `tests/integration`) on PGlite; Playwright (`tests/e2e`) on a Neon branch
 
-## Architecture Decisions
-- Single app with role-based proxy (no separate client portal)
-- Sidebar layout with content area
-- Task positions use integer gaps (1000, 2000, ...) for efficient reordering
-- AI chat tools are role-gated: owner gets full CRUD, client gets read-only
+## Architecture
+- **URLs are tenant-scoped**: pages at `/[agencySlug]/...` and `/[agencySlug]/[projectSlug]/...`, APIs at `/api/[agencySlug]/...`. Static segments shadow dynamic ones, so slugs are validated against `RESERVED_AGENCY_SLUGS` / `RESERVED_PROJECT_SLUGS` in `src/lib/slugs.ts`.
+- **Route groups**: `(auth)` login; `(global)` agency picker, account, legacy `/tasks/[id]` redirect; `(workspace)/[agencySlug]` everything inside an agency. The legacy single-tenant `(app)` tree is gone.
+- **Data layer `src/lib/data/*`**: tenant id is the first argument, every `users` join filters `isDeleted`, every task query uses `notDeleted`, an optional executor last argument runs inside a transaction. Throw `DataError(code)` (`not_found | conflict | forbidden | invalid`); routes map it with `dataErrorResponse`.
+- **Shared zod schemas `src/lib/schemas/*`** are used by REST routes, assistant tools and MCP tools, so validation cannot drift between them.
+- **Permissions `src/lib/permissions.ts`** are pure functions over `EffectiveRole` (`owner | manager | member | contributor | client`). Pages render `AccessDenied` for a member without the right; non-members get `notFound()` so nothing leaks.
+- **Route guards `src/lib/api-auth.ts`**: `requireAuth`, `requireAgencyAccess`, `requireAgencyOwner`, `requireProjectAccess`, `requireTaskAccess`. Route handlers read the session from the request's `cookie` header, never from `next/headers`, so they are testable with a plain `Request`.
+- **Server Components** load `getWorkspace(userId, agencySlug)` / `getProject(ws, projectSlug)` from `src/lib/workspace.ts`; client components read them through `WorkspaceProvider` / `ProjectProvider`.
+- **Board moves** are `PATCH .../tasks/[id]/move { status, afterId }`: the server computes the position (midpoint, renumbering with 1000-gaps when crowded) so filtered boards cannot corrupt order.
+- **Chat** sends only `{ id, message, agencySlug, projectSlug? }`; the server owns history, accepts only text parts and caps output tokens.
+- **Post-login routing**: `src/app/page.tsx` → `resolveLandingPath` (0 agencies → `/agencies`, 1 → that agency, many → last active). `[agencySlug]/layout.tsx` records the last active agency with `after()`.
+- **`src/proxy.ts`** redirects anonymous page requests to `/login?next=...` and answers anonymous API requests with 401 JSON. `/api/mcp` is public (it does its own Bearer auth).
 
-## Key Patterns
-- Route group `(app)` wraps all authenticated pages
-- `src/proxy.ts` — centralized auth proxy (Next.js 16 renamed middleware → proxy)
-- `src/lib/auth.ts` for JWT session management
-- `src/lib/api-auth.ts` has `requireAuth()` and `requireOwner()` helpers for API routes
-- Drizzle schema with TypeScript enums for status, priority, assignee, role
-- Server Components fetch data; Client Components handle interactivity
+## Gotchas
+- `buttonVariants` lives in a client module; never call it from a Server Component. Use `<Button render={<Link/>}>`.
+- BSD `sed` has no long flags; `grep` on the dev machine is `ugrep` (quote globs).
+- `tests/setup.ts` mocks `@/db`, `@/lib/rate-limit`, `@vercel/blob` and the title model. The full Vitest suite takes about 3.5 minutes; run it in the background with output to a log.
+- Playwright global setup **drops and reseeds** `DATABASE_URL_TEST` and refuses to run when it is unset or equals `DATABASE_URL`.
+- Notifications (Resend, react-email, digest cron) were removed in October 2026; do not reintroduce them without the per-agency design.
+- Env is validated in `src/lib/env.ts`; a build needs placeholder values for every required key.
 
 ## Commands
-- `bun dev` — Start dev server
-- `bunx drizzle-kit generate` — Generate migrations
-- `bunx drizzle-kit migrate` — Run migrations
-- `bun run src/db/seed.ts` — Seed database
+- `just dev` / `bun dev`
+- `just ci` = `typecheck`, `lint`, `test`, `build`
+- `just test-e2e` (needs `DATABASE_URL_TEST`)
+- `just db-generate`, `just db-migrate`, `just db-seed` (seed truncates everything; refuses in production)
 
 ## Environment Variables
-- `DATABASE_URL` — Neon Postgres connection string
-- `JWT_SECRET` — Secret for signing JWTs
-- `ANTHROPIC_API_KEY` — For AI chat
+`DATABASE_URL`, `JWT_SECRET`, `ANTHROPIC_API_KEY`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` are required; `BLOB_READ_WRITE_TOKEN`, `NEXT_PUBLIC_APP_URL`, `DATABASE_URL_TEST` are optional.
+
+## Docs
+- Design: `docs/superpowers/specs/2026-04-11-multi-tenant-design.md`
+- Production migration: `docs/runbooks/2026-10-multi-tenant-migration.md`

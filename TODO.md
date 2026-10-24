@@ -1,80 +1,77 @@
-# TODO — Production Readiness
+# TODO
+
+## Next plans (in order)
+- [ ] Email invites with pending-invite tokens and a `/register` page for invited people
+- [ ] Saved views UI (the `saved_views` table already exists)
+- [ ] "My tasks" page across every agency and project
+- [ ] Per-agency Anthropic key (`agencies.anthropic_api_key` exists; encrypt at rest, feed `getModel({ apiKey })`)
+- [ ] Notifications, redesigned per agency (paused; see below)
+- [ ] Approval step for AI edits made on client-authored text (`needsApproval` + an approval UI)
+- [ ] React component tests (happy-dom + Testing Library)
 
 ## Auth & Security
-- [ ] Replace password auth with magic links (email-based, passwordless)
-- [ ] Add OAuth providers (Google, GitHub) via NextAuth.js / Auth.js
-- [ ] Add password reset flow
-- [ ] Add signup flow for new clients (owner-invited)
-- [ ] Rate limiting on login and API routes
-- [ ] CSRF protection
-- [ ] Input sanitization and XSS prevention audit
-- [ ] Audit all API routes for authorization edge cases
+- [ ] Magic links or OAuth providers
+- [ ] Password reset flow
+- [x] Rate limiting on login and API routes
+- [x] Session revocation (`token_version`; logout signs out every device)
+- [x] Authorization audit of every API route (tenant-scoped data layer, role matrix in `src/lib/permissions.ts`)
+- [x] Strict attachment validation (blob host allowlist, per-task path prefix, content-type allowlist, safe download headers)
 
 ## Multi-tenancy & Projects
-- [ ] Add `projects` table — tasks belong to a project
-- [ ] Add `workspaces` table — multiple clients per workspace
-- [ ] Project-level permissions (client sees only their project's tasks)
-- [ ] Multiple clients support with per-client access control
+- [x] Agencies and projects; tasks belong to a project
+- [x] Project-level permissions (clients see only their projects)
+- [x] Per-person assignment with agency/client team labels
+- [ ] Archive view for archived projects
 
 ## Task Features
 - [ ] Labels/tags system
 - [ ] Subtasks and checklists
 - [x] File attachments (Vercel Blob)
-- [x] Comments on tasks (both owner and client)
-- [x] Task activity log / audit trail
-- [ ] Assignee field expanded to support individual team members
-- [ ] Task difficulty/points field (for weighted progress tracking — currently each task = 1 point)
+- [x] Comments on tasks
+- [x] Task activity log
+- [ ] Task difficulty/points field
 - [ ] Estimated hours and time tracking
-- [ ] Recurring tasks
-- [ ] Task templates
+- [ ] Recurring tasks and templates
 
 ## Views & UI
-- [ ] Calendar view (tasks by due date)
-- [ ] Timeline / Gantt chart view
-- [ ] Custom filters and saved views
-- [ ] Bulk actions (multi-select tasks, batch move/delete)
+- [x] Filters in the URL (shareable, survive reloads)
+- [x] Agency dashboard with per-project breakdown
+- [x] Agency-wide sortable task list
+- [ ] Calendar and timeline views
+- [ ] Bulk actions
 - [ ] Keyboard shortcuts
-- [ ] Mobile-responsive improvements
-- [ ] Dashboard chart library evolution — add shadcn/ui charts (Recharts) for time-series, pie, and advanced visualizations when needed (currently pure CSS)
-- [ ] Dark/light mode toggle (currently dark-only)
-- [ ] Customizable kanban columns (owner-defined statuses)
+- [ ] Light theme
+- [ ] Owner-defined columns
 
 ## AI Chat
-- [x] Persist chat history in database
-- [ ] Client write permissions via AI chat (with owner approval workflow)
-- [ ] AI notifications — owner gets notified of client AI interactions
-- [ ] Conversation context: include recent activity, not just current tasks
-- [ ] RAG over project documents/files for richer AI answers
-- [ ] AI-generated status reports on a schedule (email to client)
+- [x] Chat history per agency, server-owned (the browser sends only the newest message)
+- [x] Role-gated tools for the assistant and MCP, sharing one set of zod schemas with REST
+- [ ] Conversation context beyond current tasks (recent activity, documents)
+- [ ] Scheduled AI status reports
 
-## Notifications
-- [ ] In-app notification system
-- [x] Email notifications (task updates, comments, activity digests)
-- [ ] Client edit notifications for owner (when client write is enabled)
-- [ ] Webhook integrations (Slack, Discord)
+## Notifications (paused)
+Email notifications, the daily digest cron and notification preferences were removed in October 2026 while the app moved to agencies and projects. They come back as a per-agency design.
+- [ ] In-app notifications
+- [ ] Email notifications per agency
+- [ ] Webhooks (Slack, Discord)
 
 ## Performance & Infrastructure
-- [ ] Upgrade Vercel to Pro plan — Hobby limits cron jobs to daily; digest cron was downgraded from hourly to daily (`0 9 * * *`) as a workaround
-- [ ] Database connection pooling
-- [ ] API response caching (SWR / React Query)
-- [ ] Optimistic UI updates for drag-and-drop
-- [x] Database indexes on frequently queried columns
+- [x] Transactions via the Neon serverless pool
+- [x] Optimistic drag-and-drop with rollback
+- [x] Indexes on tenant and membership columns
 - [ ] Error monitoring (Sentry)
-- [ ] Analytics (Vercel Analytics or PostHog)
 - [ ] Automated backups
 
 ## DevOps & Quality
-- [ ] CI/CD pipeline (GitHub Actions)
-- [ ] E2E tests (Playwright)
-- [ ] Unit tests for API routes and auth
-- [ ] Component tests (Vitest + Testing Library)
-- [ ] Database migrations strategy for production
+- [x] CI (GitHub Actions: typecheck, lint, Vitest, build, Playwright)
+- [x] Vitest for the data layer, API routes, chat and MCP against in-process PGlite
+- [x] Playwright end-to-end suite per role
+- [x] Production migration runbook (`docs/runbooks/`)
+- [x] Environment variable validation (zod)
 - [ ] Staging environment
-- [ ] Environment variable validation (zod)
 
 ## Integrations
-- [ ] Zapier / Make webhooks for task events
+- [ ] Zapier / Make webhooks
 - [ ] GitHub integration (link PRs to tasks)
-- [ ] Slack bot for task updates
 - [ ] Email-to-task creation
-- [ ] Calendar sync (Google Calendar, iCal)
+- [ ] Calendar sync

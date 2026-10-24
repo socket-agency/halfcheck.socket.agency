@@ -1,5 +1,7 @@
 # Security Remediation Implementation Plan
 
+> **Status:** shipped on `main` in commits `fa38a1d..e716abf` (April 2026). Kept for history; the multi-tenant rebuild that followed is described in `docs/superpowers/specs/2026-04-11-multi-tenant-design.md`.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Fix all 36 security findings (3 critical, 9 high, 14 medium, 10 low) identified in the security audit.

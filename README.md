@@ -1,11 +1,11 @@
 # plan.socket.agency
 
-**Open-source kanban board with a built-in AI assistant.** Manage tasks, collaborate with clients, and let AI handle the busywork — creating tasks, generating reports, and answering questions about project progress.
+**Open-source kanban boards for agencies, with a built-in AI assistant.** One account can belong to several agencies; each agency runs any number of project boards; each board has its own staff and clients. The assistant answers questions and does the busywork (creating tasks, summarising progress, drafting reports) inside whatever project you are looking at.
 
-Built for agencies and freelancers who need a simple, opinionated project board with clear owner/client boundaries.
+Built for small agencies and freelancers who want a plain, opinionated board with clear boundaries between their team and their clients.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/socket-agency/plan.socket.agency&env=DATABASE_URL,JWT_SECRET,ANTHROPIC_API_KEY,BLOB_READ_WRITE_TOKEN)
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/socket-agency/plan.socket.agency&env=DATABASE_URL,JWT_SECRET,ANTHROPIC_API_KEY,UPSTASH_REDIS_REST_URL,UPSTASH_REDIS_REST_TOKEN,BLOB_READ_WRITE_TOKEN)
 
 ![Board](docs/screenshots/screenshot.png)
 
@@ -22,29 +22,32 @@ Built for agencies and freelancers who need a simple, opinionated project board 
 
 ## Features
 
-- **Kanban board** — drag-and-drop tasks across Backlog, To Do, In Progress, In Review, and Done
-- **AI assistant** — ask questions, create/update tasks, generate reports — all through natural language
-- **Role-based access** — owners get full control; clients can view the board, leave comments, and request tasks
-- **MCP server** — connect external AI tools (Claude Code, Codex, OpenCode, etc.) to manage tasks programmatically
-- **Email notifications** — real-time event emails and configurable daily activity digests
-- **Persistent chat history** — conversations saved per user with auto-generated titles
-- **Comments & file attachments** — collaborate directly on tasks with threaded comments and uploads
-- **Task metadata** — priorities, assignees, reviewers, due dates with overdue tracking
-- **Activity timeline** — full audit trail of every change on every task
-- **Dark theme** — because it's 2026
+- **Agencies and projects** — every board lives at `/<agency>/<project>`; people join an agency as staff or a single project as a client, contributor or manager
+- **Kanban board** — drag-and-drop across Backlog, To Do, In Progress, In Review and Done; moves are sent by identity, so filtered boards never scramble hidden cards
+- **Filters that live in the URL** — search, status, priority, assignee, team and overdue filters survive reloads and can be shared as links
+- **Agency dashboard** — open work, completion, overdue and stale tasks with a per-project breakdown, plus an agency-wide task list you can sort and filter
+- **AI assistant** — scoped to the agency and the project on screen; tools match the role of whoever is asking
+- **MCP server** — connect Claude Code, Codex or any MCP client with an agency API key; the key inherits the memberships of the person who made it
+- **Comments, attachments and an activity log** on every task
+- **Owner-managed accounts** — there is no public sign-up; an owner adds people by email and can create an account on the spot
 
-### Owner vs Client
+### Who can do what
 
-| | Owner | Client |
-|---|:---:|:---:|
-| View board | ✓ | ✓ |
-| Create tasks | ✓ (any column) | ✓ (backlog only) |
-| Edit / delete tasks | ✓ | own backlog tasks |
-| Drag & drop | ✓ | — |
-| Comments & attachments | ✓ | ✓ |
-| AI: create / update / delete tasks | ✓ | — |
-| AI: ask questions & view reports | ✓ | ✓ |
-| Manage users | ✓ | — |
+Roles are per membership. Agency **owners** and **members** are staff and see every project; **managers**, **contributors** and **clients** are attached to single projects.
+
+| | Owner | Member | Manager | Contributor | Client |
+|---|:---:|:---:|:---:|:---:|:---:|
+| See every project in the agency | ✓ | ✓ | — | — | — |
+| Dashboard and agency task list | ✓ | ✓ | own projects | — | — |
+| Create projects, manage agency members and settings | ✓ | — | — | — | — |
+| Manage a project's members and settings | ✓ | — | ✓ | — | — |
+| Create tasks | any column | any column | any column | any column | backlog only |
+| Move tasks between columns | ✓ | ✓ | ✓ | ✓ | — |
+| Edit tasks | ✓ | ✓ | ✓ | ✓ | own backlog tasks |
+| Delete tasks | ✓ | ✓ | ✓ | — | — |
+| Comments and attachments | ✓ | ✓ | ✓ | ✓ | ✓ |
+| AI: change tasks | ✓ | ✓ | ✓ | ✓ | backlog creation only |
+| API keys | ✓ | ✓ | ✓ | ✓ | if the agency allows it |
 
 ---
 
@@ -52,15 +55,15 @@ Built for agencies and freelancers who need a simple, opinionated project board 
 
 | Layer | Tech |
 |-------|------|
-| Framework | [Next.js 15](https://nextjs.org/) (App Router, React 19) |
-| UI | [shadcn/ui](https://ui.shadcn.com/) + [Tailwind CSS v4](https://tailwindcss.com/) |
+| Framework | [Next.js 16](https://nextjs.org/) (App Router, React 19) |
+| UI | [shadcn/ui](https://ui.shadcn.com/) on [Base UI](https://base-ui.com/) + [Tailwind CSS v4](https://tailwindcss.com/) |
 | Database | PostgreSQL ([Neon](https://neon.tech/)) + [Drizzle ORM](https://orm.drizzle.team/) |
-| Auth | Password-based, [Argon2id](https://github.com/nicolo-ribaudo/tc39-proposal-hash-and-verify) hashing, JWT sessions |
+| Auth | Password-based, Argon2id hashing, JWT session cookies, rate limiting via [Upstash Redis](https://upstash.com/) |
 | Drag & drop | [@dnd-kit](https://dndkit.com/) |
 | AI | [Vercel AI SDK](https://sdk.vercel.ai/) + [Anthropic](https://www.anthropic.com/) (tool use) |
-| MCP | [Model Context Protocol](https://modelcontextprotocol.io/) server for external AI integrations |
-| Email | [Resend](https://resend.com/) + [React Email](https://react.email/) |
+| MCP | [Model Context Protocol](https://modelcontextprotocol.io/) server over Streamable HTTP |
 | File storage | [Vercel Blob](https://vercel.com/docs/storage/vercel-blob) |
+| Tests | [Vitest](https://vitest.dev/) with in-process [PGlite](https://pglite.dev/) migrations, [Playwright](https://playwright.dev/) against a Neon branch |
 | Runtime | [Bun](https://bun.sh/) |
 
 ---
@@ -72,7 +75,8 @@ Built for agencies and freelancers who need a simple, opinionated project board 
 - [Bun](https://bun.sh/) (v1.0+)
 - [just](https://github.com/casey/just) (`brew install just`) — optional but recommended
 - A PostgreSQL database ([Neon](https://neon.tech/) free tier works)
-- An LLM API key (defaults to [Anthropic](https://console.anthropic.com/))
+- An [Upstash Redis](https://upstash.com/) database (free tier) for rate limiting
+- An [Anthropic](https://console.anthropic.com/) API key
 
 ### 1. Clone and install
 
@@ -91,12 +95,13 @@ cp .env.example .env.local
 | Variable | Required | Description |
 |----------|:--------:|-------------|
 | `DATABASE_URL` | ✓ | PostgreSQL connection string |
-| `JWT_SECRET` | ✓ | Secret for signing JWTs (min 32 characters) |
-| `ANTHROPIC_API_KEY` | ✓ | Anthropic API key for the AI assistant |
-| `BLOB_READ_WRITE_TOKEN` | | Vercel Blob token (for file attachments) |
-| `RESEND_API_KEY` | | [Resend](https://resend.com/) API key (for email notifications) |
-| `NEXT_PUBLIC_APP_URL` | | Public URL of the app (used in emails) |
-| `NOTIFICATION_FROM_EMAIL` | | Sender address for notification emails |
+| `JWT_SECRET` | ✓ | Secret for signing session tokens (at least 16 characters, use 32+) |
+| `ANTHROPIC_API_KEY` | ✓ | Anthropic API key for the assistant |
+| `UPSTASH_REDIS_REST_URL` | ✓ | Upstash REST URL for rate limiting |
+| `UPSTASH_REDIS_REST_TOKEN` | ✓ | Upstash REST token |
+| `BLOB_READ_WRITE_TOKEN` | | Vercel Blob token (file attachments) |
+| `NEXT_PUBLIC_APP_URL` | | Public URL of the app |
+| `DATABASE_URL_TEST` | | A separate Neon branch for Playwright; global setup wipes and reseeds it |
 
 ### 3. Run migrations
 
@@ -106,18 +111,20 @@ bunx drizzle-kit migrate
 
 ### 4. Seed the database (optional)
 
-Creates sample users and tasks to get started quickly.
+Creates two agencies, three projects and sample tasks. The seed truncates every table first and refuses to run with `NODE_ENV=production`.
 
 ```bash
 bun run src/db/seed.ts
 ```
 
-Default credentials after seeding:
+Accounts after seeding:
 
-| Role | Email | Password |
-|------|-------|----------|
-| Owner | `admin@socket.agency` | `admin123` |
-| Client | `client@example.com` | `client123` |
+| Role | Email | Password | Access |
+|------|-------|----------|--------|
+| Owner | `admin@socket.agency` | `admin123` | Owner of Acme Agency and Pixel Studio |
+| Member | `jane@socket.agency` | `member123` | Acme staff, contributor on Website Redesign |
+| Client | `alice@example.com` | `client123` | Website Redesign and Brand Identity |
+| Client | `bob@example.com` | `client123` | Mobile App |
 
 ### 5. Start the dev server
 
@@ -125,7 +132,7 @@ Default credentials after seeding:
 bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000).
+Open [http://localhost:3000](http://localhost:3000). After login you land on your agency (`/acme`), or on `/agencies` if you belong to several and have not picked one yet.
 
 ---
 
@@ -138,6 +145,11 @@ With [just](https://github.com/casey/just) (auto-loads `.env.local`):
 | `just dev` | Start dev server |
 | `just build` | Production build |
 | `just lint` | Run ESLint |
+| `just typecheck` | Type-check without emitting |
+| `just test` | Unit and integration tests (Vitest, in-process PGlite) |
+| `just test-watch` | Vitest in watch mode |
+| `just test-e2e` | Playwright end-to-end tests (needs `DATABASE_URL_TEST`) |
+| `just ci` | typecheck, lint, test, build in that order |
 | `just db-generate` | Generate migrations from schema changes |
 | `just db-migrate` | Apply pending migrations |
 | `just db-seed` | Seed database with sample data |
@@ -153,12 +165,21 @@ You'll need to load `.env.local` yourself for DB commands.
 | `bun dev` | Start dev server |
 | `bun run build` | Production build |
 | `bun run lint` | Run ESLint |
+| `bun run typecheck` | Type-check |
+| `bun run test` | Vitest |
+| `bun run test:e2e` | Playwright |
 | `bunx drizzle-kit generate` | Generate migrations from schema changes |
 | `bunx drizzle-kit migrate` | Apply pending migrations |
 | `bun run src/db/seed.ts` | Seed database with sample data |
 | `bunx drizzle-kit studio` | Open Drizzle Studio (DB browser) |
 
 </details>
+
+### Tests
+
+- `tests/unit/` covers pure modules (permissions, filters, slugs, board moves).
+- `tests/integration/` runs the data layer, API routes, chat and MCP against a fresh PGlite database per file, with every migration applied in order. No external services are needed; blob storage, rate limiting and the title model are mocked in `tests/setup.ts`.
+- `tests/e2e/` drives the built app in Chromium as owner, member and client. Global setup drops, migrates and seeds `DATABASE_URL_TEST`, so point it at a throwaway Neon branch, never at your real database. Specs tagged `@external` call the real Anthropic API; skip them with `bunx playwright test --grep-invert @external`.
 
 ---
 
@@ -167,43 +188,51 @@ You'll need to load `.env.local` yourself for DB commands.
 ```
 src/
 ├── app/
-│   ├── (app)/                    # Authenticated routes (kanban, settings, etc.)
-│   │   └── _components/          # Board, columns, task cards, AI chat, nav
-│   ├── api/
-│   │   ├── auth/                 # Login, logout, session, API keys
-│   │   ├── chat/                 # AI chat streaming endpoint
-│   │   ├── conversations/        # Chat history management
-│   │   ├── cron/                 # Scheduled jobs (daily digest)
-│   │   ├── mcp/                  # MCP server endpoint
-│   │   ├── notifications/        # Notification preferences
-│   │   ├── tasks/                # Task CRUD, reorder, comments, attachments, events
-│   │   └── users/                # User management
-│   └── login/                    # Public login page
-├── components/ui/                # shadcn/ui components
+│   ├── page.tsx                       # Sends a signed-in user to their agency
+│   ├── (auth)/login/                  # Public login page (honours ?next=)
+│   ├── (global)/                      # Pages outside any agency
+│   │   ├── agencies/                  # Agency picker and creation
+│   │   ├── account/                   # Profile and password
+│   │   └── tasks/[id]/                # Legacy deep links, redirected into the project
+│   ├── (workspace)/[agencySlug]/      # Everything inside one agency
+│   │   ├── page.tsx                   # Dashboard (staff) or redirect to the first project
+│   │   ├── all-tasks/ members/ api-keys/ settings/
+│   │   ├── _components/               # Sidebar, agency switcher, dashboard pieces, assistant sheet
+│   │   └── [projectSlug]/             # Board, task dialog, project members and settings
+│   └── api/
+│       ├── auth/                      # login, logout, me, change-password
+│       ├── agencies/                  # List and create agencies
+│       ├── [agencySlug]/              # Agency, projects, members, all-tasks, api-keys, conversations
+│       ├── [agencySlug]/[projectSlug]/tasks/   # Task CRUD, move, comments, events, attachments
+│       ├── chat/                      # Assistant streaming endpoint
+│       └── mcp/                       # MCP server endpoint
+├── components/                        # Shared UI (shadcn/ui under ui/)
 ├── db/
-│   ├── schema.ts                 # Drizzle schema (all tables & enums)
-│   └── seed.ts                   # Sample data seeder
-├── emails/                       # React Email templates
-├── hooks/                        # Custom React hooks
+│   ├── schema.ts                      # Drizzle schema
+│   ├── fixtures.ts                    # Seed data shared by the seed script and tests
+│   └── seed.ts                        # Seed CLI
+├── hooks/                             # Client data hooks
+├── proxy.ts                           # Auth gate: redirects pages, returns 401 JSON for APIs
 └── lib/
-    ├── ai/                       # System prompts & tool definitions
-    ├── mcp/                      # MCP server, auth, and tool definitions
-    ├── notifications/            # Email notification logic
-    ├── auth.ts                   # JWT session management
-    ├── api-auth.ts               # API route auth helpers
-    └── permissions.ts            # Role-based permission checks
+    ├── data/                          # Tenant-scoped data access, one module per table group
+    ├── schemas/                       # zod schemas shared by REST, the assistant and MCP
+    ├── ai/                            # Assistant context, tools and prompts
+    ├── mcp/                           # MCP server and per-request context
+    ├── auth.ts api-auth.ts            # Sessions and route guards
+    ├── permissions.ts                 # The role matrix above, as pure functions
+    └── workspace.ts                   # Server-side workspace loading for pages
 ```
 
 ---
 
 ## MCP Integration
 
-The app exposes a [Model Context Protocol](https://modelcontextprotocol.io/) server, allowing external AI tools to manage tasks programmatically.
+The app exposes a [Model Context Protocol](https://modelcontextprotocol.io/) server so external AI tools can work on your boards.
 
 ### Setup
 
-1. Go to **Settings > API Keys** in the app and generate a key
-2. Add the MCP server to your client config:
+1. Open **API keys** in the agency sidebar and create a key. It is shown once.
+2. Add the server to your client config:
 
 ```json
 {
@@ -219,35 +248,22 @@ The app exposes a [Model Context Protocol](https://modelcontextprotocol.io/) ser
 }
 ```
 
+A key acts as the person who created it, with their current memberships; it stops working when they leave the agency. Clients can only create keys if the agency's settings allow it.
+
 ### Available tools
 
 | Tool | Description |
 |------|-------------|
-| `list_tasks` | List all tasks (filterable by status, priority, assignee) |
-| `get_task` | Get full task details |
-| `create_task` | Create a new task |
-| `update_task` | Update task fields |
-| `delete_task` | Soft-delete a task |
-| `get_task_comments` | List comments on a task |
-| `add_comment` | Add a comment to a task |
-| `get_task_attachments` | List file attachments |
-| `get_attachment_file` | View an attachment inline |
-| `get_board_summary` | Board-wide stats (counts, progress, overdue) |
-
-Write operations require an API key with owner role.
-
----
-
-## Email Notifications
-
-Notifications are powered by [Resend](https://resend.com/) and [React Email](https://react.email/).
-
-- **Event notifications** — instant emails when tasks are created, commented on, or updated
-- **Activity digest** — daily summary of all project activity (runs at 9:00 UTC)
-
-Each user can configure their preferences under **Settings > Notifications**.
-
-To enable, set `RESEND_API_KEY` and `NOTIFICATION_FROM_EMAIL` in your environment.
+| `list_projects` | Projects you can see, with your role on each |
+| `list_tasks` | Tasks across your projects, filterable by project, status, priority, team, assignee, overdue or text |
+| `get_task` | Full task details with comment and attachment counts |
+| `create_task` | Create a task (clients: backlog only) |
+| `update_task` | Update task fields within your role |
+| `delete_task` | Delete a task (staff and managers) |
+| `get_task_comments` / `add_comment` | Read and write comments |
+| `get_task_attachments` / `add_attachment` / `get_attachment_file` | Attachment metadata, uploads and inline images |
+| `list_members` | People on a project, with the ids used for assignment |
+| `get_board_summary` | Progress, overdue and stale-task stats for a project or the whole agency |
 
 ---
 
@@ -255,23 +271,23 @@ To enable, set `RESEND_API_KEY` and `NOTIFICATION_FROM_EMAIL` in your environmen
 
 ### Vercel
 
-The easiest option and what we currently use. It's a standard Next.js app, so Vercel detects everything automatically.
+A standard Next.js app; Vercel detects everything automatically.
 
 1. Import the repo in the Vercel dashboard
-2. Add environment variables from `.env.example`
+2. Add the environment variables from `.env.example`
 3. Deploy
 
-Run migrations against your production database:
+Run migrations against your production database before promoting a build that needs them:
 
 ```bash
 DATABASE_URL="your-prod-url" bunx drizzle-kit migrate
 ```
 
-Or add to your build command: `bunx drizzle-kit migrate && next build`
+Moving an existing single-board install onto this version is a one-way schema change; follow [docs/runbooks/2026-10-multi-tenant-migration.md](docs/runbooks/2026-10-multi-tenant-migration.md).
 
 ### Self-hosting (VPS / Docker / bare metal)
 
-The app is a standard Next.js project — it runs anywhere Node or Bun runs.
+The app runs anywhere Node or Bun runs.
 
 **1. Build the standalone output:**
 
@@ -295,6 +311,8 @@ cp -r public .next/standalone/public
 DATABASE_URL="postgres://..." \
 JWT_SECRET="your-secret" \
 ANTHROPIC_API_KEY="sk-ant-..." \
+UPSTASH_REDIS_REST_URL="https://..." \
+UPSTASH_REDIS_REST_TOKEN="..." \
 node .next/standalone/server.js
 ```
 
@@ -302,7 +320,7 @@ The server starts on port 3000 by default. Set `PORT` to change it.
 
 **3. Database:**
 
-Any PostgreSQL instance works — [Neon](https://neon.tech/), [Supabase](https://supabase.com/), a local `postgres` container, or a managed instance on your cloud provider. Run migrations before starting the server:
+Any PostgreSQL instance works. Run migrations before starting the server:
 
 ```bash
 DATABASE_URL="your-prod-url" bunx drizzle-kit migrate
@@ -310,9 +328,7 @@ DATABASE_URL="your-prod-url" bunx drizzle-kit migrate
 
 **4. File storage:**
 
-File attachments use Vercel Blob by default. For self-hosted setups, you can either:
-- Use Vercel Blob as a standalone service (works outside Vercel hosting)
-- Swap the storage layer in `src/app/api/tasks/[id]/attachments/` to use S3, local disk, or another provider
+Attachments use Vercel Blob, which also works outside Vercel hosting. To use another store, swap the upload and download code in `src/lib/data/attachments.ts` and the attachment routes.
 
 **5. Reverse proxy:**
 
@@ -338,12 +354,10 @@ Use a process manager like `pm2` or `systemd` to keep the server running.
 
 ## Contributing
 
-Contributions are welcome! Here's how to get started:
-
 1. Fork the repository
 2. Create a feature branch (`git checkout -b feature/your-feature`)
-3. Make your changes
-4. Run linting (`just lint` or `bun run lint`)
+3. Make your changes with tests
+4. Run `just ci`
 5. Commit with a descriptive message
 6. Open a pull request
 
@@ -353,13 +367,7 @@ Please open an issue first for large changes to discuss the approach.
 
 ## Roadmap
 
-See [TODO.md](TODO.md) for the full list of planned features and improvements, including:
-
-- Magic link / OAuth authentication
-- Multi-tenancy and project support
-- Calendar and timeline views
-- Webhook integrations (Slack, Discord)
-- Mobile-responsive improvements
+See [TODO.md](TODO.md). Next up: email invites, saved views, a cross-agency "My tasks" page and per-agency AI keys.
 
 ---
 
