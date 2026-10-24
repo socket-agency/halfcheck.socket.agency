@@ -1,12 +1,19 @@
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
+import { getBoardSummary } from "@/lib/data/summary";
 import { canCreateProject, canViewDashboard } from "@/lib/permissions";
-import { projectColor } from "@/lib/project-color";
+import { countByLevel, stalenessConfig, stalenessHealth, stalenessLevels } from "@/lib/staleness";
+import { priorityColors, priorityLabels, statusColors, statusLabels, teamColors, teamLabels } from "@/lib/task-config";
+import { taskPriorities, taskStatuses, taskTeams } from "@/lib/types";
 import { getWorkspace } from "@/lib/workspace";
 import { CreateProjectDialog } from "./_components/create-project-dialog";
+import { Distribution } from "./_components/dashboard/distribution";
+import { Meter } from "./_components/dashboard/meter";
+import { ProjectBreakdown } from "./_components/dashboard/project-breakdown";
+import { Stat } from "./_components/dashboard/stat";
+import { RecentlyCompleted, StaleTasks } from "./_components/dashboard/task-lists";
 
-/** The agency's front page: staff see the project overview; clients go straight to their first board. */
+/** The agency's front page: staff get the dashboard; clients go straight to their first board. */
 export default async function AgencyPage({ params }: { params: Promise<{ agencySlug: string }> }) {
   const [user, { agencySlug }] = await Promise.all([getCurrentUser(), params]);
   if (!user) redirect("/login");
@@ -18,19 +25,32 @@ export default async function AgencyPage({ params }: { params: Promise<{ agencyS
     if (first) redirect(`/${ws.agency.slug}/${first.slug}`);
   }
 
+  const summary = await getBoardSummary({ agencyId: ws.agency.id });
+  const slugById = new Map(ws.projects.map((project) => [project.id, project.slug]));
+  const hrefFor = (task: { id: string; projectId: string }) => {
+    const slug = slugById.get(task.projectId);
+    return slug ? `/${ws.agency.slug}/${slug}/tasks/${task.id}` : null;
+  };
+  const inProgress = (summary.byStatus.in_progress ?? 0) + (summary.byStatus.in_review ?? 0);
+  const health = stalenessHealth(summary.stalenessScore);
+  const staleCounts = countByLevel(summary.staleTasks);
+  const projectCount = ws.projects.length;
+
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-8 p-6">
+    <div className="mx-auto w-full max-w-5xl space-y-6 p-4 sm:p-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-1">
           <h1 className="text-2xl font-semibold">{ws.agency.name}</h1>
           <p className="text-sm text-muted-foreground">
-            {ws.projects.length === 0 ? "No projects yet." : `${ws.projects.length} ${ws.projects.length === 1 ? "project" : "projects"}`}
+            {projectCount === 0
+              ? "No projects yet."
+              : `${projectCount} ${projectCount === 1 ? "project" : "projects"}, ${summary.total} ${summary.total === 1 ? "task" : "tasks"}`}
           </p>
         </div>
         {canCreateProject(ws.role) ? <CreateProjectDialog /> : null}
       </div>
 
-      {ws.projects.length === 0 ? (
+      {projectCount === 0 ? (
         <div className="rounded-xl border border-dashed border-border px-6 py-12 text-center">
           <p className="text-base font-medium">Start with a project</p>
           <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
@@ -40,25 +60,84 @@ export default async function AgencyPage({ params }: { params: Promise<{ agencyS
           </p>
         </div>
       ) : (
-        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {ws.projects.map((project) => (
-            <li key={project.id}>
-              <Link
-                href={`/${ws.agency.slug}/${project.slug}`}
-                className="flex h-full flex-col gap-2 rounded-xl border border-border bg-card p-5 outline-none transition-colors hover:border-foreground/20 hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50"
-              >
-                <span className="flex items-center gap-2">
-                  <span aria-hidden className="size-2.5 rounded-full" style={{ backgroundColor: projectColor(project.slug) }} />
-                  <span className="truncate text-base font-medium">{project.name}</span>
+        <>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <Stat label="Open tasks" value={summary.total - summary.done} />
+            <Stat label="Completed" value={summary.done} detail={`${summary.completionRate}%`} />
+            <Stat label="In progress" value={inProgress} />
+            <Stat label="Overdue" value={summary.overdue} tone={summary.overdue > 0 ? stalenessConfig.abandoned.color : undefined} />
+          </div>
+
+          <section className="grid gap-4 rounded-xl border border-border bg-card p-5 sm:grid-cols-[auto_1fr] sm:items-center sm:gap-8">
+            <div>
+              <h2 className="text-sm font-medium">Board health</h2>
+              <p className="mt-1 flex items-baseline gap-3">
+                <span className="text-5xl font-semibold tabular-nums tracking-tight" style={{ color: health.color }}>
+                  {summary.stalenessScore}
                 </span>
-                <span className="truncate font-mono text-xs text-muted-foreground">/{project.slug}</span>
-                {project.status === "archived" ? (
-                  <span className="text-xs text-muted-foreground">Archived</span>
-                ) : null}
-              </Link>
-            </li>
-          ))}
-        </ul>
+                <span className="text-sm font-medium" style={{ color: health.color }}>
+                  {health.label}
+                </span>
+              </p>
+            </div>
+            <div className="space-y-3">
+              <Meter
+                value={summary.stalenessScore}
+                max={100}
+                color={health.color}
+                label={`Staleness score ${summary.stalenessScore} of 100`}
+              />
+              <p className="text-xs text-muted-foreground">
+                {summary.staleTasks.length === 0
+                  ? "Every open task was touched in the last week."
+                  : stalenessLevels
+                      .filter((level) => staleCounts[level] > 0)
+                      .map((level) => `${staleCounts[level]} ${stalenessConfig[level].label.toLowerCase()}`)
+                      .join(", ")}
+              </p>
+            </div>
+          </section>
+
+          <ProjectBreakdown agencySlug={ws.agency.slug} projects={summary.byProject ?? []} />
+
+          <div className="grid gap-4 lg:grid-cols-3">
+            <Distribution
+              title="By status"
+              total={summary.total}
+              rows={taskStatuses.map((status) => ({
+                key: status,
+                label: statusLabels[status],
+                color: statusColors[status],
+                count: summary.byStatus[status] ?? 0,
+              }))}
+            />
+            <Distribution
+              title="By priority"
+              total={summary.total}
+              rows={taskPriorities.map((priority) => ({
+                key: priority,
+                label: priorityLabels[priority],
+                color: priorityColors[priority],
+                count: summary.byPriority[priority] ?? 0,
+              }))}
+            />
+            <Distribution
+              title="By team"
+              total={summary.total}
+              rows={taskTeams.map((team) => ({
+                key: team,
+                label: teamLabels[team],
+                color: teamColors[team],
+                count: summary.byTeam[team] ?? 0,
+              }))}
+            />
+          </div>
+
+          <div className="grid gap-4 lg:grid-cols-2">
+            <RecentlyCompleted items={summary.recentlyCompleted} hrefFor={hrefFor} />
+            <StaleTasks items={summary.staleTasks} hrefFor={hrefFor} />
+          </div>
+        </>
       )}
     </div>
   );
