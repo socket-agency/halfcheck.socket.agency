@@ -20,6 +20,7 @@ import {
   canCreateProject,
   canManageAgency,
   canManageApiKeys,
+  canEditProject,
   canManageProjectMembers,
   canViewDashboard,
   isAgencyStaff,
@@ -74,13 +75,16 @@ function ProjectLink({
   const pathname = usePathname();
   const base = `/${agencySlug}/${project.slug}`;
   const membersHref = `${base}/members`;
+  const settingsHref = `${base}/settings`;
   const inside = pathname === base || pathname.startsWith(`${base}/`);
-  const onMembers =
-    pathname === membersHref || pathname.startsWith(`${membersHref}/`);
+  const onSubPage = [membersHref, settingsHref].some(
+    (href) => pathname === href || pathname.startsWith(`${href}/`),
+  );
   const showMembers = inside && canManageProjectMembers(project.role);
+  const showSettings = inside && canEditProject(project.role);
   return (
     <>
-      <NavLink href={base} isActive={() => inside && !onMembers}>
+      <NavLink href={base} isActive={() => inside && !onSubPage}>
         <span
           aria-hidden
           className="size-2 shrink-0 rounded-full"
@@ -96,12 +100,20 @@ function ProjectLink({
           {project.name}
         </span>
       </NavLink>
-      {showMembers ? (
-        <div className="ml-4 border-l border-border pl-2">
-          <NavLink href={membersHref}>
-            <Users aria-hidden className="size-3.5" strokeWidth={1.75} />
-            Members
-          </NavLink>
+      {showMembers || showSettings ? (
+        <div className="ml-4 space-y-0.5 border-l border-border pl-2">
+          {showMembers ? (
+            <NavLink href={membersHref}>
+              <Users aria-hidden className="size-3.5" strokeWidth={1.75} />
+              Members
+            </NavLink>
+          ) : null}
+          {showSettings ? (
+            <NavLink href={settingsHref}>
+              <Settings aria-hidden className="size-3.5" strokeWidth={1.75} />
+              Settings
+            </NavLink>
+          ) : null}
         </div>
       ) : null}
     </>
