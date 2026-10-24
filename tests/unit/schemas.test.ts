@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createAgencySchema, updateAgencySchema } from "@/lib/schemas/agency";
 import { createApiKeySchema } from "@/lib/schemas/api-key";
+import { changePasswordSchema, loginSchema, updateProfileSchema } from "@/lib/schemas/auth";
 import { createCommentSchema } from "@/lib/schemas/comment";
 import {
   addAgencyMemberSchema,
@@ -217,5 +218,24 @@ describe("api key and comment schemas", () => {
     expect(createCommentSchema.parse({ body: " hi " })).toEqual({ body: "hi" });
     expect(createCommentSchema.safeParse({ body: "  " }).success).toBe(false);
     expect(createCommentSchema.safeParse({ body: "x".repeat(5001) }).success).toBe(false);
+  });
+});
+
+describe("auth schemas", () => {
+  it("normalises the login email and requires a password", () => {
+    expect(loginSchema.parse({ email: "  Bob@X.Test ", password: "pw" })).toEqual({ email: "bob@x.test", password: "pw" });
+    expect(loginSchema.safeParse({ email: "bob@x.test", password: "" }).success).toBe(false);
+  });
+
+  it("requires the current password only when the email changes", () => {
+    expect(updateProfileSchema.safeParse({ name: "New" }).success).toBe(true);
+    expect(updateProfileSchema.safeParse({ email: "new@x.test" }).success).toBe(false);
+    expect(updateProfileSchema.safeParse({ email: "new@x.test", currentPassword: "pw" }).success).toBe(true);
+    expect(updateProfileSchema.safeParse({}).success).toBe(false);
+  });
+
+  it("enforces the password policy on the new password", () => {
+    expect(changePasswordSchema.safeParse({ currentPassword: "a", newPassword: "short" }).success).toBe(false);
+    expect(changePasswordSchema.safeParse({ currentPassword: "a", newPassword: "long enough" }).success).toBe(true);
   });
 });

@@ -1,78 +1,27 @@
 import { NextResponse } from "next/server";
-import { z } from "zod";
-import { db } from "@/db";
-import { users } from "@/db/schema";
 import { requireAuth } from "@/lib/api-auth";
-import {
-  invalidateUserSessions,
-  createSession,
-} from "@/lib/auth";
-import { hashPassword, verifyPassword } from "@/lib/password";
-import { eq } from "drizzle-orm";
+import { setSessionCookie, signSessionToken } from "@/lib/auth";
+import { setPassword, verifyUserPassword } from "@/lib/data/users";
+import { jsonError, parseJson } from "@/lib/http";
+import { changePasswordSchema } from "@/lib/schemas/auth";
 
-const changePasswordSchema = z.object({
-  currentPassword: z.string().min(1),
-  newPassword: z.string().min(8).max(200),
-});
-
+/** Changing the password signs out every other device and re-issues the current session. */
 export async function POST(request: Request) {
-  const auth = await requireAuth();
+  const auth = await requireAuth(request);
   if (auth.error) return auth.error;
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
-  }
-
-  const parsed = changePasswordSchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json(
-      { error: parsed.error.issues[0].message },
-      { status: 400 }
-    );
-  }
-
+  const body = await parseJson(request);
+  if (body.error) return body.error;
+  const parsed = changePasswordSchema.safeParse(body.data);
+  if (!parsed.success) return jsonError(400, parsed.error.issues[0].message);
   const { currentPassword, newPassword } = parsed.data;
 
-  const [user] = await db
-    .select({ id: users.id, password: users.password })
-    .from(users)
-    .where(eq(users.id, auth.session.userId))
-    .limit(1);
-
-  if (!user) {
-    return NextResponse.json({ error: "User not found" }, { status: 404 });
+  if (!(await verifyUserPassword(auth.session.userId, currentPassword))) {
+    return jsonError(403, "Current password is incorrect");
   }
 
-  const isValid = await verifyPassword(user.password, currentPassword);
-  if (!isValid) {
-    return NextResponse.json(
-      { error: "Current password is incorrect" },
-      { status: 400 }
-    );
-  }
-
-  const hashedPassword = await hashPassword(newPassword);
-  await db
-    .update(users)
-    .set({ password: hashedPassword })
-    .where(eq(users.id, auth.session.userId));
-
-  // Invalidate all existing sessions
-  await invalidateUserSessions(auth.session.userId);
-
-  // Re-issue a session for the current user
-  const [updatedUser] = await db
-    .select({ id: users.id, role: users.role, tokenVersion: users.tokenVersion })
-    .from(users)
-    .where(eq(users.id, auth.session.userId))
-    .limit(1);
-
-  if (updatedUser) {
-    await createSession(updatedUser);
-  }
-
-  return NextResponse.json({ success: true });
+  const tokenVersion = await setPassword(auth.session.userId, newPassword);
+  const response = NextResponse.json({ success: true });
+  setSessionCookie(response, await signSessionToken({ id: auth.session.userId, tokenVersion }));
+  return response;
 }

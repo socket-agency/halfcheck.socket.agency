@@ -1,134 +1,43 @@
 import { NextResponse } from "next/server";
-import { z } from "zod";
-import { db } from "@/db";
-import { users, DEFAULT_NOTIFICATION_PREFS } from "@/db/schema";
-import { getCurrentUser } from "@/lib/auth";
-import { verifyPassword } from "@/lib/password";
 import { requireAuth } from "@/lib/api-auth";
-import { eq, and, ne } from "drizzle-orm";
+import { listAccessibleAgencies } from "@/lib/data/agencies";
+import { isDataError } from "@/lib/data/errors";
+import { getCurrentUserById, updateProfile, verifyUserPassword } from "@/lib/data/users";
+import { jsonError, parseJson } from "@/lib/http";
+import { updateProfileSchema } from "@/lib/schemas/auth";
 
-const updateProfileSchema = z.object({
-  name: z.string().min(1).max(200).optional(),
-  email: z.string().email().max(500).optional(),
-  currentPassword: z.string().optional(),
-});
+export async function GET(request: Request) {
+  const auth = await requireAuth(request);
+  if (auth.error) return auth.error;
 
-export async function GET() {
-  const user = await getCurrentUser();
-
-  if (!user) {
-    return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
-  }
-
-  return NextResponse.json({
-    user: {
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      role: user.role,
-      notificationPrefs:
-        user.notificationPrefs ?? DEFAULT_NOTIFICATION_PREFS[user.role],
-    },
-  });
+  const [user, agencies] = await Promise.all([
+    getCurrentUserById(auth.session.userId),
+    listAccessibleAgencies(auth.session.userId),
+  ]);
+  if (!user) return jsonError(401, "Unauthorized");
+  return NextResponse.json({ user, agencies });
 }
 
 export async function PATCH(request: Request) {
-  const auth = await requireAuth();
+  const auth = await requireAuth(request);
   if (auth.error) return auth.error;
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
-  }
-
-  const parsed = updateProfileSchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json(
-      { error: parsed.error.issues[0].message },
-      { status: 400 }
-    );
-  }
-
+  const body = await parseJson(request);
+  if (body.error) return body.error;
+  const parsed = updateProfileSchema.safeParse(body.data);
+  if (!parsed.success) return jsonError(400, parsed.error.issues[0].message);
   const { name, email, currentPassword } = parsed.data;
-  if (!name && !email) {
-    return NextResponse.json(
-      { error: "No fields to update" },
-      { status: 400 }
-    );
+
+  if (email !== undefined && !(await verifyUserPassword(auth.session.userId, currentPassword!))) {
+    return jsonError(403, "Current password is incorrect");
   }
-
-  // Require current password when changing email
-  if (email) {
-    if (!currentPassword) {
-      return NextResponse.json(
-        { error: "Current password is required to change email" },
-        { status: 400 }
-      );
-    }
-    const [userWithPassword] = await db
-      .select({ password: users.password })
-      .from(users)
-      .where(eq(users.id, auth.session.userId))
-      .limit(1);
-
-    if (!userWithPassword || !(await verifyPassword(userWithPassword.password, currentPassword))) {
-      return NextResponse.json(
-        { error: "Current password is incorrect" },
-        { status: 403 }
-      );
-    }
-  }
-
-  // Check email uniqueness if changing email
-  if (email) {
-    const [existing] = await db
-      .select({ id: users.id })
-      .from(users)
-      .where(and(eq(users.email, email), ne(users.id, auth.session.userId)))
-      .limit(1);
-
-    if (existing) {
-      return NextResponse.json(
-        { error: "A user with this email already exists" },
-        { status: 409 }
-      );
-    }
-  }
-
-  const setValues: Record<string, string> = {};
-  if (name) setValues.name = name;
-  if (email) setValues.email = email;
 
   try {
-    const [updated] = await db
-      .update(users)
-      .set(setValues)
-      .where(eq(users.id, auth.session.userId))
-      .returning({
-        id: users.id,
-        name: users.name,
-        email: users.email,
-        role: users.role,
-        notificationPrefs: users.notificationPrefs,
-      });
-
-    return NextResponse.json({
-      user: {
-        ...updated,
-        notificationPrefs:
-          updated.notificationPrefs ??
-          DEFAULT_NOTIFICATION_PREFS[updated.role],
-      },
-    });
-  } catch (err: unknown) {
-    if (err instanceof Error && err.message.includes("unique")) {
-      return NextResponse.json(
-        { error: "A user with this email already exists" },
-        { status: 409 }
-      );
-    }
+    const user = await updateProfile(auth.session.userId, { name, email });
+    if (!user) return jsonError(401, "Unauthorized");
+    return NextResponse.json({ user });
+  } catch (err) {
+    if (isDataError(err) && err.code === "conflict") return jsonError(409, err.message);
     throw err;
   }
 }

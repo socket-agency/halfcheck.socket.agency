@@ -1,77 +1,38 @@
 import { NextResponse } from "next/server";
-import { z } from "zod";
-import { db } from "@/db";
-import { users, DEFAULT_NOTIFICATION_PREFS } from "@/db/schema";
-import { eq } from "drizzle-orm";
-import { createSession } from "@/lib/auth";
+import { setSessionCookie, signSessionToken } from "@/lib/auth";
+import { findUserByEmail } from "@/lib/data/users";
+import { jsonError, parseJson } from "@/lib/http";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import { loginLimiter } from "@/lib/rate-limit";
-
-const loginSchema = z.object({
-  email: z.string().email(),
-  password: z.string().min(1),
-});
+import { loginSchema } from "@/lib/schemas/auth";
+import type { CurrentUser } from "@/lib/types";
 
 export async function POST(request: Request) {
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
-  }
-
-  const parsed = loginSchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json(
-      { error: "Email and password are required" },
-      { status: 400 }
-    );
-  }
-
+  const body = await parseJson(request);
+  if (body.error) return body.error;
+  const parsed = loginSchema.safeParse(body.data);
+  if (!parsed.success) return jsonError(400, "Email and password are required");
   const { email, password } = parsed.data;
 
-  // Rate limit by email
-  const { success: rateLimitOk } = await loginLimiter.limit(email);
-  if (!rateLimitOk) {
-    return NextResponse.json(
-      { error: "Too many login attempts. Please try again later." },
-      { status: 429 }
-    );
+  const { success } = await loginLimiter.limit(email);
+  if (!success) return jsonError(429, "Too many login attempts. Please try again later.");
+
+  const user = await findUserByEmail(email);
+  if (!user || user.isDeleted) {
+    // Spend the same time as a real verification so timing does not reveal which emails exist.
+    await hashPassword(password);
+    return jsonError(401, "Invalid credentials");
   }
+  if (!(await verifyPassword(user.password, password))) return jsonError(401, "Invalid credentials");
 
-  const [user] = await db
-    .select()
-    .from(users)
-    .where(eq(users.email, email))
-    .limit(1);
-
-  if (!user) {
-    // Run a dummy hash to equalize response timing with the "wrong password" path
-    await hashPassword("timing-equalization-dummy");
-    return NextResponse.json(
-      { error: "Invalid credentials" },
-      { status: 401 }
-    );
-  }
-
-  const valid = await verifyPassword(user.password, password);
-  if (!valid) {
-    return NextResponse.json(
-      { error: "Invalid credentials" },
-      { status: 401 }
-    );
-  }
-
-  await createSession(user);
-
-  return NextResponse.json({
-    user: {
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      role: user.role,
-      notificationPrefs:
-        user.notificationPrefs ?? DEFAULT_NOTIFICATION_PREFS[user.role],
-    },
-  });
+  const current: CurrentUser = {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    avatarUrl: user.avatarUrl,
+    lastActiveAgencyId: user.lastActiveAgencyId,
+  };
+  const response = NextResponse.json({ user: current });
+  setSessionCookie(response, await signSessionToken(user));
+  return response;
 }

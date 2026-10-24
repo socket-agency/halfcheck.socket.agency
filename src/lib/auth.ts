@@ -1,5 +1,6 @@
 import { cache } from "react";
 import { cookies } from "next/headers";
+import type { NextResponse } from "next/server";
 import { SignJWT, jwtVerify } from "jose";
 import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
@@ -20,6 +21,15 @@ export const sessionCookieOptions = {
   path: "/",
   maxAge: SESSION_TTL_SECONDS,
 } as const;
+
+/** Route handlers attach the session to their own response. */
+export function setSessionCookie(response: NextResponse, token: string): void {
+  response.cookies.set(SESSION_COOKIE, token, sessionCookieOptions);
+}
+
+export function clearSessionCookie(response: NextResponse): void {
+  response.cookies.set(SESSION_COOKIE, "", { ...sessionCookieOptions, maxAge: 0 });
+}
 
 /**
  * Who is signed in. Roles are deliberately absent: they depend on the agency
