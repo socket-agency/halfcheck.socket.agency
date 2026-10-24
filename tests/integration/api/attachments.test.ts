@@ -73,7 +73,7 @@ describe("POST .../attachments (registration)", () => {
     vi.mocked(head).mockResolvedValueOnce({ size: blob.size, pathname: blob.pathname, contentType: blob.contentType, url: blob.url } as never);
 
     const response = await postAttachment(
-      jsonRequest("/x", { method: "POST", cookie: await cookieFor(ws.client), body: { url: blob.url, filename: "Photo.png" } }),
+      jsonRequest("/x", { method: "POST", cookie: await cookieFor(ws.client), body: { url: `${blob.url}?download=1`, filename: "Photo.png" } }),
       taskParams(ws, task.id),
     );
     expect(response.status).toBe(201);
@@ -106,6 +106,9 @@ describe("POST .../attachments (registration)", () => {
     await registerAttachment(task.id, ws.owner.id, mine);
     vi.mocked(head).mockResolvedValueOnce(mine as never);
     expect((await register(mine.url)).status).toBe(409);
+    // a different spelling of the same blob is still the same blob
+    vi.mocked(head).mockResolvedValueOnce(mine as never);
+    expect((await register(`${mine.url}?v=2#x`)).status).toBe(409);
   });
 
   it("answers 404 when the blob is not in the store", async () => {

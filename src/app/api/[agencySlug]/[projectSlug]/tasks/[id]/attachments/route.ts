@@ -67,6 +67,8 @@ export async function POST(request: Request, { params }: Context) {
     return jsonError(400, "The file must be a store URL under this task");
   }
 
+  // Everything persisted about the blob comes from the store, including the URL: that is
+  // what the uniqueness check compares, so a query string or fragment cannot sidestep it.
   let stored: Awaited<ReturnType<typeof head>>;
   try {
     stored = await head(parsed.data.url);
@@ -80,7 +82,7 @@ export async function POST(request: Request, { params }: Context) {
 
   try {
     const attachment = await registerAttachment(id, access.session.userId, {
-      url: parsed.data.url,
+      url: stored.url,
       pathname: stored.pathname,
       filename: parsed.data.filename,
       contentType: stored.contentType,
