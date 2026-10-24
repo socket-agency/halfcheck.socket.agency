@@ -1,0 +1,238 @@
+"use client";
+
+import { useEffect, useId, useState } from "react";
+import { ChevronDown, Search, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
+import { priorityLabels, statusLabels, teamLabels } from "@/lib/task-config";
+import {
+  EMPTY_FILTERS,
+  UNASSIGNED,
+  hasActiveFilters,
+  toggleFilterValue,
+  type TaskFilters,
+} from "@/lib/task-filters";
+import { taskPriorities, taskStatuses, taskTeams } from "@/lib/types";
+import { cn } from "@/lib/utils";
+
+export interface FilterPerson {
+  id: string;
+  name: string;
+}
+
+interface Props {
+  filters: TaskFilters;
+  onChange: (filters: TaskFilters) => void;
+  people: { agencyTeam: FilterPerson[]; clients: FilterPerson[] };
+  /** Projects to offer when the list spans an agency; omitted on a single project board. */
+  projects?: { id: string; name: string }[];
+  /** Offer a status filter; a kanban board already shows status as columns. */
+  showStatus?: boolean;
+}
+
+const SEARCH_DELAY_MS = 250;
+
+function FilterMenu({
+  label,
+  count,
+  children,
+}: {
+  label: string;
+  count: number;
+  children: React.ReactNode;
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={<Button variant="outline" size="sm" className={cn(count > 0 && "border-primary/50 text-foreground")} />}
+      >
+        {label}
+        {count > 0 ? (
+          <span className="rounded-full bg-primary/15 px-1.5 text-[11px] tabular-nums text-primary">{count}</span>
+        ) : null}
+        <ChevronDown aria-hidden data-icon="inline-end" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="min-w-48">
+        {children}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+export function TaskFilterBar({ filters, onChange, people, projects, showStatus = false }: Props) {
+  const searchId = useId();
+  const committed = filters.search ?? "";
+  const [draft, setDraft] = useState(committed);
+  const [lastCommitted, setLastCommitted] = useState(committed);
+  // When the URL changes under us (Clear, back button), adopt its search text.
+  if (committed !== lastCommitted) {
+    setLastCommitted(committed);
+    if (draft.trim() !== committed) setDraft(committed);
+  }
+
+  useEffect(() => {
+    const next = draft.trim();
+    if (next === committed) return;
+    const handle = window.setTimeout(() => {
+      onChange({ ...filters, search: next || undefined });
+    }, SEARCH_DELAY_MS);
+    return () => window.clearTimeout(handle);
+    // `filters`/`onChange` change only when the URL does, which the sync above already handles.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft, committed]);
+
+  const toggle = <F extends "status" | "priority" | "team" | "assignedTo" | "projectId">(
+    field: F,
+    value: NonNullable<TaskFilters[F]>[number],
+  ) => onChange(toggleFilterValue(filters, field, value));
+  const active = hasActiveFilters(filters);
+
+  return (
+    <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter tasks">
+      <div className="relative">
+        <label htmlFor={searchId} className="sr-only">
+          Search tasks
+        </label>
+        <Search aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          id={searchId}
+          type="text"
+          inputMode="search"
+          enterKeyHint="search"
+          autoComplete="off"
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          placeholder="Search"
+          className="h-7 w-44 pl-8"
+        />
+      </div>
+
+      {showStatus ? (
+        <FilterMenu label="Status" count={filters.status?.length ?? 0}>
+          {taskStatuses.map((status) => (
+            <DropdownMenuCheckboxItem
+              key={status}
+              checked={filters.status?.includes(status) ?? false}
+              onCheckedChange={() => toggle("status", status)}
+            >
+              {statusLabels[status]}
+            </DropdownMenuCheckboxItem>
+          ))}
+        </FilterMenu>
+      ) : null}
+
+      <FilterMenu label="Priority" count={filters.priority?.length ?? 0}>
+        {taskPriorities.map((priority) => (
+          <DropdownMenuCheckboxItem
+            key={priority}
+            checked={filters.priority?.includes(priority) ?? false}
+            onCheckedChange={() => toggle("priority", priority)}
+          >
+            {priorityLabels[priority]}
+          </DropdownMenuCheckboxItem>
+        ))}
+      </FilterMenu>
+
+      <FilterMenu label="Assignee" count={filters.assignedTo?.length ?? 0}>
+        <DropdownMenuCheckboxItem
+          checked={filters.assignedTo?.includes(UNASSIGNED) ?? false}
+          onCheckedChange={() => toggle("assignedTo", UNASSIGNED)}
+        >
+          Unassigned
+        </DropdownMenuCheckboxItem>
+        {people.agencyTeam.length > 0 ? (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              <DropdownMenuLabel>Agency team</DropdownMenuLabel>
+              {people.agencyTeam.map((person) => (
+                <DropdownMenuCheckboxItem
+                  key={person.id}
+                  checked={filters.assignedTo?.includes(person.id) ?? false}
+                  onCheckedChange={() => toggle("assignedTo", person.id)}
+                >
+                  {person.name}
+                </DropdownMenuCheckboxItem>
+              ))}
+            </DropdownMenuGroup>
+          </>
+        ) : null}
+        {people.clients.length > 0 ? (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              <DropdownMenuLabel>Client team</DropdownMenuLabel>
+              {people.clients.map((person) => (
+                <DropdownMenuCheckboxItem
+                  key={person.id}
+                  checked={filters.assignedTo?.includes(person.id) ?? false}
+                  onCheckedChange={() => toggle("assignedTo", person.id)}
+                >
+                  {person.name}
+                </DropdownMenuCheckboxItem>
+              ))}
+            </DropdownMenuGroup>
+          </>
+        ) : null}
+      </FilterMenu>
+
+      <FilterMenu label="Team" count={filters.team?.length ?? 0}>
+        {taskTeams.map((team) => (
+          <DropdownMenuCheckboxItem
+            key={team}
+            checked={filters.team?.includes(team) ?? false}
+            onCheckedChange={() => toggle("team", team)}
+          >
+            {teamLabels[team]}
+          </DropdownMenuCheckboxItem>
+        ))}
+      </FilterMenu>
+
+      {projects && projects.length > 0 ? (
+        <FilterMenu label="Project" count={filters.projectId?.length ?? 0}>
+          {projects.map((project) => (
+            <DropdownMenuCheckboxItem
+              key={project.id}
+              checked={filters.projectId?.includes(project.id) ?? false}
+              onCheckedChange={() => toggle("projectId", project.id)}
+            >
+              {project.name}
+            </DropdownMenuCheckboxItem>
+          ))}
+        </FilterMenu>
+      ) : null}
+
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        aria-pressed={filters.overdue}
+        className={cn(filters.overdue && "border-primary/50 bg-primary/10 text-primary hover:bg-primary/15")}
+        onClick={() => onChange({ ...filters, overdue: !filters.overdue })}
+      >
+        Overdue
+      </Button>
+
+      {active ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={() => onChange({ ...EMPTY_FILTERS, sort: filters.sort, order: filters.order })}
+        >
+          <X aria-hidden data-icon="inline-start" />
+          Clear
+        </Button>
+      ) : null}
+    </div>
+  );
+}

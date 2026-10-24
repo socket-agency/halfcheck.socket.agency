@@ -154,3 +154,16 @@ export function compareTasks(
     return result === 0 ? tieBreak(a, b) : result * direction;
   };
 }
+
+type ListField = (typeof LIST_FIELDS)[number];
+
+/** Adds `value` to a list field, or removes it when present; an emptied list becomes `undefined`. */
+export function toggleFilterValue<F extends ListField>(
+  filters: TaskFilters,
+  field: F,
+  value: NonNullable<TaskFilters[F]>[number],
+): TaskFilters {
+  const current = (filters[field] ?? []) as readonly string[];
+  const next = current.includes(value) ? current.filter((item) => item !== value) : [...current, value];
+  return { ...filters, [field]: next.length > 0 ? next : undefined };
+}

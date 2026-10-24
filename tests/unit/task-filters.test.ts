@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import * as taskFilters from "@/lib/task-filters";
 import {
   EMPTY_FILTERS,
   applyTaskFilters,
@@ -148,5 +149,21 @@ describe("compareTasks", () => {
     expect(order("dueDate", "asc")).toEqual(["c", "b", "a"]);
     expect(order("dueDate", "desc")).toEqual(["b", "c", "a"]);
     expect(order("title", "asc")).toEqual(["b", "a", "c"]);
+  });
+});
+
+describe("toggleFilterValue", () => {
+  it("adds a value to an empty list field and removes it again", () => {
+    const added = taskFilters.toggleFilterValue(EMPTY_FILTERS, "priority", "high");
+    expect(added.priority).toEqual(["high"]);
+    const removed = taskFilters.toggleFilterValue(added, "priority", "high");
+    expect(removed.priority).toBeUndefined();
+  });
+
+  it("keeps other values and does not mutate the input", () => {
+    const base: TaskFilters = { ...EMPTY_FILTERS, priority: ["low", "high"] };
+    const result = taskFilters.toggleFilterValue(base, "priority", "low");
+    expect(result.priority).toEqual(["high"]);
+    expect(base.priority).toEqual(["low", "high"]);
   });
 });

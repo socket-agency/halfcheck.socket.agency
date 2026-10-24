@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useMemo, useState } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   DndContext,
   DragOverlay,
@@ -17,12 +17,20 @@ import {
 import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import { Plus, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
+import { TaskFilterBar } from "@/components/task-filter-bar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useTasks } from "@/hooks/use-tasks";
 import { taskPageUrl } from "@/lib/api-paths";
 import { computeMove } from "@/lib/board-move";
 import { canReorder } from "@/lib/permissions";
+import {
+  applyTaskFilters,
+  hasActiveFilters,
+  parseTaskFilters,
+  serializeTaskFilters,
+  type TaskFilters,
+} from "@/lib/task-filters";
 import { taskStatuses, type Task, type TaskStatus } from "@/lib/types";
 import { Column } from "./column";
 import { useProject } from "./project-provider";
@@ -47,9 +55,14 @@ function targetOf(over: DragEndEvent["over"]): { status: TaskStatus; overTaskId:
 }
 
 export function ProjectBoard({ initialTasks, initialTaskId = null }: { initialTasks: Task[]; initialTaskId?: string | null }) {
-  const { scope, project, role } = useProject();
+  const { scope, project, role, people } = useProject();
   const { tasks, error, refresh, createTask, moveTask, replaceTask, removeTask } = useTasks(scope, initialTasks);
   const pathname = usePathname();
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const filters = useMemo(() => parseTaskFilters(searchParams), [searchParams]);
+  const filtered = hasActiveFilters(filters);
+  const visibleTasks = useMemo(() => applyTaskFilters(tasks, filters), [tasks, filters]);
   const selectedTaskId = selectedFromPath(pathname) ?? initialTaskId;
   const quickAddId = useId();
   const [adding, setAdding] = useState(false);
@@ -66,13 +79,21 @@ export function ProjectBoard({ initialTasks, initialTaskId = null }: { initialTa
 
   const byStatus = useMemo(() => {
     const groups = new Map<TaskStatus, Task[]>(taskStatuses.map((status) => [status, []]));
-    for (const task of tasks) groups.get(task.status)?.push(task);
+    for (const task of visibleTasks) groups.get(task.status)?.push(task);
     for (const list of groups.values()) list.sort((a, b) => a.position - b.position);
     return groups;
-  }, [tasks]);
+  }, [visibleTasks]);
+
+  /** Filters live in the URL so they survive reloads and can be shared. */
+  function setFilters(next: TaskFilters) {
+    const query = serializeTaskFilters(next).toString();
+    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+  }
 
   function openTask(taskId: string | null) {
-    window.history.pushState(null, "", taskPageUrl(scope, taskId));
+    const query = searchParams.toString();
+    const url = taskPageUrl(scope, taskId);
+    window.history.pushState(null, "", query ? `${url}?${query}` : url);
   }
 
   function handleDragStart(event: DragStartEvent) {
@@ -131,7 +152,7 @@ export function ProjectBoard({ initialTasks, initialTaskId = null }: { initialTa
         <div className="flex min-w-0 items-center gap-3">
           <h1 className="truncate text-lg font-semibold">{project.name}</h1>
           <span className="rounded-full bg-accent px-2.5 py-0.5 text-xs tabular-nums text-muted-foreground">
-            {tasks.length} {tasks.length === 1 ? "task" : "tasks"}
+            {filtered ? `${visibleTasks.length} of ${tasks.length}` : tasks.length} {tasks.length === 1 ? "task" : "tasks"}
           </span>
         </div>
         {adding ? (
@@ -178,6 +199,10 @@ export function ProjectBoard({ initialTasks, initialTaskId = null }: { initialTa
         )}
       </header>
 
+      <div className="border-b border-border px-4 py-2 sm:px-6">
+        <TaskFilterBar filters={filters} onChange={setFilters} people={people} />
+      </div>
+
       {error ? (
         <div role="alert" className="mx-4 mt-4 flex items-center justify-between gap-3 rounded-lg bg-primary/10 px-3 py-2 text-sm text-primary sm:mx-6">
           <span>{error}</span>
@@ -208,6 +233,7 @@ export function ProjectBoard({ initialTasks, initialTaskId = null }: { initialTa
                 tasks={byStatus.get(status) ?? []}
                 onOpen={openTask}
                 draggable={draggable}
+                emptyLabel={filtered ? "No matches" : "Nothing here yet."}
                 highlighted={overStatus === status && activeTask?.status !== status}
               />
             ))}

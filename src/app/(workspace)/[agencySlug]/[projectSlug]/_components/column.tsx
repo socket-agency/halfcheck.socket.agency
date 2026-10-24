@@ -59,12 +59,14 @@ export function Column({
   onOpen,
   draggable,
   highlighted = false,
+  emptyLabel = "Nothing here yet.",
 }: {
   status: TaskStatus;
   tasks: Task[];
   onOpen: (taskId: string) => void;
   draggable: boolean;
   highlighted?: boolean;
+  emptyLabel?: string;
 }) {
   const { setNodeRef } = useDroppable({ id: status, disabled: !draggable });
   const headingId = `column-${status}`;
@@ -89,7 +91,7 @@ export function Column({
             <SortableCard key={task.id} task={task} onOpen={onOpen} draggable={draggable} />
           ))}
         </SortableContext>
-        {tasks.length === 0 ? <li className="px-2 py-3 text-xs text-muted-foreground">Nothing here yet.</li> : null}
+        {tasks.length === 0 ? <li className="px-2 py-3 text-xs text-muted-foreground">{emptyLabel}</li> : null}
       </ul>
     </section>
   );
