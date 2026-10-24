@@ -12,6 +12,25 @@ build:
 lint:
     bun run lint
 
+# Type-check without emitting
+typecheck:
+    bun run typecheck
+
+# Run unit and integration tests
+test:
+    bun run test
+
+# Run tests in watch mode
+test-watch:
+    bun run test:watch
+
+# Run Playwright end-to-end tests
+test-e2e:
+    bun run test:e2e
+
+# Everything CI runs, in order
+ci: typecheck lint test build
+
 # Generate migrations from schema changes
 db-generate:
     bunx drizzle-kit generate
