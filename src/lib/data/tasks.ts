@@ -1,0 +1,256 @@
+import { and, asc, eq, ilike, inArray, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
+import { del } from "@vercel/blob";
+import { db, type Executor } from "@/db";
+import { attachments, notDeleted, projects, tasks, type Task, type TaskStatus } from "@/db/schema";
+import type { CreateTaskInput, MoveTaskInput, TaskFilters, UpdateTaskInput } from "@/lib/schemas/task";
+import { UNASSIGNED } from "@/lib/schemas/task";
+import { logTaskChanges, logTaskEvent } from "@/lib/task-events";
+import { DataError } from "./errors";
+import { agencyIdOfProject, deriveTeam } from "./shared";
+
+export type TaskScope = { projectId: string } | { agencyId: string };
+
+const POSITION_GAP = 1000;
+
+const priorityWeight = sql<number>`case ${tasks.priority} when 'low' then 0 when 'medium' then 1 when 'high' then 2 when 'urgent' then 3 end`;
+
+function escapeLike(term: string): string {
+  return term.replace(/[\\%_]/g, (c) => `\\${c}`);
+}
+
+function scopeCondition(scope: TaskScope): SQL {
+  if ("projectId" in scope) return eq(tasks.projectId, scope.projectId);
+  return inArray(
+    tasks.projectId,
+    db.select({ id: projects.id }).from(projects).where(eq(projects.agencyId, scope.agencyId)),
+  );
+}
+
+function filterConditions(scope: TaskScope, filters: TaskFilters): SQL[] {
+  const conditions: SQL[] = [];
+  if (filters.status?.length) conditions.push(inArray(tasks.status, filters.status));
+  if (filters.priority?.length) conditions.push(inArray(tasks.priority, filters.priority));
+  if (filters.team?.length) conditions.push(inArray(tasks.team, filters.team));
+  if ("agencyId" in scope && filters.projectId?.length) {
+    conditions.push(inArray(tasks.projectId, filters.projectId));
+  }
+  if (filters.assignedTo?.length) {
+    const ids = filters.assignedTo.filter((id) => id !== UNASSIGNED);
+    const parts: SQL[] = [];
+    if (ids.length) parts.push(inArray(tasks.assignedTo, ids));
+    if (ids.length !== filters.assignedTo.length) parts.push(isNull(tasks.assignedTo));
+    conditions.push(or(...parts)!);
+  }
+  if (filters.overdue) {
+    conditions.push(lt(tasks.dueDate, sql`current_date`), ne(tasks.status, "done"));
+  }
+  if (filters.search) {
+    const pattern = `%${escapeLike(filters.search)}%`;
+    conditions.push(or(ilike(tasks.title, pattern), ilike(tasks.description, pattern))!);
+  }
+  return conditions;
+}
+
+function orderClause(filters: TaskFilters): SQL[] {
+  const direction = filters.order === "desc" ? sql`desc` : sql`asc`;
+  const column = {
+    position: tasks.position,
+    title: tasks.title,
+    priority: priorityWeight,
+    dueDate: tasks.dueDate,
+    createdAt: tasks.createdAt,
+    updatedAt: tasks.updatedAt,
+  }[filters.sort];
+  return [sql`${column} ${direction} nulls last`, asc(tasks.position), asc(tasks.createdAt)];
+}
+
+/** Live tasks of one project or of every project in an agency, filtered and sorted in SQL. */
+export async function listTasks(scope: TaskScope, filters: TaskFilters): Promise<Task[]> {
+  return db
+    .select()
+    .from(tasks)
+    .where(and(scopeCondition(scope), notDeleted, ...filterConditions(scope, filters)))
+    .orderBy(...orderClause(filters));
+}
+
+export async function getTask(projectId: string, taskId: string, executor: Executor = db): Promise<Task | null> {
+  const [task] = await executor
+    .select()
+    .from(tasks)
+    .where(and(eq(tasks.projectId, projectId), eq(tasks.id, taskId), notDeleted))
+    .limit(1);
+  return task ?? null;
+}
+
+async function nextPosition(projectId: string, status: TaskStatus, executor: Executor): Promise<number> {
+  const [row] = await executor
+    .select({ max: sql<number | null>`max(${tasks.position})`.mapWith((v) => (v === null ? null : Number(v))) })
+    .from(tasks)
+    .where(and(eq(tasks.projectId, projectId), eq(tasks.status, status), notDeleted));
+  return (row?.max ?? 0) + POSITION_GAP;
+}
+
+/** Appends the task to the bottom of its column and derives `team` from the assignee. */
+export async function createTask(projectId: string, input: CreateTaskInput, actorId: string): Promise<Task> {
+  const agencyId = await agencyIdOfProject(projectId);
+  if (!agencyId) throw new DataError("not_found", "Project not found");
+
+  return db.transaction(async (tx) => {
+    const team = input.team ?? (await deriveTeam(agencyId, projectId, input.assignedTo, tx));
+    const [task] = await tx
+      .insert(tasks)
+      .values({
+        projectId,
+        title: input.title,
+        description: input.description ?? null,
+        status: input.status,
+        priority: input.priority,
+        assignedTo: input.assignedTo ?? null,
+        reviewerId: input.reviewerId ?? null,
+        team,
+        dueDate: input.dueDate ?? null,
+        position: await nextPosition(projectId, input.status, tx),
+        createdBy: actorId,
+      })
+      .returning();
+    await logTaskEvent(
+      {
+        taskId: task.id,
+        actorId,
+        type: "task_created",
+        newValue: {
+          title: task.title,
+          status: task.status,
+          priority: task.priority,
+          assignedTo: task.assignedTo,
+          team: task.team,
+          dueDate: task.dueDate,
+        },
+      },
+      tx,
+    );
+    return task;
+  });
+}
+
+/** Applies the given fields, re-deriving `team` when the assignee moves, and logs each change. */
+export async function updateTask(
+  projectId: string,
+  taskId: string,
+  input: UpdateTaskInput,
+  actorId: string,
+): Promise<Task | null> {
+  return db.transaction(async (tx) => {
+    const existing = await getTask(projectId, taskId, tx);
+    if (!existing) return null;
+
+    const updates: Partial<Task> = {};
+    for (const [key, value] of Object.entries(input)) {
+      if (value !== undefined) (updates as Record<string, unknown>)[key] = value;
+    }
+    if (input.assignedTo !== undefined && input.team === undefined) {
+      const agencyId = await agencyIdOfProject(projectId, tx);
+      if (agencyId) updates.team = await deriveTeam(agencyId, projectId, input.assignedTo, tx);
+    }
+
+    const [task] = await tx
+      .update(tasks)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(tasks.id, taskId))
+      .returning();
+    await logTaskChanges(existing, updates, actorId, tx);
+    return task;
+  });
+}
+
+/** Soft-deletes the task, drops its attachment rows and logs it; blobs are removed best-effort. */
+export async function deleteTask(projectId: string, taskId: string, actorId: string): Promise<Task | null> {
+  const result = await db.transaction(async (tx) => {
+    const existing = await getTask(projectId, taskId, tx);
+    if (!existing) return null;
+
+    const blobs = await tx
+      .delete(attachments)
+      .where(eq(attachments.taskId, taskId))
+      .returning({ url: attachments.url });
+    const [task] = await tx
+      .update(tasks)
+      .set({ isDeleted: true, deletedAt: new Date(), updatedAt: new Date() })
+      .where(eq(tasks.id, taskId))
+      .returning();
+    await logTaskEvent({ taskId, actorId, type: "task_deleted" }, tx);
+    return { task, urls: blobs.map((b) => b.url) };
+  });
+  if (!result) return null;
+
+  if (result.urls.length > 0) {
+    await del(result.urls).catch((err: unknown) => {
+      console.error(`Failed to delete blobs for task ${taskId}`, err);
+    });
+  }
+  return result.task;
+}
+
+async function columnOf(projectId: string, status: TaskStatus, executor: Executor): Promise<Task[]> {
+  return executor
+    .select()
+    .from(tasks)
+    .where(and(eq(tasks.projectId, projectId), eq(tasks.status, status), notDeleted))
+    .orderBy(asc(tasks.position), asc(tasks.createdAt));
+}
+
+/**
+ * Places the task right after `afterId` (or at the top) in the target column.
+ * Positions use the midpoint between neighbours; when the gap closes the whole
+ * column is renumbered with 1000-gaps, hidden tasks included.
+ */
+export async function moveTask(
+  projectId: string,
+  taskId: string,
+  target: MoveTaskInput,
+  actorId: string,
+): Promise<{ task: Task; column: Task[] } | null> {
+  return db.transaction(async (tx) => {
+    const existing = await getTask(projectId, taskId, tx);
+    if (!existing) return null;
+    if (target.afterId === taskId) throw new DataError("invalid", "A task cannot be placed after itself");
+
+    const others = (await columnOf(projectId, target.status, tx)).filter((t) => t.id !== taskId);
+    let index = 0;
+    if (target.afterId !== null) {
+      const anchor = others.findIndex((t) => t.id === target.afterId);
+      if (anchor === -1) throw new DataError("invalid", "The anchor task is not in the target column");
+      index = anchor + 1;
+    }
+
+    const prev = others[index - 1]?.position;
+    const next = others[index]?.position;
+    let position: number;
+    if (prev === undefined && next === undefined) position = POSITION_GAP;
+    else if (prev === undefined) position = next! - POSITION_GAP;
+    else if (next === undefined) position = prev + POSITION_GAP;
+    else if (next - prev < 2) {
+      const ordered = [...others.slice(0, index), existing, ...others.slice(index)];
+      for (const [i, t] of ordered.entries()) {
+        await tx
+          .update(tasks)
+          .set({ position: (i + 1) * POSITION_GAP, updatedAt: sql`${tasks.updatedAt}` })
+          .where(eq(tasks.id, t.id));
+      }
+      position = (index + 1) * POSITION_GAP;
+    } else position = Math.floor((prev + next) / 2);
+
+    const [task] = await tx
+      .update(tasks)
+      .set({ status: target.status, position, updatedAt: new Date() })
+      .where(eq(tasks.id, taskId))
+      .returning();
+    if (existing.status !== target.status) {
+      await logTaskEvent(
+        { taskId, actorId, type: "status_changed", oldValue: existing.status, newValue: target.status },
+        tx,
+      );
+    }
+    return { task, column: await columnOf(projectId, target.status, tx) };
+  });
+}

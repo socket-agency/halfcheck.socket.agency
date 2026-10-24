@@ -16,6 +16,20 @@ async function getSharedDb(): Promise<TestDb> {
 
 vi.mock("@/db", async () => ({ db: await getSharedDb() }));
 
+// External services: never reached from tests. Individual tests can assert on
+// or override these mocks via `vi.mocked(...)`.
+vi.mock("@vercel/blob", () => ({
+  put: vi.fn(),
+  del: vi.fn(async () => undefined),
+  head: vi.fn(),
+  get: vi.fn(),
+}));
+
+vi.mock("@/lib/rate-limit", () => {
+  const allow = { limit: vi.fn(async () => ({ success: true, limit: 100, remaining: 99, reset: 0 })) };
+  return { chatLimiter: allow, loginLimiter: allow };
+});
+
 beforeAll(async () => {
   await getSharedDb();
 });
@@ -23,4 +37,5 @@ beforeAll(async () => {
 beforeEach(async () => {
   const { truncateAll } = await import("./helpers/test-db");
   await truncateAll(await getSharedDb());
+  vi.clearAllMocks();
 });

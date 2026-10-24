@@ -1,0 +1,50 @@
+import { asc, eq } from "drizzle-orm";
+import { db } from "@/db";
+import { comments, users, type TaskTeam } from "@/db/schema";
+import { logTaskEvent } from "@/lib/task-events";
+import { teamLookupForTask } from "./shared";
+
+export interface CommentWithAuthor {
+  id: string;
+  taskId: string;
+  body: string;
+  createdAt: Date;
+  authorId: string;
+  authorName: string;
+  authorTeam: TaskTeam | null;
+}
+
+const commentColumns = {
+  id: comments.id,
+  taskId: comments.taskId,
+  body: comments.body,
+  createdAt: comments.createdAt,
+  authorId: comments.authorId,
+  authorName: users.name,
+};
+
+export async function listComments(taskId: string): Promise<CommentWithAuthor[]> {
+  const teamOf = await teamLookupForTask(taskId);
+  const rows = await db
+    .select(commentColumns)
+    .from(comments)
+    .innerJoin(users, eq(comments.authorId, users.id))
+    .where(eq(comments.taskId, taskId))
+    .orderBy(asc(comments.createdAt), asc(comments.id));
+  return rows.map((row) => ({ ...row, authorTeam: teamOf(row.authorId) }));
+}
+
+export async function addComment(taskId: string, authorId: string, body: string): Promise<CommentWithAuthor> {
+  const comment = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .insert(comments)
+      .values({ taskId, authorId, body })
+      .returning({ id: comments.id, taskId: comments.taskId, body: comments.body, createdAt: comments.createdAt, authorId: comments.authorId });
+    await logTaskEvent({ taskId, actorId: authorId, type: "comment_added", metadata: { commentId: row.id } }, tx);
+    return row;
+  });
+
+  const [author] = await db.select({ name: users.name }).from(users).where(eq(users.id, authorId)).limit(1);
+  const teamOf = await teamLookupForTask(taskId);
+  return { ...comment, authorName: author?.name ?? "", authorTeam: teamOf(authorId) };
+}

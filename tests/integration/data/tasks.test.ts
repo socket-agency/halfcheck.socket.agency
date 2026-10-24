@@ -1,0 +1,246 @@
+import { describe, expect, it, vi } from "vitest";
+import { asc, eq } from "drizzle-orm";
+import { del } from "@vercel/blob";
+import { db } from "@/db";
+import { attachments, taskEvents } from "@/db/schema";
+import {
+  createTask as createTaskData,
+  deleteTask,
+  getTask,
+  listTasks,
+  moveTask,
+  updateTask,
+} from "@/lib/data/tasks";
+import { EMPTY_FILTERS } from "@/lib/task-filters";
+import { createProject, createTask, createWorkspace } from "../../helpers/factories";
+
+const eventsFor = async (taskId: string) =>
+  db.select().from(taskEvents).where(eq(taskEvents.taskId, taskId)).orderBy(asc(taskEvents.createdAt));
+
+describe("listTasks", () => {
+  it("scopes to a project or to an agency and skips deleted tasks", async () => {
+    const ws = await createWorkspace();
+    const second = await createProject(ws.agency.id);
+    const elsewhere = await createWorkspace();
+    const a = await createTask(ws.project.id, { title: "A" });
+    const b = await createTask(second.id, { title: "B" });
+    await createTask(elsewhere.project.id, { title: "C" });
+    await createTask(ws.project.id, { title: "Deleted", isDeleted: true });
+
+    expect((await listTasks({ projectId: ws.project.id }, EMPTY_FILTERS)).map((t) => t.id)).toEqual([a.id]);
+    expect((await listTasks({ agencyId: ws.agency.id }, EMPTY_FILTERS)).map((t) => t.title).sort()).toEqual([
+      "A",
+      "B",
+    ]);
+    expect(b.projectId).toBe(second.id);
+  });
+
+  it("applies list filters, the unassigned sentinel, overdue and search in SQL", async () => {
+    const { project, owner, client } = await createWorkspace();
+    const yesterday = "2000-01-01";
+    const t1 = await createTask(project.id, { title: "Fix API", status: "todo", priority: "high", assignedTo: owner.id, dueDate: yesterday });
+    const t2 = await createTask(project.id, { title: "Copy", status: "done", priority: "low", assignedTo: client.id, team: "client", dueDate: yesterday });
+    const t3 = await createTask(project.id, { title: "Later", description: "rest endpoints", status: "backlog", assignedTo: null });
+
+    const ids = async (filters: Partial<typeof EMPTY_FILTERS>) =>
+      (await listTasks({ projectId: project.id }, { ...EMPTY_FILTERS, ...filters })).map((t) => t.id);
+    expect(await ids({ status: ["todo", "done"] })).toEqual([t1.id, t2.id]);
+    expect(await ids({ priority: ["low"] })).toEqual([t2.id]);
+    expect(await ids({ team: ["client"] })).toEqual([t2.id]);
+    expect(await ids({ assignedTo: [owner.id] })).toEqual([t1.id]);
+    expect(await ids({ assignedTo: ["none"] })).toEqual([t3.id]);
+    expect(await ids({ assignedTo: [client.id, "none"] })).toEqual([t2.id, t3.id]);
+    expect(await ids({ overdue: true })).toEqual([t1.id]);
+    expect(await ids({ search: "REST" })).toEqual([t3.id]);
+    expect(await ids({ search: "api" })).toEqual([t1.id]);
+  });
+
+  it("sorts by the whitelisted fields with due dates nulls-last", async () => {
+    const { project } = await createWorkspace();
+    const late = await createTask(project.id, { dueDate: "2030-01-02", priority: "low" });
+    const none = await createTask(project.id, { dueDate: null, priority: "urgent" });
+    const soon = await createTask(project.id, { dueDate: "2030-01-01", priority: "high" });
+
+    const order = async (sort: typeof EMPTY_FILTERS.sort, dir: "asc" | "desc") =>
+      (await listTasks({ projectId: project.id }, { ...EMPTY_FILTERS, sort, order: dir })).map((t) => t.id);
+    expect(await order("dueDate", "asc")).toEqual([soon.id, late.id, none.id]);
+    expect(await order("dueDate", "desc")).toEqual([late.id, soon.id, none.id]);
+    expect(await order("priority", "desc")).toEqual([none.id, soon.id, late.id]);
+    expect(await order("position", "asc")).toEqual([late.id, none.id, soon.id]);
+  });
+
+  it("filters an agency-wide list by project", async () => {
+    const ws = await createWorkspace();
+    const second = await createProject(ws.agency.id);
+    await createTask(ws.project.id);
+    const b = await createTask(second.id);
+    const list = await listTasks({ agencyId: ws.agency.id }, { ...EMPTY_FILTERS, projectId: [second.id] });
+    expect(list.map((t) => t.id)).toEqual([b.id]);
+  });
+});
+
+describe("createTask", () => {
+  it("appends to its column with 1000-gaps per project and logs task_created", async () => {
+    const ws = await createWorkspace();
+    const other = await createProject(ws.agency.id);
+    await createTask(other.id, { status: "todo", position: 9000 });
+
+    const first = await createTaskData(ws.project.id, { title: "One", status: "todo", priority: "medium" }, ws.owner.id);
+    const second = await createTaskData(ws.project.id, { title: "Two", status: "todo", priority: "medium" }, ws.owner.id);
+    const backlog = await createTaskData(ws.project.id, { title: "Three", status: "backlog", priority: "low" }, ws.owner.id);
+    expect([first.position, second.position, backlog.position]).toEqual([1000, 2000, 1000]);
+    expect(first.createdBy).toBe(ws.owner.id);
+
+    const events = await eventsFor(first.id);
+    expect(events).toEqual([
+      expect.objectContaining({
+        type: "task_created",
+        actorId: ws.owner.id,
+        newValue: expect.objectContaining({ status: "todo", priority: "medium" }),
+      }),
+    ]);
+  });
+
+  it("derives the team from the assignee unless told otherwise", async () => {
+    const { project, owner, member, client } = await createWorkspace();
+    const make = (input: Parameters<typeof createTaskData>[1]) => createTaskData(project.id, input, owner.id);
+    expect((await make({ title: "a", status: "backlog", priority: "medium", assignedTo: member.id })).team).toBe("agency");
+    expect((await make({ title: "b", status: "backlog", priority: "medium", assignedTo: client.id })).team).toBe("client");
+    expect((await make({ title: "c", status: "backlog", priority: "medium" })).team).toBe("agency");
+    expect((await make({ title: "d", status: "backlog", priority: "medium", assignedTo: client.id, team: "agency" })).team).toBe("agency");
+    expect((await make({ title: "e", status: "backlog", priority: "medium", team: "client" })).team).toBe("client");
+  });
+});
+
+describe("getTask / updateTask", () => {
+  it("reads only within the project and ignores deleted tasks", async () => {
+    const ws = await createWorkspace();
+    const other = await createProject(ws.agency.id);
+    const task = await createTask(ws.project.id);
+    const gone = await createTask(ws.project.id, { isDeleted: true });
+    expect((await getTask(ws.project.id, task.id))?.id).toBe(task.id);
+    expect(await getTask(other.id, task.id)).toBeNull();
+    expect(await getTask(ws.project.id, gone.id)).toBeNull();
+  });
+
+  it("logs one event per changed field, hiding description bodies", async () => {
+    const { project, owner, member } = await createWorkspace();
+    const task = await createTask(project.id, { title: "Old", status: "todo", description: "before" });
+    const updated = await updateTask(
+      project.id,
+      task.id,
+      { title: "New", status: "in_progress", assignedTo: member.id, reviewerId: owner.id, description: "after", priority: "medium" },
+      owner.id,
+    );
+    expect(updated).toMatchObject({ title: "New", status: "in_progress", assignedTo: member.id, reviewerId: owner.id });
+
+    const events = await eventsFor(task.id);
+    const byType = Object.fromEntries(events.map((e) => [e.type, e]));
+    expect(Object.keys(byType).sort()).toEqual(
+      ["assignee_changed", "description_changed", "reviewer_changed", "status_changed", "title_changed"].sort(),
+    );
+    expect(byType.status_changed).toMatchObject({ oldValue: "todo", newValue: "in_progress", actorId: owner.id });
+    expect(byType.title_changed).toMatchObject({ oldValue: "Old", newValue: "New" });
+    expect(byType.assignee_changed).toMatchObject({ oldValue: null, newValue: member.id });
+    expect(byType.description_changed).toMatchObject({ oldValue: null, newValue: null });
+  });
+
+  it("re-derives the team when the assignee changes and no team is given", async () => {
+    const { project, owner, client, member } = await createWorkspace();
+    const task = await createTask(project.id, { team: "agency" });
+    expect((await updateTask(project.id, task.id, { assignedTo: client.id }, owner.id))?.team).toBe("client");
+    expect((await updateTask(project.id, task.id, { assignedTo: member.id, team: "client" }, owner.id))?.team).toBe("client");
+    expect((await updateTask(project.id, task.id, { title: "x" }, owner.id))?.team).toBe("client");
+  });
+
+  it("returns null for a task outside the project and logs nothing", async () => {
+    const ws = await createWorkspace();
+    const other = await createProject(ws.agency.id);
+    const task = await createTask(ws.project.id);
+    expect(await updateTask(other.id, task.id, { title: "nope" }, ws.owner.id)).toBeNull();
+    expect(await eventsFor(task.id)).toEqual([]);
+  });
+});
+
+describe("deleteTask", () => {
+  it("soft-deletes, logs, drops attachment rows and deletes their blobs", async () => {
+    const { project, owner } = await createWorkspace();
+    const task = await createTask(project.id);
+    await db.insert(attachments).values([
+      { taskId: task.id, uploadedBy: owner.id, url: "https://s.public.blob.vercel-storage.com/tasks/t/1.png", pathname: "tasks/t/1.png", filename: "1.png", contentType: "image/png", size: 1 },
+      { taskId: task.id, uploadedBy: owner.id, url: "https://s.public.blob.vercel-storage.com/tasks/t/2.png", pathname: "tasks/t/2.png", filename: "2.png", contentType: "image/png", size: 1 },
+    ]);
+
+    const deleted = await deleteTask(project.id, task.id, owner.id);
+    expect(deleted?.isDeleted).toBe(true);
+    expect(deleted?.deletedAt).toBeInstanceOf(Date);
+    expect(await db.select().from(attachments)).toEqual([]);
+    expect(vi.mocked(del)).toHaveBeenCalledWith([
+      "https://s.public.blob.vercel-storage.com/tasks/t/1.png",
+      "https://s.public.blob.vercel-storage.com/tasks/t/2.png",
+    ]);
+    expect((await eventsFor(task.id)).map((e) => e.type)).toEqual(["task_deleted"]);
+    expect(await deleteTask(project.id, task.id, owner.id)).toBeNull();
+  });
+
+  it("still succeeds when blob storage fails", async () => {
+    const { project, owner } = await createWorkspace();
+    const task = await createTask(project.id);
+    await db.insert(attachments).values({ taskId: task.id, uploadedBy: owner.id, url: "https://s.public.blob.vercel-storage.com/tasks/t/1.png", pathname: "p", filename: "f", contentType: "image/png", size: 1 });
+    vi.mocked(del).mockRejectedValueOnce(new Error("blob down"));
+    expect((await deleteTask(project.id, task.id, owner.id))?.isDeleted).toBe(true);
+  });
+});
+
+describe("moveTask", () => {
+  it("places the task after its anchor using the midpoint and returns the column", async () => {
+    const { project, owner } = await createWorkspace();
+    const a = await createTask(project.id, { status: "todo", position: 1000 });
+    const b = await createTask(project.id, { status: "todo", position: 2000 });
+    const c = await createTask(project.id, { status: "todo", position: 3000 });
+
+    const result = await moveTask(project.id, c.id, { status: "todo", afterId: a.id }, owner.id);
+    expect(result?.task.position).toBe(1500);
+    expect(result?.column.map((t) => t.id)).toEqual([a.id, c.id, b.id]);
+    expect(await eventsFor(c.id)).toEqual([]);
+  });
+
+  it("moves to the top with a null anchor and across columns with a status event", async () => {
+    const { project, owner } = await createWorkspace();
+    const a = await createTask(project.id, { status: "todo", position: 1000 });
+    const d = await createTask(project.id, { status: "done", position: 1000 });
+
+    const top = await moveTask(project.id, d.id, { status: "todo", afterId: null }, owner.id);
+    expect(top?.task.status).toBe("todo");
+    expect(top?.task.position).toBeLessThan(a.position);
+    expect(top?.column.map((t) => t.id)).toEqual([d.id, a.id]);
+    expect(await eventsFor(d.id)).toEqual([
+      expect.objectContaining({ type: "status_changed", oldValue: "done", newValue: "todo", actorId: owner.id }),
+    ]);
+  });
+
+  it("renumbers the column when the gap closes, leaving hidden tasks in order", async () => {
+    const { project, owner } = await createWorkspace();
+    const a = await createTask(project.id, { status: "todo", position: 1000 });
+    const hidden = await createTask(project.id, { status: "todo", position: 1001 });
+    const c = await createTask(project.id, { status: "todo", position: 5000 });
+
+    const result = await moveTask(project.id, c.id, { status: "todo", afterId: a.id }, owner.id);
+    expect(result?.column.map((t) => t.id)).toEqual([a.id, c.id, hidden.id]);
+    const rows = result!.column.map((t) => t.position);
+    expect(rows).toEqual([1000, 2000, 3000]);
+    expect(result!.column[2].updatedAt).toEqual(hidden.updatedAt);
+  });
+
+  it("rejects anchors from another column or project", async () => {
+    const ws = await createWorkspace();
+    const other = await createProject(ws.agency.id);
+    const a = await createTask(ws.project.id, { status: "todo" });
+    const done = await createTask(ws.project.id, { status: "done" });
+    const foreign = await createTask(other.id, { status: "todo" });
+    await expect(moveTask(ws.project.id, a.id, { status: "todo", afterId: done.id }, ws.owner.id)).rejects.toMatchObject({ code: "invalid" });
+    await expect(moveTask(ws.project.id, a.id, { status: "todo", afterId: foreign.id }, ws.owner.id)).rejects.toMatchObject({ code: "invalid" });
+    await expect(moveTask(ws.project.id, a.id, { status: "todo", afterId: a.id }, ws.owner.id)).rejects.toMatchObject({ code: "invalid" });
+    expect(await moveTask(other.id, a.id, { status: "todo", afterId: null }, ws.owner.id)).toBeNull();
+  });
+});

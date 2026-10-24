@@ -1,9 +1,5 @@
-import { after } from "next/server";
-import { db } from "@/db";
-import { taskEvents, tasks, notDeleted } from "@/db/schema";
-import type { Task, TaskEventType } from "@/db/schema";
-import { eq, and } from "drizzle-orm";
-import { sendNotificationForEvent } from "@/lib/notifications";
+import { db, type Executor } from "@/db";
+import { taskEvents, type Task, type TaskEventType } from "@/db/schema";
 
 export interface LogEventParams {
   taskId: string;
@@ -14,8 +10,9 @@ export interface LogEventParams {
   metadata?: Record<string, unknown>;
 }
 
-export async function logTaskEvent(params: LogEventParams) {
-  await db.insert(taskEvents).values({
+/** Appends one activity-log row; runs inside the caller's transaction when given one. */
+export async function logTaskEvent(params: LogEventParams, executor: Executor = db): Promise<void> {
+  await executor.insert(taskEvents).values({
     taskId: params.taskId,
     actorId: params.actorId,
     type: params.type,
@@ -23,63 +20,39 @@ export async function logTaskEvent(params: LogEventParams) {
     newValue: params.newValue ?? null,
     metadata: params.metadata ?? null,
   });
-
-  try {
-    after(() => sendNotificationForEvent(params));
-  } catch {
-    // after() unavailable outside request context (seed scripts, tests)
-    sendNotificationForEvent(params).catch(() => {});
-  }
 }
 
-const FIELD_EVENT_MAP: Record<string, TaskEventType> = {
+const FIELD_EVENT_MAP = {
   status: "status_changed",
   priority: "priority_changed",
-  assignee: "assignee_changed",
-  reviewer: "reviewer_changed",
+  assignedTo: "assignee_changed",
+  reviewerId: "reviewer_changed",
   dueDate: "due_date_changed",
   title: "title_changed",
   description: "description_changed",
-};
+} as const satisfies Partial<Record<keyof Task, TaskEventType>>;
 
-/**
- * Compare old task state with incoming updates and log an event
- * for each field that actually changed.
- */
+type TrackedField = keyof typeof FIELD_EVENT_MAP;
+
+/** Logs one event per tracked field that actually changed. Description bodies are not stored. */
 export async function logTaskChanges(
   oldTask: Task,
-  updates: Record<string, unknown>,
+  updates: Partial<Pick<Task, TrackedField>>,
   actorId: string | null,
-) {
+  executor: Executor = db,
+): Promise<void> {
   const events: LogEventParams[] = [];
-
-  for (const [field, eventType] of Object.entries(FIELD_EVENT_MAP)) {
-    const key = field as keyof Task;
-    if (updates[key] !== undefined && updates[key] !== oldTask[key]) {
-      const isDescription = field === "description";
-      events.push({
-        taskId: oldTask.id,
-        actorId,
-        type: eventType,
-        oldValue: isDescription ? null : oldTask[key],
-        newValue: isDescription ? null : updates[key],
-      });
-    }
+  for (const field of Object.keys(FIELD_EVENT_MAP) as TrackedField[]) {
+    const next = updates[field];
+    if (next === undefined || next === oldTask[field]) continue;
+    const hidden = field === "description";
+    events.push({
+      taskId: oldTask.id,
+      actorId,
+      type: FIELD_EVENT_MAP[field],
+      oldValue: hidden ? null : oldTask[field],
+      newValue: hidden ? null : next,
+    });
   }
-
-  if (events.length > 0) {
-    await Promise.all(events.map(logTaskEvent));
-  }
-}
-
-/**
- * Fetch the current task state before an update, for comparison.
- */
-export async function getTaskForComparison(taskId: string): Promise<Task | null> {
-  const [task] = await db
-    .select()
-    .from(tasks)
-    .where(and(eq(tasks.id, taskId), notDeleted))
-    .limit(1);
-  return task ?? null;
+  for (const event of events) await logTaskEvent(event, executor);
 }
