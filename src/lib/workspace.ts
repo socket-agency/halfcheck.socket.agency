@@ -2,7 +2,7 @@ import { cache } from "react";
 import type { AgencyRole } from "@/db/schema";
 import { resolveAgencyAccess, resolveAgencyWideRole } from "@/lib/data/access";
 import { listAccessibleAgencies, type AccessibleAgency } from "@/lib/data/agencies";
-import { listProjectMembers, type ProjectMemberRow } from "@/lib/data/members";
+import { listProjectMembers, listProjectPeople, type Person, type ProjectMemberRow } from "@/lib/data/members";
 import { listProjectsForUser, type ProjectWithRole } from "@/lib/data/projects";
 import type { SafeAgency } from "@/lib/data/shared";
 import type { EffectiveRole } from "@/lib/permissions";
@@ -23,6 +23,8 @@ export interface ProjectContext {
   project: ProjectWithRole;
   role: EffectiveRole;
   members: ProjectMemberRow[];
+  /** Everyone a task can be assigned to, grouped for the picker. */
+  people: { agencyTeam: Person[]; clients: Person[] };
 }
 
 /** Null means the viewer has no standing in this agency; pages answer with `notFound()`. */
@@ -41,8 +43,11 @@ export const getWorkspace = cache(
 );
 
 /** A project of the workspace the viewer can open, with its people; null otherwise. */
-export async function getProject(ws: WorkspaceContext, projectSlug: string): Promise<ProjectContext | null> {
-  const project = ws.projects.find((candidate) => candidate.slug === projectSlug);
-  if (!project) return null;
-  return { project, role: project.role, members: await listProjectMembers(project.id) };
-}
+export const getProject = cache(
+  async (ws: WorkspaceContext, projectSlug: string): Promise<ProjectContext | null> => {
+    const project = ws.projects.find((candidate) => candidate.slug === projectSlug);
+    if (!project) return null;
+    const [members, people] = await Promise.all([listProjectMembers(project.id), listProjectPeople(project.id)]);
+    return { project, role: project.role, members, people };
+  },
+);

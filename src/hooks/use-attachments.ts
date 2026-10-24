@@ -1,77 +1,62 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { upload } from "@vercel/blob/client";
+import { apiFetch } from "@/lib/api-client";
+import { taskApi, type ProjectScope } from "@/lib/api-paths";
 import type { Attachment } from "@/lib/types";
 
-export function useAttachments(taskId: string) {
+export function useAttachments(scope: ProjectScope, taskId: string) {
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const url = `${taskApi(scope, taskId)}/attachments`;
 
-  const fetchAttachments = useCallback(async () => {
+  const refresh = useCallback(async () => {
     try {
-      const res = await fetch(`/api/tasks/${taskId}/attachments`);
-      if (!res.ok) return;
-      const data = await res.json();
-      setAttachments(data);
+      const data = await apiFetch<{ attachments: Attachment[] }>(url);
+      setAttachments(data.attachments);
+      setError(null);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Could not load attachments");
     } finally {
       setLoading(false);
     }
-  }, [taskId]);
+  }, [url]);
 
   useEffect(() => {
-    fetchAttachments();
-  }, [fetchAttachments]);
+    void refresh();
+  }, [refresh]);
 
+  /**
+   * Streams the file straight to the blob store under the task's folder (the
+   * route only signs uploads for that prefix), then registers it by URL; the
+   * server reads type and size back from the store rather than trusting us.
+   */
   const uploadAttachment = useCallback(
-    async (
-      file: File,
-      onProgress?: (percentage: number) => void
-    ): Promise<Attachment> => {
-      const blob = await upload(file.name, file, {
+    async (file: File, contentType: string, onProgress?: (percentage: number) => void): Promise<Attachment> => {
+      const blob = await upload(`tasks/${taskId}/${file.name}`, file, {
         access: "private",
-        handleUploadUrl: `/api/tasks/${taskId}/attachments`,
+        handleUploadUrl: url,
+        contentType,
         onUploadProgress: ({ percentage }) => onProgress?.(percentage),
       });
-
-      // Register the attachment in the DB
-      const res = await fetch(`/api/tasks/${taskId}/attachments`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          url: blob.url,
-          pathname: blob.pathname,
-          filename: file.name,
-          contentType: file.type || "application/octet-stream",
-          size: file.size,
-        }),
+      const { attachment } = await apiFetch<{ attachment: Attachment }>(url, {
+        json: { url: blob.url, filename: file.name },
       });
-
-      if (!res.ok) throw new Error("Failed to register attachment");
-      const attachment = await res.json();
       setAttachments((prev) => [...prev, attachment]);
-      return attachment as Attachment;
+      return attachment;
     },
-    [taskId]
+    [taskId, url],
   );
 
   const deleteAttachment = useCallback(
     async (attachmentId: string) => {
-      const res = await fetch(
-        `/api/tasks/${taskId}/attachments/${attachmentId}`,
-        { method: "DELETE" }
-      );
-      if (!res.ok) throw new Error("Failed to delete attachment");
-      setAttachments((prev) => prev.filter((a) => a.id !== attachmentId));
+      await apiFetch(`${url}/${encodeURIComponent(attachmentId)}`, { method: "DELETE" });
+      setAttachments((prev) => prev.filter((candidate) => candidate.id !== attachmentId));
     },
-    [taskId]
+    [url],
   );
 
-  return {
-    attachments,
-    loading,
-    fetchAttachments,
-    uploadAttachment,
-    deleteAttachment,
-  };
+  return { attachments, loading, error, refresh, uploadAttachment, deleteAttachment };
 }

@@ -1,50 +1,63 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { ApiError, apiFetch } from "@/lib/api-client";
+import { taskApi, type ProjectScope } from "@/lib/api-paths";
+import type { UpdateTaskInput } from "@/lib/schemas/task";
 import type { Task } from "@/lib/types";
 
-export function useTask(taskId: string) {
-  const [task, setTask] = useState<Task | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+const describeFailure = (failure: unknown): string =>
+  failure instanceof ApiError && failure.status === 404
+    ? "This task no longer exists."
+    : failure instanceof Error
+      ? failure.message
+      : "Could not load the task";
 
-  const fetchTask = useCallback(async () => {
+/** One task for the detail dialog. `initial` (from the board) avoids a loading flash. */
+export function useTask(scope: ProjectScope, taskId: string, initial: Task | null) {
+  const [task, setTask] = useState<Task | null>(initial);
+  const [error, setError] = useState<string | null>(null);
+  const url = taskApi(scope, taskId);
+
+  const refresh = useCallback(async () => {
     try {
-      const res = await fetch(`/api/tasks/${taskId}`);
-      if (!res.ok) throw new Error("Task not found");
-      const data = await res.json();
-      setTask(data);
+      const { task: fresh } = await apiFetch<{ task: Task }>(url);
+      setTask(fresh);
       setError(null);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Unknown error");
-    } finally {
-      setLoading(false);
+    } catch (failure) {
+      setError(describeFailure(failure));
     }
-  }, [taskId]);
+  }, [url]);
 
   useEffect(() => {
-    fetchTask();
-  }, [fetchTask]);
-
-  const updateTask = useCallback(
-    async (updates: Partial<Pick<Task, "title" | "description" | "status" | "priority" | "assignee" | "reviewer" | "dueDate">>) => {
-      const res = await fetch(`/api/tasks/${taskId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(updates),
+    if (initial !== null) return;
+    let active = true;
+    apiFetch<{ task: Task }>(url)
+      .then(({ task: fresh }) => {
+        if (!active) return;
+        setTask(fresh);
+        setError(null);
+      })
+      .catch((failure: unknown) => {
+        if (active) setError(describeFailure(failure));
       });
-      if (!res.ok) throw new Error("Failed to update task");
-      const updated = await res.json();
+    return () => {
+      active = false;
+    };
+  }, [initial, url]);
+
+  const update = useCallback(
+    async (updates: UpdateTaskInput): Promise<Task> => {
+      const { task: updated } = await apiFetch<{ task: Task }>(url, { method: "PATCH", json: updates });
       setTask(updated);
-      return updated as Task;
+      return updated;
     },
-    [taskId]
+    [url],
   );
 
-  const deleteTask = useCallback(async () => {
-    const res = await fetch(`/api/tasks/${taskId}`, { method: "DELETE" });
-    if (!res.ok) throw new Error("Failed to delete task");
-  }, [taskId]);
+  const remove = useCallback(async () => {
+    await apiFetch(url, { method: "DELETE" });
+  }, [url]);
 
-  return { task, loading, error, fetchTask, updateTask, deleteTask };
+  return { task, error, refresh, update, remove };
 }

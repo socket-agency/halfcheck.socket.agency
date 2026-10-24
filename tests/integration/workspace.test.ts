@@ -47,6 +47,8 @@ describe("getProject", () => {
     expect(ctx?.project.id).toBe(project.id);
     expect(ctx?.role).toBe("owner");
     expect(ctx?.members.map((m) => m.userId).sort()).toEqual([owner.id, member.id, client.id].sort());
+    expect(ctx?.people.agencyTeam.map((p) => p.id).sort()).toEqual([owner.id, member.id].sort());
+    expect(ctx?.people.clients.map((p) => p.id)).toEqual([client.id]);
   });
 
   it("is null for projects the user cannot see", async () => {

@@ -1,41 +1,40 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { apiFetch } from "@/lib/api-client";
+import { taskApi, type ProjectScope } from "@/lib/api-paths";
 import type { CommentWithAuthor } from "@/lib/types";
 
-export function useComments(taskId: string) {
+export function useComments(scope: ProjectScope, taskId: string) {
   const [comments, setComments] = useState<CommentWithAuthor[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const url = `${taskApi(scope, taskId)}/comments`;
 
-  const fetchComments = useCallback(async () => {
+  const refresh = useCallback(async () => {
     try {
-      const res = await fetch(`/api/tasks/${taskId}/comments`);
-      if (!res.ok) return;
-      const data = await res.json();
-      setComments(data);
+      const data = await apiFetch<{ comments: CommentWithAuthor[] }>(url);
+      setComments(data.comments);
+      setError(null);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Could not load comments");
     } finally {
       setLoading(false);
     }
-  }, [taskId]);
+  }, [url]);
 
   useEffect(() => {
-    fetchComments();
-  }, [fetchComments]);
+    void refresh();
+  }, [refresh]);
 
   const addComment = useCallback(
-    async (body: string) => {
-      const res = await fetch(`/api/tasks/${taskId}/comments`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ body }),
-      });
-      if (!res.ok) throw new Error("Failed to add comment");
-      const created = await res.json();
-      setComments((prev) => [...prev, created]);
-      return created as CommentWithAuthor;
+    async (body: string): Promise<CommentWithAuthor> => {
+      const { comment } = await apiFetch<{ comment: CommentWithAuthor }>(url, { json: { body } });
+      setComments((prev) => [...prev, comment]);
+      return comment;
     },
-    [taskId]
+    [url],
   );
 
-  return { comments, loading, fetchComments, addComment };
+  return { comments, loading, error, refresh, addComment };
 }

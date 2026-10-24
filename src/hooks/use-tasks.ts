@@ -1,82 +1,43 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
-import type { Task, TaskStatus, TaskPriority, TaskAssignee } from "@/lib/types";
+import { useCallback, useState } from "react";
+import { apiFetch } from "@/lib/api-client";
+import { projectApi, type ProjectScope } from "@/lib/api-paths";
+import type { CreateTaskInput } from "@/lib/schemas/task";
+import type { Task } from "@/lib/types";
 
-export function useTasks() {
-  const [tasks, setTasks] = useState<Task[]>([]);
-  const [loading, setLoading] = useState(true);
+/** The board's task list. Starts from what the server rendered; mutations update it in place. */
+export function useTasks(scope: ProjectScope, initialTasks: Task[]) {
+  const [tasks, setTasks] = useState<Task[]>(initialTasks);
   const [error, setError] = useState<string | null>(null);
+  const base = projectApi(scope);
 
-  const fetchTasks = useCallback(async () => {
+  const refresh = useCallback(async () => {
     try {
-      const res = await fetch("/api/tasks");
-      if (!res.ok) throw new Error("Failed to fetch tasks");
-      const data = await res.json();
-      setTasks(data);
+      const { tasks: fresh } = await apiFetch<{ tasks: Task[] }>(`${base}/tasks`);
+      setTasks(fresh);
       setError(null);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Unknown error");
-    } finally {
-      setLoading(false);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Could not load tasks");
     }
-  }, []);
-
-  useEffect(() => {
-    fetchTasks();
-  }, [fetchTasks]);
+  }, [base]);
 
   const createTask = useCallback(
-    async (task: {
-      title: string;
-      description?: string;
-      status?: TaskStatus;
-      priority?: TaskPriority;
-      assignee?: TaskAssignee;
-      dueDate?: string;
-    }) => {
-      const res = await fetch("/api/tasks", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(task),
-      });
-      if (!res.ok) throw new Error("Failed to create task");
-      const created = await res.json();
-      setTasks((prev) => [...prev, created]);
-      return created as Task;
+    async (input: Partial<CreateTaskInput> & { title: string }): Promise<Task> => {
+      const { task } = await apiFetch<{ task: Task }>(`${base}/tasks`, { json: input });
+      setTasks((prev) => [...prev, task]);
+      return task;
     },
-    []
+    [base],
   );
 
-  const reorder = useCallback(
-    async (items: { id: string; status: TaskStatus; position: number }[]) => {
-      const res = await fetch("/api/tasks/reorder", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ items }),
-      });
-      if (!res.ok) throw new Error("Failed to reorder");
-      await fetchTasks();
-    },
-    [fetchTasks]
-  );
+  const replaceTask = useCallback((task: Task) => {
+    setTasks((prev) => prev.map((candidate) => (candidate.id === task.id ? task : candidate)));
+  }, []);
 
-  const tasksByStatus = useCallback(
-    (status: TaskStatus) =>
-      tasks
-        .filter((t) => t.status === status)
-        .sort((a, b) => a.position - b.position),
-    [tasks]
-  );
+  const removeTask = useCallback((taskId: string) => {
+    setTasks((prev) => prev.filter((candidate) => candidate.id !== taskId));
+  }, []);
 
-  return {
-    tasks,
-    loading,
-    error,
-    fetchTasks,
-    createTask,
-    reorder,
-    tasksByStatus,
-    setTasks,
-  };
+  return { tasks, error, refresh, createTask, replaceTask, removeTask, setTasks };
 }
