@@ -24,10 +24,16 @@ export function effectiveRole(memberships: {
   return projectRole;
 }
 
+const EFFECTIVE_ROLES: readonly EffectiveRole[] = ["owner", "manager", "member", "contributor", "client"];
+
+/** Loosely typed on purpose: callers may hold `null` or stale data; anything unknown is denied. */
 type Role = EffectiveRole | null | undefined;
 
+const isEffectiveRole = (role: unknown): role is EffectiveRole =>
+  typeof role === "string" && (EFFECTIVE_ROLES as readonly string[]).includes(role);
+
 const roleIn = (allowed: readonly EffectiveRole[]) => (role: Role) =>
-  role != null && allowed.includes(role);
+  isEffectiveRole(role) && allowed.includes(role);
 
 /** Agency owners and members: implicit access to every project and agency-wide views. */
 export const isAgencyStaff = roleIn(["owner", "member"]);
@@ -42,7 +48,7 @@ export const canReorder = canChangeStatus;
 
 /** Clients create into the backlog only; everyone else chooses. */
 export function allowedCreateStatus(role: Role, requested: TaskStatus | undefined): TaskStatus {
-  if (role === "client") return "backlog";
+  if (!isEffectiveRole(role) || role === "client") return "backlog";
   return requested ?? "backlog";
 }
 
@@ -52,7 +58,7 @@ export function canEditTask(
   userId: string,
   task: { createdBy: string | null; status: string },
 ): boolean {
-  if (role == null) return false;
+  if (!isEffectiveRole(role)) return false;
   if (role !== "client") return true;
   return task.status === "backlog" && task.createdBy !== null && task.createdBy === userId;
 }
@@ -82,6 +88,6 @@ export function filterClientUpdates(
 
 /** Everyone manages their own keys; clients only when the agency allows it. */
 export function canManageApiKeys(role: Role, allowClientApiKeys: boolean): boolean {
-  if (role == null) return false;
+  if (!isEffectiveRole(role)) return false;
   return role !== "client" || allowClientApiKeys;
 }

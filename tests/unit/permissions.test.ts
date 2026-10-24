@@ -177,3 +177,17 @@ describe("canManageApiKeys", () => {
     expect(canManageApiKeys(null, true)).toBe(false);
   });
 });
+
+describe("deny by default", () => {
+  // Legacy callers passed `{ userId, role }`; an unknown role must never grant access.
+  const bogus = [undefined, "admin", "", { role: "owner" }, 1] as unknown as EffectiveRole[];
+
+  it("treats any unknown role value as no role", () => {
+    for (const role of bogus) {
+      expect(canEditTask(role, "u1", { createdBy: "u1", status: "backlog" }), String(role)).toBe(false);
+      expect(canDeleteTask(role), String(role)).toBe(false);
+      expect(canManageApiKeys(role, true), String(role)).toBe(false);
+      expect(allowedCreateStatus(role, "done"), String(role)).toBe("backlog");
+    }
+  });
+});
