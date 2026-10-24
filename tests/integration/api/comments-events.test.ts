@@ -1,0 +1,93 @@
+import { describe, expect, it } from "vitest";
+import { GET as listComments, POST as postComment } from "@/app/api/[agencySlug]/[projectSlug]/tasks/[id]/comments/route";
+import { GET as listEvents } from "@/app/api/[agencySlug]/[projectSlug]/tasks/[id]/events/route";
+import { addComment } from "@/lib/data/comments";
+import { createProject, createTask as seedTask, createWorkspace } from "../../helpers/factories";
+import { jsonRequest } from "../../helpers/request";
+import { cookieFor } from "../../helpers/session";
+
+type Workspace = Awaited<ReturnType<typeof createWorkspace>>;
+const taskParams = (ws: Workspace, id: string) => ({
+  params: Promise.resolve({ agencySlug: ws.agency.slug, projectSlug: ws.project.slug, id }),
+});
+
+describe("GET /api/[agencySlug]/[projectSlug]/tasks/[id]/comments", () => {
+  it("lists comments oldest first with the author's team", async () => {
+    const ws = await createWorkspace();
+    const task = await seedTask(ws.project.id);
+    await addComment(task.id, ws.client.id, "First");
+    await addComment(task.id, ws.member.id, "Second");
+
+    const response = await listComments(jsonRequest("/x", { cookie: await cookieFor(ws.client) }), taskParams(ws, task.id));
+    expect(response.status).toBe(200);
+    const { comments } = await response.json();
+    expect(comments.map((c: { body: string; authorName: string; authorTeam: string }) => [c.body, c.authorName, c.authorTeam])).toEqual([
+      ["First", "Client", "client"],
+      ["Second", "Member", "agency"],
+    ]);
+  });
+
+  it("hides tasks the caller cannot reach", async () => {
+    const ws = await createWorkspace();
+    const task = await seedTask(ws.project.id);
+    const foreign = await seedTask((await createProject(ws.agency.id)).id);
+    const cookie = await cookieFor(ws.owner);
+
+    expect((await listComments(jsonRequest("/x", { cookie }), taskParams(ws, "nope"))).status).toBe(400);
+    expect((await listComments(jsonRequest("/x", { cookie }), taskParams(ws, foreign.id))).status).toBe(404);
+    expect((await listComments(jsonRequest("/x", { cookie: await cookieFor(ws.outsider) }), taskParams(ws, task.id))).status).toBe(404);
+  });
+});
+
+describe("POST /api/[agencySlug]/[projectSlug]/tasks/[id]/comments", () => {
+  it("lets any project member comment and records it in the activity log", async () => {
+    const ws = await createWorkspace();
+    const task = await seedTask(ws.project.id);
+    const cookie = await cookieFor(ws.client);
+
+    const response = await postComment(jsonRequest("/x", { method: "POST", cookie, body: { body: "  Looks good  " } }), taskParams(ws, task.id));
+    expect(response.status).toBe(201);
+    const { comment } = await response.json();
+    expect(comment).toMatchObject({ taskId: task.id, body: "Looks good", authorId: ws.client.id, authorName: "Client", authorTeam: "client" });
+
+    const events = await (await listEvents(jsonRequest("/x", { cookie }), taskParams(ws, task.id))).json();
+    expect(events.events.map((e: { type: string }) => e.type)).toEqual(["comment_added"]);
+    expect(events.events[0]).toMatchObject({ actorId: ws.client.id, actorName: "Client", actorTeam: "client", metadata: { commentId: comment.id } });
+  });
+
+  it("rejects empty bodies, bad JSON and strangers", async () => {
+    const ws = await createWorkspace();
+    const task = await seedTask(ws.project.id);
+    const cookie = await cookieFor(ws.member);
+
+    expect((await postComment(jsonRequest("/x", { method: "POST", cookie, body: { body: "   " } }), taskParams(ws, task.id))).status).toBe(400);
+    expect((await postComment(jsonRequest("/x", { method: "POST", cookie, body: { body: "x".repeat(5001) } }), taskParams(ws, task.id))).status).toBe(400);
+    const broken = new Request("http://localhost/x", { method: "POST", headers: { cookie, "content-type": "application/json" }, body: "{" });
+    expect((await postComment(broken, taskParams(ws, task.id))).status).toBe(400);
+    expect((await postComment(jsonRequest("/x", { method: "POST", cookie: await cookieFor(ws.outsider), body: { body: "hi" } }), taskParams(ws, task.id))).status).toBe(404);
+  });
+});
+
+describe("GET /api/[agencySlug]/[projectSlug]/tasks/[id]/events", () => {
+  it("returns the activity log in insertion order with team attribution", async () => {
+    const ws = await createWorkspace();
+    const task = await seedTask(ws.project.id);
+    await addComment(task.id, ws.owner.id, "a");
+    await addComment(task.id, ws.client.id, "b");
+
+    const response = await listEvents(jsonRequest("/x", { cookie: await cookieFor(ws.member) }), taskParams(ws, task.id));
+    expect(response.status).toBe(200);
+    const { events } = await response.json();
+    expect(events.map((e: { actorTeam: string }) => e.actorTeam)).toEqual(["agency", "client"]);
+    expect(typeof events[0].createdAt).toBe("string");
+  });
+
+  it("is not available for deleted tasks or to strangers", async () => {
+    const ws = await createWorkspace();
+    const gone = await seedTask(ws.project.id, { isDeleted: true });
+    const task = await seedTask(ws.project.id);
+
+    expect((await listEvents(jsonRequest("/x", { cookie: await cookieFor(ws.owner) }), taskParams(ws, gone.id))).status).toBe(404);
+    expect((await listEvents(jsonRequest("/x", { cookie: await cookieFor(ws.outsider) }), taskParams(ws, task.id))).status).toBe(404);
+  });
+});
