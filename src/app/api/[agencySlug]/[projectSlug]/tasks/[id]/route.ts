@@ -34,7 +34,9 @@ export async function PATCH(request: Request, { params }: Context) {
   }
 
   try {
-    const task = await updateTask(access.project.id, id, updates, access.session.userId);
+    const task = await updateTask(access.project.id, id, updates, access.session.userId, {
+      guard: (row) => canEditTask(access.role, access.session.userId, row),
+    });
     if (!task) return jsonError(404, "Task not found");
     return NextResponse.json({ task });
   } catch (err) {

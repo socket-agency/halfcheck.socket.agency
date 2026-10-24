@@ -148,16 +148,25 @@ export async function createTask(projectId: string, input: CreateTaskInput, acto
   });
 }
 
+export interface UpdateTaskOptions {
+  /** Re-checked against the row as it is inside the transaction, so a concurrent change cannot widen a right. */
+  guard?: (task: Task) => boolean;
+}
+
 /** Applies the given fields, re-deriving `team` when the assignee moves, and logs each change. */
 export async function updateTask(
   projectId: string,
   taskId: string,
   input: UpdateTaskInput,
   actorId: string,
+  options: UpdateTaskOptions = {},
 ): Promise<Task | null> {
   return db.transaction(async (tx) => {
     const existing = await getTask(projectId, taskId, tx);
     if (!existing) return null;
+    if (options.guard && !options.guard(existing)) {
+      throw new DataError("forbidden", "You can no longer edit this task");
+    }
 
     const updates: Partial<Task> = {};
     for (const [key, value] of Object.entries(input)) {

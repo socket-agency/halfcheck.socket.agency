@@ -272,3 +272,15 @@ describe("assignee and reviewer validation", () => {
     expect((await updateTask(second.id, task.id, { assignedTo: null }, ws.owner.id))?.assignedTo).toBeNull();
   });
 });
+
+describe("updateTask guard", () => {
+  it("re-checks the caller's right against the row inside the transaction", async () => {
+    const { project, owner, client } = await createWorkspace();
+    const task = await createTask(project.id, { status: "todo", createdBy: client.id });
+    const guard = (row: { status: string }) => row.status === "backlog";
+    await expect(updateTask(project.id, task.id, { title: "late" }, client.id, { guard })).rejects.toMatchObject({ code: "forbidden" });
+    expect((await getTask(project.id, task.id))?.title).toBe(task.title);
+    expect(await eventsFor(task.id)).toEqual([]);
+    expect((await updateTask(project.id, task.id, { title: "ok" }, owner.id, { guard: () => true }))?.title).toBe("ok");
+  });
+});
