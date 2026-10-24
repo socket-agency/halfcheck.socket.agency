@@ -77,3 +77,15 @@ export function applyMoveLocally<T extends { id: string; status: TaskStatus; pos
     task.id === taskId ? ({ ...task, status: target.status, position } as T) : task,
   );
 }
+
+/**
+ * Reconciles the column the server returned after a move with the local list:
+ * rows with the same id are replaced, unknown rows appended, the rest untouched.
+ */
+export function mergeColumn<T extends { id: string }>(tasks: readonly T[], column: readonly T[]): T[] {
+  const byId = new Map(column.map((task) => [task.id, task]));
+  const merged = tasks.map((task) => byId.get(task.id) ?? task);
+  const seen = new Set(tasks.map((task) => task.id));
+  for (const task of column) if (!seen.has(task.id)) merged.push(task);
+  return merged;
+}

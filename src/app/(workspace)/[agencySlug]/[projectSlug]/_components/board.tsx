@@ -2,15 +2,31 @@
 
 import { useId, useMemo, useState } from "react";
 import { usePathname } from "next/navigation";
+import {
+  DndContext,
+  DragOverlay,
+  KeyboardSensor,
+  PointerSensor,
+  closestCorners,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+  type DragOverEvent,
+  type DragStartEvent,
+} from "@dnd-kit/core";
+import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import { Plus, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useTasks } from "@/hooks/use-tasks";
 import { taskPageUrl } from "@/lib/api-paths";
+import { computeMove } from "@/lib/board-move";
+import { canReorder } from "@/lib/permissions";
 import { taskStatuses, type Task, type TaskStatus } from "@/lib/types";
 import { Column } from "./column";
 import { useProject } from "./project-provider";
+import { TaskCard } from "./task-card";
 import { TaskDetailDialog } from "./task-detail-dialog";
 
 /** The task id named by the current URL, if the board is showing one. */
@@ -19,15 +35,34 @@ function selectedFromPath(pathname: string): string | null {
   return match ? decodeURIComponent(match[1]) : null;
 }
 
+const isStatus = (value: unknown): value is TaskStatus =>
+  typeof value === "string" && (taskStatuses as readonly string[]).includes(value);
+
+/** Which column a drop target belongs to: the column itself, or the column of the card under the pointer. */
+function targetOf(over: DragEndEvent["over"]): { status: TaskStatus; overTaskId: string | null } | null {
+  if (!over) return null;
+  if (isStatus(over.id)) return { status: over.id, overTaskId: null };
+  const task = over.data.current?.task as Task | undefined;
+  return task ? { status: task.status, overTaskId: task.id } : null;
+}
+
 export function ProjectBoard({ initialTasks, initialTaskId = null }: { initialTasks: Task[]; initialTaskId?: string | null }) {
-  const { scope, project } = useProject();
-  const { tasks, error, refresh, createTask, replaceTask, removeTask } = useTasks(scope, initialTasks);
+  const { scope, project, role } = useProject();
+  const { tasks, error, refresh, createTask, moveTask, replaceTask, removeTask } = useTasks(scope, initialTasks);
   const pathname = usePathname();
   const selectedTaskId = selectedFromPath(pathname) ?? initialTaskId;
   const quickAddId = useId();
   const [adding, setAdding] = useState(false);
   const [title, setTitle] = useState("");
   const [creating, setCreating] = useState(false);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [overStatus, setOverStatus] = useState<TaskStatus | null>(null);
+  const draggable = canReorder(role);
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
 
   const byStatus = useMemo(() => {
     const groups = new Map<TaskStatus, Task[]>(taskStatuses.map((status) => [status, []]));
@@ -38,6 +73,36 @@ export function ProjectBoard({ initialTasks, initialTaskId = null }: { initialTa
 
   function openTask(taskId: string | null) {
     window.history.pushState(null, "", taskPageUrl(scope, taskId));
+  }
+
+  function handleDragStart(event: DragStartEvent) {
+    setActiveId(String(event.active.id));
+  }
+
+  function handleDragOver(event: DragOverEvent) {
+    setOverStatus(targetOf(event.over)?.status ?? null);
+  }
+
+  async function handleDragEnd(event: DragEndEvent) {
+    setActiveId(null);
+    setOverStatus(null);
+    const taskId = String(event.active.id);
+    const task = tasks.find((candidate) => candidate.id === taskId);
+    const target = targetOf(event.over);
+    if (!task || !target) return;
+
+    const move = computeMove({
+      taskId,
+      fromStatus: task.status,
+      target,
+      visibleTargetColumn: byStatus.get(target.status) ?? [],
+    });
+    if (!move) return;
+    try {
+      await moveTask(taskId, move);
+    } catch (failure) {
+      toast.error(failure instanceof Error ? failure.message : "Could not move the task");
+    }
   }
 
   async function handleQuickAdd(event: React.FormEvent<HTMLFormElement>) {
@@ -58,6 +123,7 @@ export function ProjectBoard({ initialTasks, initialTaskId = null }: { initialTa
   }
 
   const selectedTask = selectedTaskId ? (tasks.find((task) => task.id === selectedTaskId) ?? null) : null;
+  const activeTask = activeId ? (tasks.find((task) => task.id === activeId) ?? null) : null;
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -92,7 +158,15 @@ export function ProjectBoard({ initialTasks, initialTaskId = null }: { initialTa
             <Button type="submit" disabled={creating || !title.trim()} className="hover:bg-primary/90">
               {creating ? "Adding…" : "Add"}
             </Button>
-            <Button type="button" variant="ghost" onClick={() => { setAdding(false); setTitle(""); }} disabled={creating}>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => {
+                setAdding(false);
+                setTitle("");
+              }}
+              disabled={creating}
+            >
               Cancel
             </Button>
           </form>
@@ -115,11 +189,37 @@ export function ProjectBoard({ initialTasks, initialTaskId = null }: { initialTa
       ) : null}
 
       <div className="min-h-0 flex-1 overflow-x-auto p-4 sm:p-6">
-        <div className="flex h-full gap-4">
-          {taskStatuses.map((status) => (
-            <Column key={status} status={status} tasks={byStatus.get(status) ?? []} onOpen={openTask} />
-          ))}
-        </div>
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCorners}
+          onDragStart={handleDragStart}
+          onDragOver={handleDragOver}
+          onDragEnd={(event) => void handleDragEnd(event)}
+          onDragCancel={() => {
+            setActiveId(null);
+            setOverStatus(null);
+          }}
+        >
+          <div className="flex h-full gap-4">
+            {taskStatuses.map((status) => (
+              <Column
+                key={status}
+                status={status}
+                tasks={byStatus.get(status) ?? []}
+                onOpen={openTask}
+                draggable={draggable}
+                highlighted={overStatus === status && activeTask?.status !== status}
+              />
+            ))}
+          </div>
+          <DragOverlay>
+            {activeTask ? (
+              <div className="w-72 rotate-1 opacity-95">
+                <TaskCard task={activeTask} onOpen={() => {}} dragging />
+              </div>
+            ) : null}
+          </DragOverlay>
+        </DndContext>
       </div>
 
       {selectedTaskId ? (

@@ -1,18 +1,72 @@
 "use client";
 
+import { useDroppable } from "@dnd-kit/core";
+import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import { GripVertical } from "lucide-react";
+import { usePrefersReducedMotion } from "@/hooks/use-prefers-reduced-motion";
 import { statusColors, statusLabels } from "@/lib/task-config";
 import type { Task, TaskStatus } from "@/lib/types";
+import { cn } from "@/lib/utils";
 import { TaskCard } from "./task-card";
+
+function SortableCard({ task, onOpen, draggable }: { task: Task; onOpen: (taskId: string) => void; draggable: boolean }) {
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
+    id: task.id,
+    data: { task },
+    disabled: !draggable,
+  });
+  // Pointer drags start anywhere on the card; the grip owns the keyboard path and the ARIA
+  // attributes, so the card's own button is never nested inside another interactive element.
+  // dnd-kit marks the native event once a sensor claims it, so the bubbled listener is a no-op.
+  const pointerListeners = draggable ? listeners : undefined;
+  const reducedMotion = usePrefersReducedMotion();
+  return (
+    <li
+      ref={setNodeRef}
+      style={{ transform: CSS.Transform.toString(transform), transition: reducedMotion ? undefined : transition }}
+      {...pointerListeners}
+    >
+      <TaskCard
+        task={task}
+        onOpen={onOpen}
+        dragging={isDragging}
+        handle={
+          draggable ? (
+            <button
+              ref={setActivatorNodeRef}
+              type="button"
+              aria-label={`Move `}
+              className={cn(
+                "absolute top-2 right-1.5 flex size-6 cursor-grab touch-none items-center justify-center rounded text-muted-foreground/50 outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
+                isDragging && "cursor-grabbing",
+              )}
+              {...attributes}
+              {...listeners}
+            >
+              <GripVertical aria-hidden className="size-4" />
+            </button>
+          ) : undefined
+        }
+      />
+    </li>
+  );
+}
 
 export function Column({
   status,
   tasks,
   onOpen,
+  draggable,
+  highlighted = false,
 }: {
   status: TaskStatus;
   tasks: Task[];
   onOpen: (taskId: string) => void;
+  draggable: boolean;
+  highlighted?: boolean;
 }) {
+  const { setNodeRef } = useDroppable({ id: status, disabled: !draggable });
   const headingId = `column-${status}`;
   return (
     <section aria-labelledby={headingId} className="flex w-72 shrink-0 flex-col">
@@ -23,15 +77,19 @@ export function Column({
           {tasks.length}
         </span>
       </h2>
-      <ul className="flex min-h-[8rem] flex-1 flex-col gap-2.5 overflow-y-auto rounded-lg p-1">
-        {tasks.map((task) => (
-          <li key={task.id}>
-            <TaskCard task={task} onOpen={onOpen} />
-          </li>
-        ))}
-        {tasks.length === 0 ? (
-          <li className="px-2 py-3 text-xs text-muted-foreground">Nothing here yet.</li>
-        ) : null}
+      <ul
+        ref={setNodeRef}
+        className={cn(
+          "flex min-h-[8rem] flex-1 flex-col gap-2.5 overflow-y-auto rounded-lg p-1 transition-colors",
+          highlighted && "bg-primary/5",
+        )}
+      >
+        <SortableContext items={tasks.map((task) => task.id)} strategy={verticalListSortingStrategy}>
+          {tasks.map((task) => (
+            <SortableCard key={task.id} task={task} onOpen={onOpen} draggable={draggable} />
+          ))}
+        </SortableContext>
+        {tasks.length === 0 ? <li className="px-2 py-3 text-xs text-muted-foreground">Nothing here yet.</li> : null}
       </ul>
     </section>
   );

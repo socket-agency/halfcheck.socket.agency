@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import * as boardMove from "@/lib/board-move";
 import { applyMoveLocally, computeMove } from "@/lib/board-move";
 
 const col = (...ids: string[]) => ids.map((id) => ({ id }));
@@ -140,5 +141,32 @@ describe("applyMoveLocally", () => {
     const next = applyMoveLocally(input, "a", { status: "done", afterId: null });
     expect(input).toEqual(tasks.map((t) => ({ ...t })));
     expect(next.filter((t) => t.id !== "a")).toEqual(tasks.filter((t) => t.id !== "a").map((t) => ({ ...t })));
+  });
+});
+
+describe("mergeColumn", () => {
+  const { mergeColumn } = boardMove;
+  const base = [
+    { id: "a", status: "todo" as const, position: 1000, title: "A" },
+    { id: "b", status: "todo" as const, position: 2000, title: "B" },
+    { id: "c", status: "done" as const, position: 1000, title: "C" },
+  ];
+
+  it("replaces rows the server returned and keeps everything else", () => {
+    const merged = mergeColumn(base, [
+      { id: "c", status: "todo" as const, position: 1500, title: "C" },
+      { id: "b", status: "todo" as const, position: 2000, title: "B (server)" },
+    ]);
+    expect(merged.map((t) => `${t.id}:${t.status}:${t.position}:${t.title}`)).toEqual([
+      "a:todo:1000:A",
+      "b:todo:2000:B (server)",
+      "c:todo:1500:C",
+    ]);
+  });
+
+  it("appends rows the client has never seen and does not mutate the input", () => {
+    const merged = mergeColumn(base, [{ id: "z", status: "todo" as const, position: 3000, title: "Z" }]);
+    expect(merged.map((t) => t.id)).toEqual(["a", "b", "c", "z"]);
+    expect(base).toHaveLength(3);
   });
 });
