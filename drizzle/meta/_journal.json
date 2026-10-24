@@ -106,6 +106,13 @@
       "when": 1792845013607,
       "tag": "0014_append_order",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1792873592406,
+      "tag": "0015_lowercase_emails",
+      "breakpoints": true
     }
   ]
 }

@@ -21,7 +21,8 @@ describe("migration 0012 (multi-tenant) on a legacy database", () => {
       insert into users (id, name, email, password, role, is_deleted) values
         ('10000000-0000-4000-a000-000000000001', 'Owner', 'owner@x.test', 'h', 'owner', false),
         ('10000000-0000-4000-a000-000000000002', 'Client', 'client@x.test', 'h', 'client', false),
-        ('10000000-0000-4000-a000-000000000003', 'Gone', 'gone@x.test', 'h', 'client', true)
+        ('10000000-0000-4000-a000-000000000003', 'Gone', 'gone@x.test', 'h', 'client', true),
+        ('10000000-0000-4000-a000-000000000004', 'Mixed', ' Mixed@X.Test ', 'h', 'client', false)
     `);
     await db.execute(sql`
       insert into tasks (id, title, status, priority, assignee, reviewer, position, created_by) values
@@ -68,6 +69,7 @@ describe("migration 0012 (multi-tenant) on a legacy database", () => {
     expect(projectMembers).toEqual([
       { user_id: "10000000-0000-4000-a000-000000000001", role: "manager" },
       { user_id: "10000000-0000-4000-a000-000000000002", role: "client" },
+      { user_id: "10000000-0000-4000-a000-000000000004", role: "client" },
     ]);
   });
 
@@ -95,6 +97,11 @@ describe("migration 0012 (multi-tenant) on a legacy database", () => {
     expect(key.agency_id).toBe(DEFAULT_AGENCY);
     const [conversation] = await rows(db, sql`select agency_id from conversations`);
     expect(conversation.agency_id).toBe(DEFAULT_AGENCY);
+  });
+
+  it("lowercases and trims every stored email so sign-in matches the new normalized input", async () => {
+    const [row] = await rows(db, sql`select email from users where id = '10000000-0000-4000-a000-000000000004'`);
+    expect(row.email).toBe("mixed@x.test");
   });
 
   it("drops the single-tenant columns", async () => {

@@ -1,6 +1,6 @@
 # Runbook: moving production to agencies and projects
 
-Applies the multi-tenant schema (migrations `0012_multi_tenant`, `0013_drop_single_tenant_columns`, `0014_append_order`) to the live database and ships the matching app build. The schema change is one-way: `0013` drops `users.role`, `users.notification_prefs`, `users.last_digest_sent_at`, `tasks.assignee`, `tasks.reviewer` and `api_keys.role` after `0012` has copied what the new model needs.
+Applies the multi-tenant schema (migrations `0012_multi_tenant`, `0013_drop_single_tenant_columns`, `0014_append_order`, `0015_lowercase_emails`) to the live database and ships the matching app build. The schema change is one-way: `0013` drops `users.role`, `users.notification_prefs`, `users.last_digest_sent_at`, `tasks.assignee`, `tasks.reviewer` and `api_keys.role` after `0012` has copied what the new model needs.
 
 Run every command yourself, one at a time, and read its output before the next one. Nothing here is automated on purpose.
 
@@ -11,8 +11,9 @@ Run every command yourself, one at a time, and read its output before the next o
 | `0012_multi_tenant` | Creates `agencies`, `projects`, `agency_members`, `project_members`, `saved_views` and the new columns. Inserts the agency **Socket Agency** (`socket-agency`) and the project **Default Project** (`default`). Every task, API key and conversation is attached to them. Former owners become agency owners; every non-deleted user becomes a member of the default project (owners as managers, clients as clients). `tasks.team` is copied from the old `assignee`. Old `reviewer` values are archived as system `reviewer_changed` events with `metadata.migration = "0012_multi_tenant"`. Adds the five new CHECK constraints and the lookup indexes. Nothing is dropped. |
 | `0013_drop_single_tenant_columns` | Drops the six legacy columns listed above. |
 | `0014_append_order` | Adds a `seq` column to `chat_messages`, `comments` and `task_events`, renumbers existing rows by `(created_at, id)` and resets the sequences. |
+| `0015_lowercase_emails` | Lowercases and trims every stored email. The new app normalizes emails on sign-in and when adding members, so accounts stored as `Name@Example.com` would otherwise be locked out. Fails if two accounts differ only by case; see the pre-check below. |
 
-After the three run, `drizzle.__drizzle_migrations` holds 15 rows (`0000` through `0014`).
+After the four run, `drizzle.__drizzle_migrations` holds 16 rows (`0000` through `0015`).
 
 Old links keep working: `/tasks/<id>` redirects to `/socket-agency/default/tasks/<id>`, and `/` sends every signed-in user to `/socket-agency`.
 
@@ -51,6 +52,8 @@ SELECT count(*) AS users_with_reviewer FROM tasks WHERE reviewer IS NOT NULL;
 SELECT count(*) AS api_keys FROM api_keys;
 SELECT count(*) AS conversations FROM conversations;
 SELECT count(*) AS migrations FROM drizzle.__drizzle_migrations;   -- expect 12
+-- Must return no rows, or 0015 fails on the unique email constraint. Merge or delete the duplicates first.
+SELECT lower(trim(email)) AS email, count(*) FROM users GROUP BY 1 HAVING count(*) > 1;
 ```
 
 Keep the output; step 5 compares against it.
@@ -61,7 +64,7 @@ Keep the output; step 5 compares against it.
 DATABASE_URL="<mt-rehearsal connection string>" bunx drizzle-kit migrate
 ```
 
-Expected: three migrations applied, no errors. Then verify on the rehearsal branch:
+Expected: four migrations applied, no errors. Then verify on the rehearsal branch:
 
 ```sql
 SELECT count(*) FROM tasks WHERE project_id IS NULL;                         -- 0
@@ -71,7 +74,8 @@ SELECT role, count(*) FROM project_members GROUP BY role;                    -- 
 SELECT count(*) FROM task_events WHERE metadata->>'migration' = '0012_multi_tenant';  -- = users_with_reviewer above
 SELECT count(*) FROM api_keys WHERE agency_id IS NULL;                       -- 0
 SELECT count(*) FROM conversations WHERE agency_id IS NULL;                  -- 0
-SELECT count(*) FROM drizzle.__drizzle_migrations;                           -- 15
+SELECT count(*) FROM drizzle.__drizzle_migrations;                           -- 16
+SELECT count(*) FROM users WHERE email <> lower(trim(email));                -- 0
 SELECT count(*) FROM pg_constraint WHERE contype = 'c' AND connamespace = 'public'::regnamespace AND conname LIKE '%_check';  -- 10
 SELECT column_name FROM information_schema.columns WHERE table_name = 'users' AND column_name IN ('role', 'notification_prefs', 'last_digest_sent_at');  -- no rows
 SELECT column_name FROM information_schema.columns WHERE table_name = 'tasks' AND column_name IN ('assignee', 'reviewer');  -- no rows
