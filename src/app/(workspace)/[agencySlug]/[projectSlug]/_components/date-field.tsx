@@ -3,29 +3,13 @@
 import { useRef, useState } from "react";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { type DateSegments as Parts, segmentsToIso } from "@/lib/dates";
 import { cn } from "@/lib/utils";
-
-interface Parts {
-  year: string;
-  month: string;
-  day: string;
-}
 
 const split = (iso: string | null): Parts => {
   const [year = "", month = "", day = ""] = iso ? iso.split("-") : [];
   return { year, month, day };
 };
-
-/** `YYYY-MM-DD` when every segment forms a real calendar date, else null. */
-function toIso({ year, month, day }: Parts): string | null {
-  if (year.length !== 4 || month.length === 0 || day.length === 0) return null;
-  const y = Number(year);
-  const m = Number(month);
-  const d = Number(day);
-  const date = new Date(Date.UTC(y, m - 1, d));
-  if (date.getUTCFullYear() !== y || date.getUTCMonth() !== m - 1 || date.getUTCDate() !== d) return null;
-  return `${year}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-}
 
 /**
  * Three numeric segments (year, month, day) that commit an ISO date once they
@@ -57,12 +41,21 @@ export function DateField({
     const digits = raw.replace(/\D/g, "").slice(0, max);
     const nextParts = { ...parts, [key]: digits };
     setParts(nextParts);
-    const iso = toIso(nextParts);
+    commit(nextParts, "typing");
+    if (digits.length === max) next?.current?.focus();
+  }
+
+  function commit(candidate: Parts, stage: "typing" | "done") {
+    const iso = segmentsToIso(candidate, stage);
     if (iso && iso !== value) {
       setCommitted(iso);
       onChange(iso);
     }
-    if (digits.length === max) next?.current?.focus();
+  }
+
+  function leave(event: React.FocusEvent<HTMLDivElement>) {
+    if (event.currentTarget.contains(event.relatedTarget)) return;
+    commit(parts, "done");
   }
 
   function clear() {
@@ -78,6 +71,7 @@ export function DateField({
     <div
       role="group"
       aria-label={label}
+      onBlur={leave}
       className={cn(
         "flex h-7 items-center gap-0.5 rounded-lg border border-input px-1.5 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50",
         disabled && "opacity-50",

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDueDate, formatRelativeTime, isOverdue } from "@/lib/dates";
+import { formatDueDate, formatRelativeTime, isOverdue, segmentsToIso } from "@/lib/dates";
 
 const today = new Date("2026-10-24T15:00:00Z");
 
@@ -35,5 +35,23 @@ describe("formatRelativeTime", () => {
 
   it("falls back to a calendar date after a week", () => {
     expect(formatRelativeTime("2026-09-01T10:00:00Z", today)).toBe("Sep 1");
+  });
+});
+
+describe("segmentsToIso", () => {
+  it("waits for two digits in month and day while the person is still typing", () => {
+    expect(segmentsToIso({ year: "2026", month: "12", day: "1" }, "typing")).toBeNull();
+    expect(segmentsToIso({ year: "2026", month: "1", day: "15" }, "typing")).toBeNull();
+    expect(segmentsToIso({ year: "2026", month: "12", day: "15" }, "typing")).toBe("2026-12-15");
+  });
+
+  it("accepts single digits once the person has left the field", () => {
+    expect(segmentsToIso({ year: "2026", month: "3", day: "7" }, "done")).toBe("2026-03-07");
+  });
+
+  it("rejects dates that do not exist and incomplete years", () => {
+    expect(segmentsToIso({ year: "2026", month: "02", day: "30" }, "done")).toBeNull();
+    expect(segmentsToIso({ year: "202", month: "02", day: "03" }, "done")).toBeNull();
+    expect(segmentsToIso({ year: "2026", month: "", day: "03" }, "done")).toBeNull();
   });
 });

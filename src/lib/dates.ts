@@ -44,3 +44,25 @@ const longDateFormatter = new Intl.DateTimeFormat("en", { month: "short", day: "
 export function formatDate(iso: string | Date): string {
   return longDateFormatter.format(typeof iso === "string" ? new Date(iso) : iso);
 }
+
+export interface DateSegments {
+  year: string;
+  month: string;
+  day: string;
+}
+
+/**
+ * `YYYY-MM-DD` when the segments form a real calendar date, else null. While
+ * the person is typing, month and day need both digits, so that "1" on the way
+ * to "15" is not taken for the 1st; once they are done a single digit counts.
+ */
+export function segmentsToIso({ year, month, day }: DateSegments, stage: "typing" | "done"): string | null {
+  const shortest = stage === "typing" ? 2 : 1;
+  if (year.length !== 4 || month.length < shortest || day.length < shortest) return null;
+  const y = Number(year);
+  const m = Number(month);
+  const d = Number(day);
+  const date = new Date(Date.UTC(y, m - 1, d));
+  if (date.getUTCFullYear() !== y || date.getUTCMonth() !== m - 1 || date.getUTCDate() !== d) return null;
+  return `${year}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+}
