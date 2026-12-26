@@ -8,7 +8,7 @@ test("quick-add puts a task in the backlog and opens it from the toast", async (
   await ownerPage.goto(BOARD);
   await ownerPage.getByRole("button", { name: "New task" }).click();
   await ownerPage.getByLabel("Task title").fill(title);
-  await ownerPage.getByRole("button", { name: "Add" }).click();
+  await ownerPage.getByRole("button", { name: "Add", exact: true }).click();
   await expect(ownerPage.getByRole("region", { name: "Backlog" }).getByText(title)).toBeVisible();
 });
 

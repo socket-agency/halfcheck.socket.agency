@@ -8,7 +8,7 @@ test("a key is shown once, works against the MCP endpoint, and can be revoked", 
   const dialog = ownerPage.getByRole("dialog");
   await dialog.getByLabel("Name").fill(name);
   await dialog.getByRole("button", { name: "Create key" }).click();
-  const secret = await dialog.getByLabel("Key").inputValue();
+  const secret = await dialog.getByLabel("Key", { exact: true }).inputValue();
   expect(secret.length).toBeGreaterThan(20);
   await dialog.getByRole("button", { name: "Done" }).click();
   await expect(ownerPage.getByText(name)).toBeVisible();

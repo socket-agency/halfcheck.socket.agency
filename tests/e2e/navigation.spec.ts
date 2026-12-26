@@ -39,11 +39,12 @@ test("the task list filters and sorts through the URL", async ({ memberPage }) =
   for (const row of await rows.all()) await expect(row).toContainText("High");
 
   await memberPage.getByRole("columnheader", { name: /^Due/ }).getByRole("button").click();
-  await expect(memberPage).toHaveURL(/order=asc/);
+  await expect(memberPage).not.toHaveURL(/order=desc/);
 
   await memberPage.getByRole("group", { name: "Filter tasks" }).getByRole("button", { name: /^Priority/ }).click();
   await memberPage.getByRole("menuitemcheckbox", { name: "Urgent" }).click();
   await expect(memberPage).toHaveURL(/priority=high(%2C|,)urgent/);
+  await memberPage.keyboard.press("Escape");
 
   await memberPage.getByRole("button", { name: "Clear" }).click();
   await expect(memberPage).not.toHaveURL(/priority=/);

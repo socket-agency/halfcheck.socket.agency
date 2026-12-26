@@ -27,7 +27,7 @@ test("a client cannot drag or change status, and quick-adds into the backlog", a
   const title = `Client idea ${stamp()}`;
   await clientPage.getByRole("button", { name: "New task" }).click();
   await clientPage.getByLabel("Task title").fill(title);
-  await clientPage.getByRole("button", { name: "Add" }).click();
+  await clientPage.getByRole("button", { name: "Add", exact: true }).click();
   await expect(clientPage.getByRole("region", { name: "Backlog" }).getByText(title)).toBeVisible();
 
   await clientPage.getByRole("button", { name: new RegExp(`^${title}`) }).click();

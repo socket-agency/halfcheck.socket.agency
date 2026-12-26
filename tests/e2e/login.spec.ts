@@ -18,7 +18,7 @@ test("a wrong password keeps the visitor on the form with an error", async ({ pa
   await page.getByLabel("Email").fill(E2E_USERS.owner.email);
   await page.getByLabel("Password").fill("not-the-password");
   await page.getByRole("button", { name: /sign in/i }).click();
-  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.locator("form").getByRole("alert")).toBeVisible();
   await expect(page).toHaveURL(/\/login$/);
 });
 
