@@ -65,6 +65,7 @@ export function ProjectBoard({ initialTasks, initialTaskId = null }: { initialTa
   const visibleTasks = useMemo(() => applyTaskFilters(tasks, filters), [tasks, filters]);
   const selectedTaskId = selectedFromPath(pathname) ?? initialTaskId;
   const quickAddId = useId();
+  const dragContextId = useId();
   const [adding, setAdding] = useState(false);
   const [title, setTitle] = useState("");
   const [creating, setCreating] = useState(false);
@@ -215,6 +216,7 @@ export function ProjectBoard({ initialTasks, initialTaskId = null }: { initialTa
 
       <div className="min-h-0 flex-1 overflow-x-auto p-4 sm:p-6">
         <DndContext
+          id={dragContextId}
           sensors={sensors}
           collisionDetection={closestCorners}
           onDragStart={handleDragStart}
