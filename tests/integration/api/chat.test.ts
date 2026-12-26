@@ -1,8 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { simulateReadableStream } from "ai";
 import { POST as chat } from "@/app/api/chat/route";
-import { getConversation, listMessages } from "@/lib/data/conversations";
-import { ensureConversation } from "@/lib/data/conversations";
+import { appendMessage, ensureConversation, getConversation, listMessages } from "@/lib/data/conversations";
 import { listTasks } from "@/lib/data/tasks";
 import { EMPTY_FILTERS } from "@/lib/task-filters";
 import { chatLimiter } from "@/lib/rate-limit";
@@ -56,7 +55,11 @@ async function send(ws: Workspace, user: Workspace["owner"], body: Record<string
 /** Drains the SSE body and waits for the server-side `onFinish` work to land. */
 async function settle(response: Response, done: () => Promise<boolean>) {
   await response.text();
-  for (let i = 0; i < 50 && !(await done()); i++) await new Promise((r) => setTimeout(r, 20));
+  for (let i = 0; i < 50; i++) {
+    if (await done()) return;
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  throw new Error("The server-side work after the stream never reached the expected state.");
 }
 
 const lastCall = () => model.doStream.mock.calls.at(-1)![0];
@@ -115,6 +118,38 @@ describe("POST /api/chat", () => {
 
     const roles = lastCall().prompt.map((m: { role: string }) => m.role);
     expect(roles).toEqual(["system", "user", "assistant", "user"]);
+  });
+
+  it("stores every assistant reply under its own id, in every conversation", async () => {
+    const ws = await createWorkspace();
+    const otherChat = "40000000-0000-4000-a000-000000000002";
+    model.doGenerate.mockImplementation(titleReply);
+    model.doStream.mockImplementation(textReply("one"));
+    await settle(await send(ws, ws.owner, { message: userMessage("first") }), async () => (await listMessages(CHAT_ID)).length === 2);
+    model.doStream.mockImplementation(textReply("two"));
+    await settle(await send(ws, ws.owner, { id: otherChat, message: userMessage("second") }), async () => (await listMessages(otherChat)).length === 2);
+
+    const replies = [...(await listMessages(CHAT_ID)), ...(await listMessages(otherChat))].filter((m) => m.role === "assistant");
+    expect(replies).toHaveLength(2);
+    expect(replies.every((m) => m.id.length > 0)).toBe(true);
+    expect(new Set(replies.map((m) => m.id)).size).toBe(2);
+  });
+
+  it("keeps answering after a reply that was cut off in the middle of a tool call", async () => {
+    const ws = await createWorkspace();
+    await ensureConversation(CHAT_ID, ws.agency.id, ws.owner.id);
+    await appendMessage(CHAT_ID, { id: "m-1", role: "user", parts: [{ type: "text", text: "first" }] });
+    await appendMessage(CHAT_ID, {
+      id: "cut-off-reply",
+      role: "assistant",
+      parts: [{ type: "tool-listTasks", toolCallId: "call-9", state: "input-available", input: {} }],
+    });
+    model.doStream.mockImplementation(textReply("still here"));
+    model.doGenerate.mockImplementation(titleReply);
+
+    const response = await send(ws, ws.owner, { message: userMessage("second", "m-2") });
+    expect(response.status).toBe(200);
+    await settle(response, async () => JSON.stringify(await listMessages(CHAT_ID)).includes("still here"));
   });
 
   it("retrying a turn feeds the user message once and replaces the failed reply", async () => {

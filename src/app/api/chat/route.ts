@@ -57,7 +57,7 @@ export async function POST(request: Request) {
   const result = streamText({
     model: getModel("chat"),
     system: getSystemPrompt(ctx),
-    messages: await convertToModelMessages(messages),
+    messages: await convertToModelMessages(messages, { ignoreIncompleteToolCalls: true }),
     tools: getTools(ctx),
     stopWhen: stepCountIs(5),
     maxOutputTokens: 4096,
@@ -65,7 +65,9 @@ export async function POST(request: Request) {
 
   return result.toUIMessageStreamResponse({
     originalMessages: messages,
-    onFinish: async ({ responseMessage }) => {
+    generateMessageId: () => crypto.randomUUID(),
+    onFinish: async ({ responseMessage, isAborted }) => {
+      if (isAborted) return;
       try {
         await appendMessage(id, { id: responseMessage.id, role: responseMessage.role, parts: responseMessage.parts });
         if (needsTitle) {
