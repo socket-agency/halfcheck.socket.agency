@@ -174,6 +174,25 @@ describe("listAgencyPeople", () => {
   });
 });
 
+describe("listAgencyPeople with project-only teammates", () => {
+  it("lists managers and contributors who belong to a single project among the agency team", async () => {
+    const { agency, project } = await createWorkspace();
+    const contributor = await createUser({ name: "Zed contributor" });
+    const manager = await createUser({ name: "Zoe manager" });
+    await addProjectMemberRow(project.id, contributor.id, "contributor");
+    await addProjectMemberRow(project.id, manager.id, "manager");
+
+    const people = await membersData.listAgencyPeople(agency.id);
+    expect(people.agencyTeam.map((p) => [p.name, p.role])).toEqual(
+      expect.arrayContaining([
+        ["Zed contributor", "contributor"],
+        ["Zoe manager", "manager"],
+      ]),
+    );
+    expect(people.clients.map((p) => p.name)).not.toContain("Zed contributor");
+  });
+});
+
 describe("listAgencyPeople limited to projects", () => {
   it("keeps all staff but only the clients of the given projects", async () => {
     const { agency, project, owner, member, client } = await createWorkspace();

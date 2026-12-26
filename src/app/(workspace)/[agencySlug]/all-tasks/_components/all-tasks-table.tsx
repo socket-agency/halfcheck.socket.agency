@@ -128,14 +128,15 @@ export function AllTasksTable({ agencySlug, initialTasks, people, projects }: Pr
         id: "assignee",
         header: "Assignee",
         cell: ({ getValue }) => {
-          const person = getValue() ? personById.get(getValue()!) : undefined;
+          const assignedTo = getValue();
+          const person = assignedTo ? personById.get(assignedTo) : undefined;
           return person ? (
             <span className="flex items-center gap-2">
               <UserAvatar name={person.name} avatarUrl={person.avatarUrl} size="sm" />
               <span className="truncate">{person.name}</span>
             </span>
           ) : (
-            <span className="text-muted-foreground">Unassigned</span>
+            <span className="text-muted-foreground">{assignedTo ? "No longer on the team" : "Unassigned"}</span>
           );
         },
       }),

@@ -218,36 +218,40 @@ export async function removeProjectMember(projectId: string, userId: string): Pr
   return removed !== undefined;
 }
 
-/** Everyone who can hold a task in the agency: staff, plus each client of any of its projects. */
+/** Everyone who can hold a task in the agency: staff, plus each member of any of its projects. */
 export async function listAgencyPeople(
   agencyId: string,
   projectIds?: string[],
 ): Promise<{ agencyTeam: Person[]; clients: Person[] }> {
-  const clientScope = projectIds
+  const projectScope = projectIds
     ? projectIds.length > 0
       ? inArray(projects.id, projectIds)
       : sql`false`
     : eq(projects.agencyId, agencyId);
-  const [staff, clientRows] = await Promise.all([
+  const [staff, projectRows] = await Promise.all([
     db
       .select({ ...publicUserColumns, agencyRole: agencyMembers.role })
       .from(agencyMembers)
       .innerJoin(users, eq(agencyMembers.userId, users.id))
       .where(and(eq(agencyMembers.agencyId, agencyId), liveUser)),
     db
-      .select(publicUserColumns)
+      .select({ ...publicUserColumns, projectRole: projectMembers.role })
       .from(projectMembers)
       .innerJoin(projects, eq(projectMembers.projectId, projects.id))
       .innerJoin(users, eq(projectMembers.userId, users.id))
-      .where(and(clientScope, eq(projectMembers.role, "client"), liveUser)),
+      .where(and(projectScope, liveUser)),
   ]);
 
   const people = new Map<string, Person>();
   for (const { agencyRole, ...user } of staff) {
     people.set(user.id, { ...user, role: effectiveRole({ agencyRole, projectRole: null })! });
   }
-  for (const user of clientRows) {
-    if (!people.has(user.id)) people.set(user.id, { ...user, role: "client" });
+  // Someone on several projects is listed once, under the widest role held.
+  for (const { projectRole, ...user } of projectRows) {
+    const known = people.get(user.id);
+    if (!known || (known.role === "client" && projectRole !== "client")) {
+      people.set(user.id, { ...user, role: effectiveRole({ agencyRole: null, projectRole })! });
+    }
   }
 
   const sorted = [...people.values()].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
