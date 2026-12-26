@@ -46,6 +46,12 @@ export async function resolveOrCreateUser(
     if (existing.isDeleted) {
       throw new DataError("conflict", `The account for ${input.email} has been deactivated`);
     }
+    if (input.name || input.password) {
+      throw new DataError(
+        "conflict",
+        `An account for ${input.email} already exists, so the name and password were not used. Add it as an existing account, and only if you know who holds it.`,
+      );
+    }
     return { user: existing, created: false };
   }
   if (!input.name || !input.password) {

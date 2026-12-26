@@ -45,6 +45,22 @@ describe("agency members API", () => {
     expect(await db.select().from(users).where(eq(users.email, "nobody@x.test"))).toEqual([]);
   });
 
+  it("refuses to attach an existing account when the caller meant to create it with a password", async () => {
+    const ws = await createWorkspace();
+    const claimed = await createUser({ email: "newhire@x.test" });
+    const response = await addAgencyMember(
+      jsonRequest("/x", {
+        method: "POST",
+        cookie: await cookieFor(ws.owner),
+        body: { email: "newhire@x.test", role: "member", name: "New Hire", password: "chosen-by-owner" },
+      }),
+      agencyParams(ws),
+    );
+    expect(response.status).toBe(409);
+    expect((await response.json()).error).toContain("already exists");
+    expect(await db.select().from(agencyMembers).where(eq(agencyMembers.userId, claimed.id))).toEqual([]);
+  });
+
   it("refuses membership changes from non-owners", async () => {
     const ws = await createWorkspace();
     const body = { email: "x@x.test", role: "member", name: "X", password: "12345678" };
