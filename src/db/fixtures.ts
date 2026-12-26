@@ -1,4 +1,4 @@
-import { sql } from "drizzle-orm";
+import { notInArray, sql } from "drizzle-orm";
 import { apiKeyPrefix, hashApiKey } from "@/lib/api-keys";
 import { hashPassword } from "@/lib/password";
 import type { Db } from "@/db";
@@ -51,6 +51,27 @@ function memoizedHash(password: string): Promise<string> {
     passwordHashes.set(password, pending);
   }
   return pending;
+}
+
+/**
+ * Guards the wipe that precedes seeding. A database that holds accounts other
+ * than the seeded fixtures is somebody's real data, so wiping it needs the
+ * caller to name its host explicitly.
+ */
+export async function assertSafeToWipe(
+  db: Db,
+  target: { databaseHost: string; confirmedHost?: string },
+): Promise<void> {
+  const fixtureEmails = Object.values(FIXTURE_USERS).map((user) => user.email);
+  const [row] = await db
+    .select({ others: sql<number>`count(*)::int` })
+    .from(users)
+    .where(notInArray(users.email, fixtureEmails));
+  if (row.others === 0 || target.confirmedHost === target.databaseHost) return;
+  throw new Error(
+    `Refusing to wipe ${target.databaseHost}: it holds ${row.others} account${row.others === 1 ? "" : "s"} that the seed did not create.\n` +
+      `If this really is a throwaway database, run the seed again with --wipe=${target.databaseHost}`,
+  );
 }
 
 /** Empties every table in the public schema; keeps structure and migrations. */

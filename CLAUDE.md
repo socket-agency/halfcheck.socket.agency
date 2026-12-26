@@ -47,7 +47,7 @@ Multi-tenant kanban boards for agencies. An account can belong to many agencies;
 - `just dev` / `bun dev`
 - `just ci` = `typecheck`, `lint`, `test`, `build`
 - `just test-e2e` (needs `DATABASE_URL_TEST`)
-- `just db-generate`, `just db-migrate`, `just db-seed` (seed truncates everything; refuses in production)
+- `just db-generate`, `just db-migrate`, `just db-seed` (seed truncates everything; refuses in production and on a database with real accounts unless `--wipe=<host>` names it)
 
 ## Environment Variables
 `DATABASE_URL`, `JWT_SECRET`, `ANTHROPIC_API_KEY`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` are required; `BLOB_READ_WRITE_TOKEN`, `NEXT_PUBLIC_APP_URL`, `DATABASE_URL_TEST` are optional.

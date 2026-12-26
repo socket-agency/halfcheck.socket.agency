@@ -111,7 +111,7 @@ bunx drizzle-kit migrate
 
 ### 4. Seed the database (optional)
 
-Creates two agencies, three projects and sample tasks. The seed truncates every table first and refuses to run with `NODE_ENV=production`.
+Creates two agencies, three projects and sample tasks. The seed truncates every table first. It refuses to run with `NODE_ENV=production`, and it refuses a database that holds accounts other than the seeded ones unless you pass `--wipe=<database host>`.
 
 ```bash
 bun run src/db/seed.ts

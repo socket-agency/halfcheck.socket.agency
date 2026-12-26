@@ -11,7 +11,7 @@ import {
   tasks,
   users,
 } from "@/db/schema";
-import { FIXTURE_API_KEY, FIXTURE_USERS, seedFixtures, type SeededFixtures } from "@/db/fixtures";
+import { assertSafeToWipe, FIXTURE_API_KEY, FIXTURE_USERS, seedFixtures, type SeededFixtures } from "@/db/fixtures";
 import { hashApiKey } from "@/lib/api-keys";
 import { verifyPassword } from "@/lib/password";
 import { pgErrorCode } from "@/lib/http";
@@ -148,5 +148,22 @@ describe("seedFixtures", () => {
         role: "superuser" as never,
       }),
     ).rejects.toSatisfy((err: unknown) => pgErrorCode(err) === "23514");
+  });
+});
+
+describe("assertSafeToWipe", () => {
+  const host = "ep-real.neon.example";
+
+  it("allows wiping an empty database and one that holds only seeded accounts", async () => {
+    await expect(assertSafeToWipe(db, { databaseHost: host })).resolves.toBeUndefined();
+    await seedFixtures(db);
+    await expect(assertSafeToWipe(db, { databaseHost: host })).resolves.toBeUndefined();
+  });
+
+  it("refuses to wipe a database with other accounts unless its host is named", async () => {
+    await db.insert(users).values({ name: "Real Person", email: "real@customer.example", password: "h" });
+    await expect(assertSafeToWipe(db, { databaseHost: host })).rejects.toThrow(/1 account[\s\S]*--wipe=ep-real\.neon\.example/);
+    await expect(assertSafeToWipe(db, { databaseHost: host, confirmedHost: "another-host" })).rejects.toThrow();
+    await expect(assertSafeToWipe(db, { databaseHost: host, confirmedHost: host })).resolves.toBeUndefined();
   });
 });
