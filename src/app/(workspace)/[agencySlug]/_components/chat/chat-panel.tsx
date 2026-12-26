@@ -126,7 +126,11 @@ export function ChatPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
             agencySlug={agency.slug}
             projectSlug={projectSlug}
             projectName={project?.name}
-            onFinished={() => void history.refresh()}
+            onFinished={(messages) => {
+              // The sheet unmounts when closed; keeping the transcript here lets it reopen where it was.
+              setChat((current) => (current.id === chat.id ? { ...current, messages } : current));
+              void history.refresh();
+            }}
             footer={
               saved ? (
                 confirmDelete ? (
@@ -174,7 +178,7 @@ function Conversation({
   agencySlug: string;
   projectSlug: string | undefined;
   projectName: string | undefined;
-  onFinished: () => void;
+  onFinished: (messages: UIMessage[]) => void;
   footer: React.ReactNode;
 }) {
   const transport = useMemo(
@@ -192,7 +196,7 @@ function Conversation({
     id: chat.id,
     messages: chat.messages,
     transport,
-    onFinish: onFinished,
+    onFinish: ({ messages: finished }) => onFinished(finished),
   });
   const [input, setInput] = useState("");
   const bottomRef = useRef<HTMLDivElement>(null);
