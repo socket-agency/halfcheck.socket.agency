@@ -32,7 +32,9 @@ describe("migration 0012 (multi-tenant) on a legacy database", () => {
     `);
     await db.execute(sql`
       insert into api_keys (user_id, name, key_hash, key_prefix, role)
-      values ('10000000-0000-4000-a000-000000000001', 'k', 'hash', 'sk_live_prefix', 'owner')
+      values
+        ('10000000-0000-4000-a000-000000000001', 'k', 'hash', 'sk_live_prefix', 'owner'),
+        ('10000000-0000-4000-a000-000000000001', 'lent to a client', 'hash-2', 'sk_live_lent', 'client')
     `);
     await db.execute(sql`
       insert into conversations (id, user_id) values ('conv-1', '10000000-0000-4000-a000-000000000001')
@@ -90,6 +92,11 @@ describe("migration 0012 (multi-tenant) on a legacy database", () => {
       expect((event.metadata as Row).migration).toBe("0012_multi_tenant");
     }
     expect(events.map((e) => e.old_value)).toEqual(["client", "agency"]);
+  });
+
+  it("removes keys whose stored role was narrower than their holder's, instead of widening them", async () => {
+    const keys = await rows(db, sql`select name from api_keys`);
+    expect(keys.map((k) => k.name)).toEqual(["k"]);
   });
 
   it("scopes api keys and conversations to the default agency", async () => {

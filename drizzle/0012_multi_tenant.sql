@@ -131,6 +131,11 @@ UPDATE "tasks" SET "project_id" = '00000000-0000-4000-a000-000000000002' WHERE "
 --> statement-breakpoint
 UPDATE "tasks" SET "team" = "assignee";
 --> statement-breakpoint
+-- A key now acts with the access of the account holding it. A key whose stored
+-- role differed from that account's role would silently gain or lose rights,
+-- so such keys are removed and have to be issued again.
+DELETE FROM "api_keys" AS k USING "users" AS u WHERE u."id" = k."user_id" AND k."role" <> u."role";
+--> statement-breakpoint
 UPDATE "api_keys" SET "agency_id" = '00000000-0000-4000-a000-000000000001' WHERE "agency_id" IS NULL;
 --> statement-breakpoint
 UPDATE "conversations" SET "agency_id" = '00000000-0000-4000-a000-000000000001' WHERE "agency_id" IS NULL;

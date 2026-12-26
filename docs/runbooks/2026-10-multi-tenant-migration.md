@@ -54,6 +54,11 @@ SELECT count(*) AS conversations FROM conversations;
 SELECT count(*) AS migrations FROM drizzle.__drizzle_migrations;   -- expect 12
 -- Must return no rows, or 0015 fails on the unique email constraint. Merge or delete the duplicates first.
 SELECT lower(trim(email)) AS email, count(*) FROM users GROUP BY 1 HAVING count(*) > 1;
+-- Must return no rows, or 0012 fails on the new unique constraint for attachment addresses. Delete the duplicate rows first.
+SELECT url, count(*) FROM attachments GROUP BY url HAVING count(*) > 1;
+-- Keys listed here are deleted by 0012, because a key now acts with the access of the account holding it.
+-- Tell whoever uses them that they need a new key after the cut-over.
+SELECT k.name, k.key_prefix, k.role AS key_role, u.role AS holder_role FROM api_keys k JOIN users u ON u.id = k.user_id WHERE k.role <> u.role;
 ```
 
 Keep the output; step 5 compares against it.
@@ -102,9 +107,10 @@ neonctl branches delete mt-rehearsal
 Build first without taking traffic, then migrate, then promote. Order matters: the old build cannot run on the new schema and the new build cannot run on the old one.
 
 ```bash
-git push origin main
 vercel deploy --prod --skip-domain
 ```
+
+This deploys the local checkout. Do not push to `main` yet: if the Vercel project is connected to the Git repository, a push would promote the new build onto the old schema.
 
 Note the deployment URL it prints. Then migrate production:
 
@@ -116,6 +122,12 @@ Then promote the deployment:
 
 ```bash
 vercel promote <deployment-url>
+```
+
+Only now publish the commits:
+
+```bash
+git push origin main
 ```
 
 ## 5. Verify production
