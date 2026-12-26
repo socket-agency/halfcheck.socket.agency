@@ -11,7 +11,7 @@ export function NotFoundView({ homeHref = "/" }: { homeHref?: string }) {
         <p className="mt-2 text-sm text-muted-foreground">
           The link may be wrong, or this page belongs to a workspace you are not part of.
         </p>
-        <Button variant="outline" className="mt-6" render={<Link href={homeHref} />}>
+        <Button variant="outline" className="mt-6" nativeButton={false} render={<Link href={homeHref} />}>
           Back to your workspace
         </Button>
       </div>

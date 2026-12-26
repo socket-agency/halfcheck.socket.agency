@@ -172,7 +172,7 @@ export function TaskAttachments({
               {expanded.filename} ({formatSize(expanded.size)})
             </span>
             <span className="flex shrink-0 items-center gap-1">
-              <Button variant="ghost" size="xs" render={<a href={attachmentFileUrl(scope, taskId, expanded.id)} download={expanded.filename} />}>
+              <Button variant="ghost" size="xs" nativeButton={false} render={<a href={attachmentFileUrl(scope, taskId, expanded.id)} download={expanded.filename} />}>
                 <Download aria-hidden data-icon="inline-start" />
                 Download
               </Button>

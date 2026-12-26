@@ -19,7 +19,7 @@ export function AccessDenied({
         <p className="mt-2 text-sm text-muted-foreground">
           Only {who} can open {what}. Ask an owner of the agency if you need it.
         </p>
-        <Button variant="outline" className="mt-6" render={<Link href={`/${agencySlug}`} />}>
+        <Button variant="outline" className="mt-6" nativeButton={false} render={<Link href={`/${agencySlug}`} />}>
           Back to the agency
         </Button>
       </div>
