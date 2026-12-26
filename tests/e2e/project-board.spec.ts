@@ -73,4 +73,8 @@ test("a task deep link opens its dialog, the wrong project is a 404, and legacy 
 
   await ownerPage.goto(`/tasks/${taskId}`);
   await expect(ownerPage).toHaveURL(new RegExp(`/acme/website-redesign/tasks/${taskId}$`));
+
+  await ownerPage.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+  await expect(ownerPage).toHaveURL(/\/acme\/website-redesign$/);
+  await expect(ownerPage.getByRole("dialog")).toHaveCount(0);
 });

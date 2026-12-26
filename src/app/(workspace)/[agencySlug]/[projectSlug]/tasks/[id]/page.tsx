@@ -26,5 +26,5 @@ export default async function TaskPage({
   ]);
   if (!task) notFound();
 
-  return <ProjectBoard initialTasks={tasks} initialTaskId={id} />;
+  return <ProjectBoard initialTasks={tasks} />;
 }

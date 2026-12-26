@@ -54,7 +54,7 @@ function targetOf(over: DragEndEvent["over"]): { status: TaskStatus; overTaskId:
   return task ? { status: task.status, overTaskId: task.id } : null;
 }
 
-export function ProjectBoard({ initialTasks, initialTaskId = null }: { initialTasks: Task[]; initialTaskId?: string | null }) {
+export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
   const { scope, project, role, people } = useProject();
   const { tasks, error, refresh, createTask, moveTask, replaceTask, removeTask } = useTasks(scope, initialTasks);
   const pathname = usePathname();
@@ -63,7 +63,7 @@ export function ProjectBoard({ initialTasks, initialTaskId = null }: { initialTa
   const filters = useMemo(() => parseTaskFilters(searchParams), [searchParams]);
   const filtered = hasActiveFilters(filters);
   const visibleTasks = useMemo(() => applyTaskFilters(tasks, filters), [tasks, filters]);
-  const selectedTaskId = selectedFromPath(pathname) ?? initialTaskId;
+  const selectedTaskId = selectedFromPath(pathname);
   const quickAddId = useId();
   const dragContextId = useId();
   const [adding, setAdding] = useState(false);
