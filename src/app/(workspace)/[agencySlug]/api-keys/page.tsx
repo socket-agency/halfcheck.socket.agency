@@ -1,7 +1,10 @@
+import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { listApiKeys } from "@/lib/data/api-keys";
+import { env } from "@/lib/env";
 import { canManageApiKeys } from "@/lib/permissions";
+import { requestOrigin } from "@/lib/request-origin";
 import { getWorkspace } from "@/lib/workspace";
 import { AccessDenied } from "../_components/access-denied";
 import { ApiKeysPanel } from "./_components/api-keys-panel";
@@ -16,6 +19,7 @@ export default async function ApiKeysPage({ params }: { params: Promise<{ agency
     return <AccessDenied agencySlug={ws.agency.slug} what="API keys" who="agency staff, or clients when the agency allows it," />;
   }
 
-  const keys = await listApiKeys(ws.agency.id, user.id);
-  return <ApiKeysPanel agencySlug={ws.agency.slug} initialKeys={keys} />;
+  const [keys, requestHeaders] = await Promise.all([listApiKeys(ws.agency.id, user.id), headers()]);
+  const mcpUrl = `${requestOrigin(requestHeaders, env.NEXT_PUBLIC_APP_URL)}/api/mcp`;
+  return <ApiKeysPanel agencySlug={ws.agency.slug} initialKeys={keys} mcpUrl={mcpUrl} />;
 }

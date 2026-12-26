@@ -59,11 +59,18 @@ function CopyButton({ value, label }: { value: string; label: string }) {
   );
 }
 
-export function ApiKeysPanel({ agencySlug, initialKeys }: { agencySlug: string; initialKeys: PublicApiKey[] }) {
+export function ApiKeysPanel({
+  agencySlug,
+  initialKeys,
+  mcpUrl,
+}: {
+  agencySlug: string;
+  initialKeys: PublicApiKey[];
+  mcpUrl: string;
+}) {
   const [keys, setKeys] = useState(initialKeys);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
-  const mcpUrl = typeof window === "undefined" ? "/api/mcp" : `${window.location.origin}/api/mcp`;
 
   async function revoke(key: PublicApiKey) {
     setBusyId(key.id);
