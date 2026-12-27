@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { eq } from "drizzle-orm";
+import { eq, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { agencyMembers, invites, projectMembers, users } from "@/db/schema";
 import { POST as acceptInvite } from "@/app/api/invites/accept/route";
@@ -142,6 +142,49 @@ describe("accepting an invite", () => {
 
     await db.delete(projectMembers).where(eq(projectMembers.userId, manager.id));
     expect((await accept({ token, name: "Dave", password: "dave-own-secret" })).status).toBe(404);
+  });
+
+  it("joins every place that the new person was invited to, from whichever link they open first", async () => {
+    const ws = await createWorkspace();
+    const other = await createWorkspace();
+    const first = await createInvite({ email: "carol@x.test", agencyId: ws.agency.id, projectId: ws.project.id, role: "client", invitedBy: ws.owner.id });
+    const second = await createInvite({ email: "carol@x.test", agencyId: other.agency.id, projectId: null, role: "member", invitedBy: other.owner.id });
+
+    const response = await accept({ token: first.token, name: "Carol", password: "carol-own-secret" });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ next: `/${ws.agency.slug}/${ws.project.slug}` });
+
+    const [carol] = await db.select().from(users).where(eq(users.email, "carol@x.test"));
+    expect(await db.select().from(projectMembers).where(eq(projectMembers.userId, carol.id))).toMatchObject([
+      { projectId: ws.project.id, role: "client" },
+    ]);
+    expect(await db.select().from(agencyMembers).where(eq(agencyMembers.userId, carol.id))).toMatchObject([
+      { agencyId: other.agency.id, role: "member" },
+    ]);
+    expect((await db.select().from(invites)).every((row) => row.acceptedAt !== null)).toBe(true);
+    expect(await findPendingInvite(second.token)).toBeNull();
+  });
+
+  it("joins nothing through another link that is expired, sent by someone who lost the right, or addressed to someone else", async () => {
+    const ws = await createWorkspace();
+    const expiredPlace = await createWorkspace();
+    const orphanedPlace = await createWorkspace();
+    const strangerPlace = await createWorkspace();
+    const opened = await agencyInvite(ws, "carol@x.test");
+    const expired = await agencyInvite(expiredPlace, "carol@x.test");
+    await db.update(invites).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(invites.id, expired.invite.id));
+    const orphaned = await createInvite({ email: "carol@x.test", agencyId: orphanedPlace.agency.id, projectId: null, role: "owner", invitedBy: orphanedPlace.member.id });
+    const stranger = await agencyInvite(strangerPlace, "dave@x.test");
+
+    expect((await accept({ token: opened.token, name: "Carol", password: "carol-own-secret" })).status).toBe(200);
+
+    const [carol] = await db.select().from(users).where(eq(users.email, "carol@x.test"));
+    expect((await db.select().from(agencyMembers).where(eq(agencyMembers.userId, carol.id))).map((row) => row.agencyId)).toEqual([
+      ws.agency.id,
+    ]);
+    const untouched = await db.select().from(invites).where(isNull(invites.acceptedAt));
+    expect(untouched.map((row) => row.id).sort()).toEqual([expired.invite.id, orphaned.invite.id, stranger.invite.id].sort());
+    expect(await findPendingInvite(stranger.token)).not.toBeNull();
   });
 
   it("refuses a link for an account that was deactivated", async () => {

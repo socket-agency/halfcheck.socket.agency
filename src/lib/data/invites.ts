@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { and, eq, gt, isNull, ne } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, ne } from "drizzle-orm";
 import { db, type Executor } from "@/db";
 import {
   agencies,
@@ -131,6 +131,51 @@ async function senderMayStillAdd(invite: Pick<Invite, "invitedBy" | "agencyId" |
   return manager !== undefined;
 }
 
+/** Adds the person to the place that an invite names. False for a role that does not fit the place. */
+async function giveMembership(invite: Invite, userId: string, executor: Executor): Promise<boolean> {
+  if (invite.projectId) {
+    if (!(projectRoles as readonly string[]).includes(invite.role)) return false;
+    await executor
+      .insert(projectMembers)
+      .values({ projectId: invite.projectId, userId, role: invite.role as ProjectRole })
+      .onConflictDoNothing();
+    return true;
+  }
+  if (!(agencyRoles as readonly string[]).includes(invite.role)) return false;
+  await executor
+    .insert(agencyMembers)
+    .values({ agencyId: invite.agencyId, userId, role: invite.role as AgencyRole })
+    .onConflictDoNothing();
+  return true;
+}
+
+/**
+ * Opening one link proves control of the address, and that proof covers every
+ * other working link sent to it. Without this, the first link would create
+ * the account and leave the others with nothing to set up. Links that another
+ * request holds at this moment are skipped, not waited for.
+ */
+async function useOtherInvites(opened: Invite, userId: string, executor: Executor): Promise<void> {
+  const others = await executor
+    .select()
+    .from(invites)
+    .where(
+      and(
+        eq(invites.email, opened.email),
+        ne(invites.id, opened.id),
+        isNull(invites.acceptedAt),
+        gt(invites.expiresAt, new Date()),
+      ),
+    )
+    .for("update", { skipLocked: true });
+
+  const used: string[] = [];
+  for (const other of others) {
+    if ((await senderMayStillAdd(other, executor)) && (await giveMembership(other, userId, executor))) used.push(other.id);
+  }
+  if (used.length > 0) await executor.update(invites).set({ acceptedAt: new Date() }).where(inArray(invites.id, used));
+}
+
 const usable = (token: string) =>
   and(eq(invites.tokenHash, hashInviteToken(token)), isNull(invites.acceptedAt), gt(invites.expiresAt, new Date()));
 
@@ -186,7 +231,8 @@ export interface AcceptedInvite {
 }
 
 /**
- * Uses the link up, creates the account and gives the membership. Holding the
+ * Uses the link up, creates the account and gives the membership, here and in
+ * every other place that the address has a working invite to. Holding the
  * link proves control of the address, so the new person chooses their own
  * name and password here; nobody else ever sets them. The link never joins an
  * account that already exists: that account is added directly, by its email.
@@ -208,23 +254,13 @@ export async function acceptInvite(token: string, account: { name: string; passw
       }
       const user = await createUser({ name: account.name, email: invite.email, password: account.password }, tx);
 
-      const [agency] = await tx.select({ slug: agencies.slug }).from(agencies).where(eq(agencies.id, invite.agencyId)).limit(1);
-      if (invite.projectId) {
-        if (!(projectRoles as readonly string[]).includes(invite.role)) throw new DataError("invalid", INVALID_LINK);
-        await tx
-          .insert(projectMembers)
-          .values({ projectId: invite.projectId, userId: user.id, role: invite.role as ProjectRole })
-          .onConflictDoNothing();
-        const [project] = await tx.select({ slug: projects.slug }).from(projects).where(eq(projects.id, invite.projectId)).limit(1);
-        return { user, landingPath: `/${agency.slug}/${project.slug}` };
-      }
+      if (!(await giveMembership(invite, user.id, tx))) throw new DataError("invalid", INVALID_LINK);
+      await useOtherInvites(invite, user.id, tx);
 
-      if (!(agencyRoles as readonly string[]).includes(invite.role)) throw new DataError("invalid", INVALID_LINK);
-      await tx
-        .insert(agencyMembers)
-        .values({ agencyId: invite.agencyId, userId: user.id, role: invite.role as AgencyRole })
-        .onConflictDoNothing();
-      return { user, landingPath: `/${agency.slug}` };
+      const [agency] = await tx.select({ slug: agencies.slug }).from(agencies).where(eq(agencies.id, invite.agencyId)).limit(1);
+      if (!invite.projectId) return { user, landingPath: `/${agency.slug}` };
+      const [project] = await tx.select({ slug: projects.slug }).from(projects).where(eq(projects.id, invite.projectId)).limit(1);
+      return { user, landingPath: `/${agency.slug}/${project.slug}` };
     });
   } catch (err) {
     if (isUniqueViolation(err)) {
