@@ -78,3 +78,21 @@ test("a task deep link opens its dialog, the wrong project is a 404, and legacy 
   await expect(ownerPage).toHaveURL(/\/acme\/website-redesign$/);
   await expect(ownerPage.getByRole("dialog")).toHaveCount(0);
 });
+
+test("a card can be dropped into an empty column that sits next to a column with cards", async ({ ownerPage }) => {
+  await ownerPage.goto(`${BOARD}?priority=medium`);
+  const todo = ownerPage.getByRole("region", { name: "To Do" });
+  const inProgress = ownerPage.getByRole("region", { name: "In Progress" });
+  await expect(inProgress).toContainText("No matches");
+  await expect(ownerPage.getByRole("region", { name: "In Review" })).toContainText("Review login page design");
+
+  const card = todo.getByRole("listitem").filter({ hasText: "Decide on brand colors" });
+  await dragTo(ownerPage, card, inProgress.getByRole("list"), { y: 40 });
+  await expect(inProgress).toContainText("Decide on brand colors");
+  await ownerPage.reload();
+  await expect(ownerPage.getByRole("region", { name: "In Progress" })).toContainText("Decide on brand colors");
+
+  const moved = ownerPage.getByRole("region", { name: "In Progress" }).getByRole("listitem").filter({ hasText: "Decide on brand colors" });
+  await dragTo(ownerPage, moved, ownerPage.getByRole("region", { name: "To Do" }).getByRole("list"), { y: 40 });
+  await expect(ownerPage.getByRole("region", { name: "To Do" })).toContainText("Decide on brand colors");
+});

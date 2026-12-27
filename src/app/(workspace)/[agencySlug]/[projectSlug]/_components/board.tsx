@@ -7,7 +7,6 @@ import {
   DragOverlay,
   KeyboardSensor,
   PointerSensor,
-  closestCorners,
   useSensor,
   useSensors,
   type DragEndEvent,
@@ -22,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useTasks } from "@/hooks/use-tasks";
 import { taskPageUrl } from "@/lib/api-paths";
+import { boardCollision } from "@/lib/board-collision";
 import { computeMove } from "@/lib/board-move";
 import { canReorder } from "@/lib/permissions";
 import {
@@ -218,7 +218,7 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
         <DndContext
           id={dragContextId}
           sensors={sensors}
-          collisionDetection={closestCorners}
+          collisionDetection={boardCollision}
           onDragStart={handleDragStart}
           onDragOver={handleDragOver}
           onDragEnd={(event) => void handleDragEnd(event)}
