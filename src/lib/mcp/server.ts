@@ -4,7 +4,7 @@ import { put } from "@vercel/blob";
 import { z } from "zod";
 import { taskPriorities, taskStatuses, taskTeams, type Task } from "@/db/schema";
 import { NOT_FOUND, collectTasks, isToolError, projectFor, reachableTask, roleOn, summarizeTask } from "@/lib/ai/scope";
-import { ALLOWED_CONTENT_TYPES, MAX_ATTACHMENT_BYTES, attachmentBlobPath } from "@/lib/attachments";
+import { ALLOWED_CONTENT_TYPES, attachmentBlobPath } from "@/lib/attachments";
 import { getAttachment, listAttachments, readStoredFile, registerAttachment } from "@/lib/data/attachments";
 import { addComment, listComments } from "@/lib/data/comments";
 import { isDataError } from "@/lib/data/errors";
@@ -21,6 +21,8 @@ import type { McpContext } from "./context";
 
 /** Files bigger than this are described rather than returned inline. */
 const MAX_INLINE_BYTES = 5 * 1024 * 1024;
+const MAX_UPLOAD_MEGABYTES_IN_ONE_REQUEST = 3;
+const MAX_UPLOAD_BYTES = MAX_UPLOAD_MEGABYTES_IN_ONE_REQUEST * 1024 * 1024;
 
 const ok = (data: unknown): CallToolResult => ({ content: [{ type: "text", text: JSON.stringify(data, null, 2) }] });
 const fail = (error: string): CallToolResult => ({ content: [{ type: "text", text: JSON.stringify({ error }) }], isError: true });
@@ -143,7 +145,7 @@ function registerContributionTools(server: McpServer, ctx: McpContext) {
   defineTool(
     server,
     "add_attachment",
-    `Attach a base64-encoded file to a task (max ${MAX_ATTACHMENT_BYTES / 1024 / 1024} MB)`,
+    `Attach a base64-encoded file to a task (max ${MAX_UPLOAD_MEGABYTES_IN_ONE_REQUEST} MB; larger files go through the app)`,
     {
       taskId: taskIdField,
       filename: z.string().trim().min(1).max(255),
@@ -154,7 +156,7 @@ function registerContributionTools(server: McpServer, ctx: McpContext) {
       if (!(await reachableTask(ctx, taskId))) return fail(NOT_FOUND.error);
       const bytes = Buffer.from(base64Content, "base64");
       if (bytes.length === 0) return fail("The file is empty");
-      if (bytes.length > MAX_ATTACHMENT_BYTES) return fail("The file is too large");
+      if (bytes.length > MAX_UPLOAD_BYTES) return fail(`The file is larger than ${MAX_UPLOAD_MEGABYTES_IN_ONE_REQUEST} MB. Attach it in the app instead.`);
       const blob = await put(attachmentBlobPath(taskId, filename), bytes, { access: "private", contentType, addRandomSuffix: true });
       return guarded(async () => {
         const attachment = await registerAttachment(taskId, ctx.userId, { url: blob.url, pathname: blob.pathname, filename, contentType, size: bytes.length });

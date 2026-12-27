@@ -185,6 +185,22 @@ describe("MCP server", () => {
     expect(put).toHaveBeenCalledWith(`tasks/${task.id}/shot.png`, expect.any(Buffer), expect.anything());
   });
 
+  it("refuses a file that does not fit into one request, and names the real limit", async () => {
+    const ws = await createWorkspace();
+    const task = await seedTask(ws.project.id);
+    const client = await clientFor(ws, ws.member);
+    const threeMegabytes = 3 * 1024 * 1024;
+
+    const { tools } = await client.listTools();
+    expect(tools.find((tool) => tool.name === "add_attachment")?.description).toContain("max 3 MB");
+
+    const tooLarge = Buffer.alloc(threeMegabytes + 1, 65).toString("base64");
+    const refused = await client.callTool({ name: "add_attachment", arguments: { taskId: task.id, filename: "big.txt", contentType: "text/plain", base64Content: tooLarge } });
+    expect(refused.isError).toBe(true);
+    expect(text(refused).text).toContain("3 MB");
+    expect(put).not.toHaveBeenCalled();
+  });
+
   it("never contacts the store for an attachment whose address is not a store URL", async () => {
     const ws = await createWorkspace();
     const task = await seedTask(ws.project.id);
