@@ -15,3 +15,8 @@ export function requestOrigin(headers: Headers, configuredUrl?: string): string 
   const protocol = first(headers.get("x-forwarded-proto")) ?? (LOCAL_HOST.test(host) ? "http" : "https");
   return `${protocol}://${host}`;
 }
+
+/** The host part of `requestOrigin`, for showing an address the way that a visitor types it. */
+export function requestHost(headers: Headers, configuredUrl?: string): string {
+  return requestOrigin(headers, configuredUrl).replace(/^https?:\/\//, "");
+}

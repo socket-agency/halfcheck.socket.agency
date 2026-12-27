@@ -6,6 +6,7 @@ test("a signed-in user can create an agency, then a project with a valid address
   await ownerPage.goto("/agencies?create=1");
   const dialog = ownerPage.getByRole("dialog");
   await expect(dialog).toBeVisible();
+  await expect(dialog.getByText(`${new URL(ownerPage.url()).host}/`, { exact: true })).toBeVisible();
   await dialog.getByLabel("Name").fill(`E2E Agency ${suffix}`);
   await expect(dialog.getByLabel("Address")).toHaveValue(`e2e-agency-${suffix}`);
   await dialog.getByRole("button", { name: /create agency/i }).click();

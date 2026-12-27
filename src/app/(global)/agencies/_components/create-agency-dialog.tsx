@@ -21,7 +21,7 @@ import { createAgencySchema } from "@/lib/schemas/agency";
 import { slugify } from "@/lib/slugs";
 import type { Agency } from "@/lib/types";
 
-export function CreateAgencyDialog({ defaultOpen = false }: { defaultOpen?: boolean }) {
+export function CreateAgencyDialog({ siteHost, defaultOpen = false }: { siteHost: string; defaultOpen?: boolean }) {
   const router = useRouter();
   const id = useId();
   const slugRef = useRef<HTMLInputElement>(null);
@@ -92,7 +92,7 @@ export function CreateAgencyDialog({ defaultOpen = false }: { defaultOpen?: bool
             <div className="space-y-2">
               <Label htmlFor={`${id}-slug`}>Address</Label>
               <div className="flex items-center gap-1.5">
-                <span className="shrink-0 text-sm text-muted-foreground">plan.socket.agency/</span>
+                <span className="max-w-[60%] shrink-0 truncate text-sm text-muted-foreground">{siteHost}/</span>
                 <Input
                   ref={slugRef}
                   id={`${id}-slug`}

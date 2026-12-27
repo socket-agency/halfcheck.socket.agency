@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { getCurrentUser } from "@/lib/auth";
 import { listAccessibleAgencies, type AccessibleAgency } from "@/lib/data/agencies";
+import { env } from "@/lib/env";
+import { requestHost } from "@/lib/request-origin";
 import { CreateAgencyDialog } from "./_components/create-agency-dialog";
 
 export const metadata: Metadata = { title: "Your agencies" };
@@ -19,7 +22,7 @@ export default async function AgenciesPage({
 }: {
   searchParams: Promise<{ create?: string | string[] }>;
 }) {
-  const [user, { create }] = await Promise.all([getCurrentUser(), searchParams]);
+  const [user, { create }, requestHeaders] = await Promise.all([getCurrentUser(), searchParams, headers()]);
   const agencies = user ? await listAccessibleAgencies(user.id) : [];
   const openCreate = create === "1";
 
@@ -34,7 +37,7 @@ export default async function AgenciesPage({
               : "Pick the agency you want to work in."}
           </p>
         </div>
-        <CreateAgencyDialog defaultOpen={openCreate} />
+        <CreateAgencyDialog siteHost={requestHost(requestHeaders, env.NEXT_PUBLIC_APP_URL)} defaultOpen={openCreate} />
       </div>
 
       {agencies.length === 0 ? (
