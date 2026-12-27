@@ -1,4 +1,4 @@
-# plan.socket.agency
+# Halfcheck
 
 **Open-source kanban boards for agencies, with a built-in AI assistant.** One account can belong to several agencies; each agency runs any number of project boards; each board has its own staff and clients. The assistant answers questions and does the busywork (creating tasks, summarising progress, drafting reports) inside whatever project you are looking at.
 
@@ -237,7 +237,7 @@ The app exposes a [Model Context Protocol](https://modelcontextprotocol.io/) ser
 ```json
 {
   "mcpServers": {
-    "plan": {
+    "halfcheck": {
       "type": "streamable-http",
       "url": "https://your-domain.com/api/mcp",
       "headers": {

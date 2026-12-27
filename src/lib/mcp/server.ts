@@ -15,6 +15,7 @@ import { createTask, deleteTask, updateTask } from "@/lib/data/tasks";
 import { allowedCreateStatus, canChangeStatus, canDeleteTask, canEditTask, filterClientUpdates, isAgencyStaff } from "@/lib/permissions";
 import { createCommentSchema } from "@/lib/schemas/comment";
 import { createTaskSchema, updateTaskSchema } from "@/lib/schemas/task";
+import { PRODUCT_ID } from "@/lib/brand";
 import { defineTool } from "./define-tool";
 import type { McpContext } from "./context";
 
@@ -199,7 +200,7 @@ function registerDeleteTool(server: McpServer, ctx: McpContext) {
 /** One server per request, bound to the caller: tools are offered by role and re-check rights per project. */
 export function createMcpServer(ctx: McpContext): McpServer {
   const server = new McpServer(
-    { name: "plan-socket-agency", version: "2.0.0" },
+    { name: PRODUCT_ID, version: "2.0.0" },
     {
       instructions:
         `Task management for the agency "${ctx.agency.name}". ` +

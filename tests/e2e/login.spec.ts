@@ -13,6 +13,11 @@ test("an unauthenticated visitor is sent to login and brought back afterwards", 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Acme Agency");
 });
 
+test("the login page shows the product's name", async ({ page }) => {
+  await page.goto("/login");
+  await expect(page.getByText("halfcheck", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+});
+
 test("a wrong password keeps the visitor on the form with an error", async ({ page }) => {
   await page.goto("/login");
   await page.getByLabel("Email").fill(E2E_USERS.owner.email);

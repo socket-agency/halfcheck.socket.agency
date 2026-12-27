@@ -1,13 +1,13 @@
 @AGENTS.md
 
 ---
-description: Project-level instructions for plan.socket.agency
+description: Project-level instructions for Halfcheck
 alwaysApply: true
 ---
 
 > **MANDATORY: Read `AGENTS.md` before writing ANY code.** This project uses a Next.js version with breaking changes from training data. APIs, conventions, and file structure differ. Always consult `node_modules/next/dist/docs/` for the actual behavior. Skipping this has caused critical misdiagnoses (e.g., `proxy.ts` mistaken for dead code).
 
-# plan.socket.agency
+# Halfcheck
 
 ## Overview
 Multi-tenant kanban boards for agencies. An account can belong to many agencies; an agency has many projects; a project has tasks, comments, attachments and an activity log. Agency owners and members are staff and see every project. Managers, contributors and clients are attached to single projects. The assistant (chat) and the MCP server act with the caller's memberships.

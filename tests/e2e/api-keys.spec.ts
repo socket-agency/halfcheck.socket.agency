@@ -4,6 +4,8 @@ import { stamp } from "./helpers";
 test("a key is shown once, works against the MCP endpoint, and can be revoked", async ({ ownerPage, request }) => {
   const name = `E2E key ${stamp()}`;
   await ownerPage.goto("/acme/api-keys");
+  await expect(ownerPage).toHaveTitle(/Halfcheck/);
+  await expect(ownerPage.locator("pre")).toContainText(`"halfcheck": {`);
   await ownerPage.getByRole("button", { name: "New key" }).click();
   const dialog = ownerPage.getByRole("dialog");
   await dialog.getByLabel("Name").fill(name);

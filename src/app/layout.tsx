@@ -3,6 +3,7 @@ import { Outfit, JetBrains_Mono } from "next/font/google";
 import Script from "next/script";
 import "./globals.css";
 import { Toaster } from "@/components/ui/sonner";
+import { PRODUCT_NAME } from "@/lib/brand";
 
 const outfit = Outfit({
   variable: "--font-sans",
@@ -15,8 +16,8 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "plan.socket.agency",
-  description: "Task management for Socket Agency",
+  title: PRODUCT_NAME,
+  description: "Kanban boards for agencies and their clients",
 };
 
 export const viewport: Viewport = {

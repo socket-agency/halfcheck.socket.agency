@@ -17,6 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ApiError, apiFetch } from "@/lib/api-client";
+import { PRODUCT_ID } from "@/lib/brand";
 import type { PublicApiKey } from "@/lib/data/api-keys";
 import { formatDate, formatRelativeTime } from "@/lib/dates";
 
@@ -160,10 +161,10 @@ export function ApiKeysPanel({
         <p className="text-sm text-muted-foreground">
           Point an MCP client at the endpoint below and send the key as a bearer token. It sees the projects you see.
         </p>
-        <pre className="overflow-x-auto rounded-lg bg-background p-3 font-mono text-xs leading-relaxed">
+        <pre translate="no" className="overflow-x-auto rounded-lg bg-background p-3 font-mono text-xs leading-relaxed">
           {`{
   "mcpServers": {
-    "plan": {
+    "${PRODUCT_ID}": {
       "url": "${mcpUrl}",
       "headers": { "Authorization": "Bearer <your key>" }
     }

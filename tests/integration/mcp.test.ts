@@ -62,6 +62,12 @@ describe("buildMcpContext", () => {
 });
 
 describe("MCP server", () => {
+  it("introduces itself to a client by the product's name", async () => {
+    const ws = await createWorkspace();
+    const client = await clientFor(ws, ws.owner);
+    expect(client.getServerVersion()).toMatchObject({ name: "halfcheck" });
+  });
+
   it("lists tools according to the caller's role", async () => {
     const ws = await createWorkspace();
     const names = async (user: Workspace["owner"]) => (await (await clientFor(ws, user)).listTools()).tools.map((t) => t.name).sort();
