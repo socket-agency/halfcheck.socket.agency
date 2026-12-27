@@ -28,7 +28,7 @@ describe("invite rate limits", () => {
     const ws = await createWorkspace();
     expect((await inviteToAgency(ws, "carol@x.test")).status).toBe(202);
     expect(vi.mocked(inviteSenderLimiter.limit)).toHaveBeenCalledWith(ws.owner.id);
-    expect(vi.mocked(inviteRecipientLimiter.limit)).toHaveBeenCalledWith(`${ws.agency.id}:carol@x.test`);
+    expect(vi.mocked(inviteRecipientLimiter.limit)).toHaveBeenCalledWith(`${ws.owner.id}:carol@x.test`);
     expect(vi.mocked(inviteAddressLimiter.limit)).toHaveBeenCalledWith("carol@x.test");
   });
 
@@ -40,14 +40,14 @@ describe("invite rate limits", () => {
     expect(inviteLimiterKey("c.arol@x.test")).toBe("c.arol@x.test");
   });
 
-  it("limits an agency by mailbox, so a tagged spelling does not get a fresh allowance", async () => {
+  it("limits a sender by mailbox across all of their agencies, so a tagged spelling or another agency gets no fresh allowance", async () => {
     const ws = await createWorkspace();
     expect((await inviteToAgency(ws, "carol+again@x.test")).status).toBe(202);
-    expect(vi.mocked(inviteRecipientLimiter.limit)).toHaveBeenCalledWith(`${ws.agency.id}:carol@x.test`);
+    expect(vi.mocked(inviteRecipientLimiter.limit)).toHaveBeenCalledWith(`${ws.owner.id}:carol@x.test`);
     expect(vi.mocked(sendMail)).toHaveBeenCalledWith(expect.objectContaining({ to: "carol+again@x.test" }));
   });
 
-  it("answers the same 429 whether this agency or everybody together invited the address too often, without naming anyone", async () => {
+  it("answers the same 429 whether this sender or everybody together invited the address too often, without naming anyone", async () => {
     const ws = await createWorkspace();
     vi.mocked(inviteRecipientLimiter.limit).mockResolvedValueOnce(refused);
     const own = await inviteToAgency(ws, "carol@x.test");

@@ -70,8 +70,9 @@ function passed(verdict: Verdict): boolean {
 
 /**
  * Invite email reaches people who never asked for it, so it is capped per
- * sender, per agency and mailbox, and per mailbox overall. The agency's own
- * cap is the strict one, so another agency cannot use it up. The refusal for
+ * sender, per sender and mailbox, and per mailbox overall. The sender's own
+ * cap is the strict one: nobody else can use it up, and creating more
+ * agencies does not raise it. The refusal for
  * a mailbox says nothing about who else invited it. When the store behind the
  * limits cannot be reached, nothing is sent. Returns the refusal, or null.
  */
@@ -82,7 +83,7 @@ async function inviteLimit(invite: InviteRequest): Promise<NextResponse | null> 
     }
     const mailbox = inviteLimiterKey(invite.email);
     if (
-      !passed(await inviteRecipientLimiter.limit(`${invite.agency.id}:${mailbox}`)) ||
+      !passed(await inviteRecipientLimiter.limit(`${invite.invitedBy}:${mailbox}`)) ||
       !passed(await inviteAddressLimiter.limit(mailbox))
     ) {
       return jsonError(429, "No more invites can be sent to this address today. Try again tomorrow.");
