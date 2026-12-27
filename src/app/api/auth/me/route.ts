@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
 import { requireAuth } from "@/lib/api-auth";
 import { listAccessibleAgencies } from "@/lib/data/agencies";
-import { isDataError } from "@/lib/data/errors";
-import { getCurrentUserById, updateProfile, verifyUserPassword } from "@/lib/data/users";
+import { getCurrentUserById, updateProfile } from "@/lib/data/users";
 import { jsonError, parseJson } from "@/lib/http";
 import { updateProfileSchema } from "@/lib/schemas/auth";
+
+const EMAIL_IS_FIXED =
+  "Your sign-in email cannot be changed here yet. A change needs a confirmation link sent to the new address, and this site cannot send it yet.";
 
 export async function GET(request: Request) {
   const auth = await requireAuth(request);
@@ -24,20 +26,13 @@ export async function PATCH(request: Request) {
 
   const body = await parseJson(request);
   if (body.error) return body.error;
+  if (typeof body.data === "object" && body.data !== null && "email" in body.data) {
+    return jsonError(403, EMAIL_IS_FIXED);
+  }
   const parsed = updateProfileSchema.safeParse(body.data);
-  if (!parsed.success) return jsonError(400, parsed.error.issues[0].message);
-  const { name, email, currentPassword } = parsed.data;
+  if (!parsed.success) return jsonError(400, "Enter a name");
 
-  if (email !== undefined && !(await verifyUserPassword(auth.session.userId, currentPassword!))) {
-    return jsonError(403, "Current password is incorrect");
-  }
-
-  try {
-    const user = await updateProfile(auth.session.userId, { name, email });
-    if (!user) return jsonError(401, "Unauthorized");
-    return NextResponse.json({ user });
-  } catch (err) {
-    if (isDataError(err) && err.code === "conflict") return jsonError(409, err.message);
-    throw err;
-  }
+  const user = await updateProfile(auth.session.userId, parsed.data);
+  if (!user) return jsonError(401, "Unauthorized");
+  return NextResponse.json({ user });
 }

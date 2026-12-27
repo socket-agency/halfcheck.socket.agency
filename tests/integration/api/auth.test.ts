@@ -128,24 +128,27 @@ describe("PATCH /api/auth/me", () => {
     expect((await response.json()).user.name).toBe("New");
   });
 
-  it("changes the email only with the current password, normalising it", async () => {
-    const user = await createUser({ email: "old@x.test", password: await passwordHash() });
+  it("refuses to change the email, even with the right password, and changes nothing else in that request", async () => {
+    const user = await createUser({ email: "old@x.test", name: "Old", password: await passwordHash() });
     const cookie = await cookieFor(user);
     const patch = (body: unknown) => updateMe(jsonRequest("/api/auth/me", { method: "PATCH", cookie, body }));
 
-    expect((await patch({ email: "new@x.test" })).status).toBe(400);
-    expect((await patch({ email: "new@x.test", currentPassword: "wrong" })).status).toBe(403);
-    const ok = await patch({ email: " New@X.test ", currentPassword: PASSWORD });
-    expect(ok.status).toBe(200);
-    expect((await ok.json()).user.email).toBe("new@x.test");
+    for (const body of [
+      { email: "new@x.test" },
+      { email: "new@x.test", currentPassword: PASSWORD },
+      { name: "Renamed", email: "new@x.test", currentPassword: PASSWORD },
+    ]) {
+      const response = await patch(body);
+      expect(response.status).toBe(403);
+      expect((await response.json()).error).toContain("cannot be changed");
+    }
+    const whoami = await (await me(jsonRequest("/api/auth/me", { cookie }))).json();
+    expect(whoami.user).toMatchObject({ email: "old@x.test", name: "Old" });
   });
 
-  it("refuses an email already in use and an empty update", async () => {
-    await createUser({ email: "taken@x.test" });
-    const user = await createUser({ password: await passwordHash() });
+  it("refuses an empty update", async () => {
+    const user = await createUser();
     const cookie = await cookieFor(user);
-    const taken = await updateMe(jsonRequest("/api/auth/me", { method: "PATCH", cookie, body: { email: "taken@x.test", currentPassword: PASSWORD } }));
-    expect(taken.status).toBe(409);
     expect((await updateMe(jsonRequest("/api/auth/me", { method: "PATCH", cookie, body: {} }))).status).toBe(400);
   });
 });

@@ -8,37 +8,30 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ApiError, apiFetch } from "@/lib/api-client";
-import { profilePatch, type ProfileFields } from "@/lib/profile-patch";
 
-export function ProfileForm({ user }: { user: ProfileFields }) {
+
+export function ProfileForm({ user }: { user: { name: string; email: string } }) {
   const id = useId();
   const router = useRouter();
   const [name, setName] = useState(user.name);
-  const [email, setEmail] = useState(user.email);
-  const [currentPassword, setCurrentPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-
-  const emailChanged = email.trim().toLowerCase() !== user.email.trim().toLowerCase();
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
-    let body;
-    try {
-      body = profilePatch(user, { name, email }, currentPassword);
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Could not save");
+    const nextName = name.trim();
+    if (nextName === "") {
+      setError("Enter a name");
       return;
     }
-    if (!body) {
+    if (nextName === user.name.trim()) {
       toast.message("Nothing to save");
       return;
     }
     setSaving(true);
     try {
-      await apiFetch("/api/auth/me", { method: "PATCH", json: body });
-      setCurrentPassword("");
+      await apiFetch("/api/auth/me", { method: "PATCH", json: { name: nextName } });
       toast.success("Profile saved");
       router.refresh();
     } catch (failure) {
@@ -62,28 +55,15 @@ export function ProfileForm({ user }: { user: ProfileFields }) {
           type="email"
           inputMode="email"
           autoComplete="email"
-          required
-          value={email}
-          onChange={(event) => setEmail(event.target.value)}
+          readOnly
+          disabled
+          value={user.email}
           aria-describedby={`${id}-email-hint`}
         />
         <p id={`${id}-email-hint`} className="text-xs text-muted-foreground">
-          You sign in with it. Changing it asks for your current password.
+          You sign in with it. It cannot be changed here yet.
         </p>
       </div>
-      {emailChanged ? (
-        <div className="space-y-2">
-          <Label htmlFor={`${id}-password`}>Current password</Label>
-          <Input
-            id={`${id}-password`}
-            type="password"
-            autoComplete="current-password"
-            required
-            value={currentPassword}
-            onChange={(event) => setCurrentPassword(event.target.value)}
-          />
-        </div>
-      ) : null}
       {error ? (
         <p role="alert" className="rounded-lg bg-primary/10 px-3 py-2 text-sm text-primary">
           {error}

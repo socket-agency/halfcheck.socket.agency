@@ -234,10 +234,10 @@ describe("auth schemas", () => {
     expect(loginSchema.safeParse({ email: "bob@x.test", password: "" }).success).toBe(false);
   });
 
-  it("requires the current password only when the email changes", () => {
+  it("accepts a new name and nothing else", () => {
     expect(updateProfileSchema.safeParse({ name: "New" }).success).toBe(true);
     expect(updateProfileSchema.safeParse({ email: "new@x.test" }).success).toBe(false);
-    expect(updateProfileSchema.safeParse({ email: "new@x.test", currentPassword: "pw" }).success).toBe(true);
+    expect(updateProfileSchema.safeParse({ name: "New", email: "new@x.test", currentPassword: "pw" }).success).toBe(false);
     expect(updateProfileSchema.safeParse({}).success).toBe(false);
   });
 

@@ -1,7 +1,6 @@
 import { and, eq, sql } from "drizzle-orm";
 import { db, type Executor } from "@/db";
 import { users, type User } from "@/db/schema";
-import { isUniqueViolation } from "@/lib/http";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import type { CurrentUser } from "@/lib/types";
 import { DataError } from "./errors";
@@ -65,18 +64,10 @@ export async function verifyUserPassword(userId: string, password: string): Prom
   return user ? verifyPassword(user.password, password) : false;
 }
 
-/** Renames and/or re-addresses an account. The email is unique across every account, deactivated ones included. */
-export async function updateProfile(
-  userId: string,
-  input: { name?: string; email?: string },
-): Promise<CurrentUser | null> {
-  try {
-    const [user] = await db.update(users).set(input).where(eq(users.id, userId)).returning(currentUserColumns);
-    return user ?? null;
-  } catch (err) {
-    if (isUniqueViolation(err)) throw new DataError("conflict", "A user with this email already exists");
-    throw err;
-  }
+/** Renames an account. The email is never changed here: an address is only taken by proving control of it. */
+export async function updateProfile(userId: string, input: { name: string }): Promise<CurrentUser | null> {
+  const [user] = await db.update(users).set({ name: input.name }).where(eq(users.id, userId)).returning(currentUserColumns);
+  return user ?? null;
 }
 
 /** Stores the new hash and bumps the token version so every existing session is revoked. */

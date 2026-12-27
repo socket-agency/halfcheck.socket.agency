@@ -7,18 +7,11 @@ export const loginSchema = z.object({
 });
 export type LoginInput = z.infer<typeof loginSchema>;
 
-/** Changing the email re-authenticates; a rename does not. */
-export const updateProfileSchema = z
-  .object({
-    name: userNameSchema.optional(),
-    email: emailSchema.optional(),
-    currentPassword: z.string().min(1).optional(),
-  })
-  .refine((v) => v.name !== undefined || v.email !== undefined, { message: "No fields to update" })
-  .refine((v) => v.email === undefined || v.currentPassword !== undefined, {
-    message: "Current password is required to change email",
-    path: ["currentPassword"],
-  });
+/**
+ * A person can rename themselves. The sign-in email is not editable: taking an
+ * address needs proof of control over it, which a confirmation link will give.
+ */
+export const updateProfileSchema = z.strictObject({ name: userNameSchema });
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
 
 export const changePasswordSchema = z.object({
