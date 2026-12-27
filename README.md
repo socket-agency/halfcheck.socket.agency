@@ -5,7 +5,7 @@
 Built for small agencies and freelancers who want a plain, opinionated board with clear boundaries between their team and their clients.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/socket-agency/plan.socket.agency&env=DATABASE_URL,JWT_SECRET,ANTHROPIC_API_KEY,UPSTASH_REDIS_REST_URL,UPSTASH_REDIS_REST_TOKEN,BLOB_READ_WRITE_TOKEN)
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/socket-agency/halfcheck.socket.agency&env=DATABASE_URL,JWT_SECRET,ANTHROPIC_API_KEY,UPSTASH_REDIS_REST_URL,UPSTASH_REDIS_REST_TOKEN,BLOB_READ_WRITE_TOKEN)
 
 ![Board](docs/screenshots/screenshot.png)
 
@@ -81,8 +81,8 @@ Roles are per membership. Agency **owners** and **members** are staff and see ev
 ### 1. Clone and install
 
 ```bash
-git clone https://github.com/socket-agency/plan.socket.agency.git
-cd plan.socket.agency
+git clone https://github.com/socket-agency/halfcheck.socket.agency.git
+cd halfcheck.socket.agency
 bun install
 ```
 
