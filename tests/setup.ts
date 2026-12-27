@@ -27,8 +27,13 @@ vi.mock("@vercel/blob", async (importOriginal) => ({
 }));
 
 vi.mock("@/lib/rate-limit", () => {
-  const allow = { limit: vi.fn(async () => ({ success: true, limit: 100, remaining: 99, reset: 0 })) };
-  return { chatLimiter: allow, loginLimiter: allow };
+  const allow = () => ({ limit: vi.fn(async () => ({ success: true, limit: 100, remaining: 99, reset: 0 })) });
+  return {
+    chatLimiter: allow(),
+    loginLimiter: allow(),
+    inviteSenderLimiter: allow(),
+    inviteRecipientLimiter: allow(),
+  };
 });
 
 vi.mock("@/lib/mail", () => ({

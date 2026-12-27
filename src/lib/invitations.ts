@@ -4,6 +4,7 @@ import { createInvite, deleteInvite, INVITE_TTL_DAYS, retireOlderInvites } from 
 import { getUserById } from "@/lib/data/users";
 import { jsonError } from "@/lib/http";
 import { inviteLinkOrigin, isMailConfigured, sendMail, type MailMessage } from "@/lib/mail";
+import { inviteRecipientLimiter, inviteSenderLimiter } from "@/lib/rate-limit";
 
 export interface InviteRequest {
   email: string;
@@ -47,6 +48,29 @@ export function inviteMail(input: {
 }
 
 /**
+ * Invite email reaches people who never asked for it, so it is capped per
+ * sender and per invited address. When the store behind the limits cannot be
+ * reached, nothing is sent. Returns the refusal, or null to go ahead.
+ */
+async function inviteLimit(invite: InviteRequest): Promise<NextResponse | null> {
+  try {
+    const sender = await inviteSenderLimiter.limit(invite.invitedBy);
+    if (sender.reason === "timeout") throw new Error("The rate-limit store timed out");
+    if (!sender.success) return jsonError(429, "You have sent too many invites in the last hour. Try again later.");
+
+    const recipient = await inviteRecipientLimiter.limit(invite.email);
+    if (recipient.reason === "timeout") throw new Error("The rate-limit store timed out");
+    if (!recipient.success) {
+      return jsonError(429, `${invite.email} has already been invited several times today. Try again tomorrow.`);
+    }
+    return null;
+  } catch (failure) {
+    console.error("Invite rate limiter is unreachable", failure);
+    return jsonError(503, "Invites are temporarily unavailable. Please try again in a minute.");
+  }
+}
+
+/**
  * Answers a request to add an address that has no account. A new account is
  * only ever created by its owner through an emailed link, so while outbound
  * email is not set up nobody new can be added.
@@ -58,6 +82,9 @@ export async function inviteByEmail(invite: InviteRequest): Promise<NextResponse
       `No account exists for ${invite.email}. New people join through an emailed invite, and outbound email is not set up for this site yet, so new accounts cannot be created.`,
     );
   }
+
+  const refusal = await inviteLimit(invite);
+  if (refusal) return refusal;
 
   const [{ invite: stored, token }, inviter] = await Promise.all([
     createInvite({

@@ -20,3 +20,17 @@ export const loginLimiter = new Ratelimit({
   limiter: Ratelimit.slidingWindow(5, "1 m"),
   prefix: "rl:login",
 });
+
+/** 20 invite emails per hour per sender */
+export const inviteSenderLimiter = new Ratelimit({
+  redis,
+  limiter: Ratelimit.slidingWindow(20, "1 h"),
+  prefix: "rl:invite:sender",
+});
+
+/** 3 invite emails per day per invited address, whoever sends them */
+export const inviteRecipientLimiter = new Ratelimit({
+  redis,
+  limiter: Ratelimit.slidingWindow(3, "1 d"),
+  prefix: "rl:invite:recipient",
+});
