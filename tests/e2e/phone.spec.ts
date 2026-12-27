@@ -29,3 +29,13 @@ test("the task list shows status, priority and due date on a phone without sidew
   expect(box!.x + box!.width).toBeLessThanOrEqual(PHONE.width);
   await expect(ownerPage.getByRole("table")).toBeHidden();
 });
+
+test("the assistant button does not cover the last task on a phone", async ({ ownerPage }) => {
+  await openAt(ownerPage, "/acme/all-tasks");
+  const last = ownerPage.getByRole("list", { name: "Tasks" }).getByRole("listitem").last();
+  await last.scrollIntoViewIfNeeded();
+  await ownerPage.getByRole("main").evaluate((main) => main.scrollTo(0, main.scrollHeight));
+  const item = await last.boundingBox();
+  const button = await ownerPage.getByRole("button", { name: "Open assistant" }).boundingBox();
+  expect(item!.y + item!.height).toBeLessThanOrEqual(button!.y);
+});
