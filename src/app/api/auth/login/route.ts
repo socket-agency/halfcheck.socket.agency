@@ -14,8 +14,16 @@ export async function POST(request: Request) {
   if (!parsed.success) return jsonError(400, "Email and password are required");
   const { email, password } = parsed.data;
 
-  const { success } = await loginLimiter.limit(email);
-  if (!success) return jsonError(429, "Too many login attempts. Please try again later.");
+  let allowed: boolean;
+  try {
+    const verdict = await loginLimiter.limit(email);
+    if (verdict.reason === "timeout") throw new Error("The rate-limit store timed out");
+    allowed = verdict.success;
+  } catch (failure) {
+    console.error("Login rate limiter is unreachable", failure);
+    return jsonError(503, "Sign-in is temporarily unavailable. Please try again in a minute.");
+  }
+  if (!allowed) return jsonError(429, "Too many login attempts. Please try again later.");
 
   const user = await findUserByEmail(email);
   if (!user || user.isDeleted) {

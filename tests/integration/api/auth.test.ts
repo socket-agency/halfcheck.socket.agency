@@ -24,6 +24,28 @@ const sessionCookie = (response: Response) => {
 };
 
 describe("POST /api/auth/login", () => {
+  it("answers 503 with a readable message when the rate-limit store cannot be reached", async () => {
+    await createUser({ email: "down@x.test", name: "Down", password: await passwordHash() });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(loginLimiter.limit).mockRejectedValueOnce(new Error("fetch failed"));
+    const response = await login(jsonRequest("/api/auth/login", { method: "POST", body: { email: "down@x.test", password: PASSWORD } }));
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ error: "Sign-in is temporarily unavailable. Please try again in a minute." });
+    expect(response.headers.get("set-cookie")).toBeNull();
+    expect(logged).toHaveBeenCalled();
+    logged.mockRestore();
+  });
+
+  it("answers 503 when the rate-limit store times out, even though the limiter then reports success", async () => {
+    await createUser({ email: "slow@x.test", name: "Slow", password: await passwordHash() });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(loginLimiter.limit).mockResolvedValueOnce({ success: true, limit: 5, remaining: 0, reset: 0, pending: Promise.resolve(), reason: "timeout" });
+    const response = await login(jsonRequest("/api/auth/login", { method: "POST", body: { email: "slow@x.test", password: PASSWORD } }));
+    expect(response.status).toBe(503);
+    expect(response.headers.get("set-cookie")).toBeNull();
+    logged.mockRestore();
+  });
+
   it("signs in with a normalised email and sets a session cookie", async () => {
     const user = await createUser({ email: "alice@x.test", name: "Alice", password: await passwordHash() });
     const response = await login(jsonRequest("/api/auth/login", { method: "POST", body: { email: "  Alice@X.test ", password: PASSWORD } }));
