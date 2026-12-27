@@ -20,7 +20,7 @@ export default async function LoginPage({
         className="bg-ember-mesh bg-noise relative hidden flex-1 items-center justify-center overflow-hidden lg:flex"
       >
         <div className="relative z-10 flex flex-col items-center gap-5 px-12">
-          <Wordmark className="text-5xl text-foreground" />
+          <Wordmark withDomain className="text-4xl text-foreground xl:text-5xl" />
           <p className="max-w-md text-center text-sm leading-relaxed text-muted-foreground">
             Boards, people and progress for every client, in one place.
           </p>

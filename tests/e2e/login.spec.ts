@@ -16,6 +16,7 @@ test("an unauthenticated visitor is sent to login and brought back afterwards", 
 test("the login page shows the product's name", async ({ page }) => {
   await page.goto("/login");
   await expect(page.getByText("halfcheck", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+  await expect(page.getByText("halfcheck.socket.agency", { exact: true })).toBeVisible();
 });
 
 test("a wrong password keeps the visitor on the form with an error", async ({ page }) => {
