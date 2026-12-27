@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { and, desc, eq, gt, inArray, isNull, ne } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
 import { db, type Executor } from "@/db";
 import {
   agencies,
@@ -205,8 +205,8 @@ async function giveMembership(invite: Invite, userId: string, executor: Executor
 /**
  * Opening one link proves control of the address, and that proof covers every
  * other working link sent to it. Without this, the first link would create
- * the account and leave the others with nothing to set up. Links that another
- * request holds at this moment are skipped, not waited for.
+ * the account and leave the others with nothing to set up. Newest first, so
+ * that the latest role wins when two links lead to the same place.
  */
 async function useOtherInvites(opened: Invite, userId: string, executor: Executor): Promise<void> {
   const others = await executor
@@ -220,7 +220,8 @@ async function useOtherInvites(opened: Invite, userId: string, executor: Executo
         gt(invites.expiresAt, new Date()),
       ),
     )
-    .for("update", { skipLocked: true });
+    .orderBy(desc(invites.createdAt))
+    .for("update");
 
   const used: string[] = [];
   for (const other of others) {
@@ -287,12 +288,18 @@ export interface AcceptedInvite {
  * Uses the link up, creates the account and gives the membership, here and in
  * every other place that the address has a working invite to. Holding the
  * link proves control of the address, so the new person chooses their own
- * name and password here; nobody else ever sets them. The link never joins an
+ * name and password here; nobody else ever sets them. Acceptances for one
+ * address run one after another, so two links opened at the same moment
+ * cannot leave one of them unused. The link never joins an
  * account that already exists: that account is added directly, by its email.
  */
 export async function acceptInvite(token: string, account: { name: string; password: string }): Promise<AcceptedInvite> {
   try {
     return await db.transaction(async (tx) => {
+      const [addressed] = await tx.select({ email: invites.email }).from(invites).where(usable(token)).limit(1);
+      if (!addressed) throw new DataError("not_found", INVALID_LINK);
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${addressed.email}))`);
+
       const [invite] = await tx.update(invites).set({ acceptedAt: new Date() }).where(usable(token)).returning();
       if (!invite || !(await senderMayStillAdd(invite, tx))) throw new DataError("not_found", INVALID_LINK);
 

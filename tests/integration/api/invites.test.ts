@@ -165,6 +165,24 @@ describe("accepting an invite", () => {
     expect(await findPendingInvite(second.token)).toBeNull();
   });
 
+  it("gives the newest role when two other links lead to the same place, and nothing for a role that does not fit the place", async () => {
+    const ws = await createWorkspace();
+    const roomy = await createWorkspace();
+    const opened = await agencyInvite(ws, "carol@x.test");
+    const older = await createInvite({ email: "carol@x.test", agencyId: roomy.agency.id, projectId: null, role: "owner", invitedBy: roomy.owner.id });
+    await db.update(invites).set({ createdAt: new Date(Date.now() - 60_000) }).where(eq(invites.id, older.invite.id));
+    await createInvite({ email: "carol@x.test", agencyId: roomy.agency.id, projectId: null, role: "member", invitedBy: roomy.owner.id });
+    const misfit = await createInvite({ email: "carol@x.test", agencyId: roomy.agency.id, projectId: roomy.project.id, role: "owner", invitedBy: roomy.owner.id });
+
+    expect((await accept({ token: opened.token, name: "Carol", password: "carol-own-secret" })).status).toBe(200);
+
+    const [carol] = await db.select().from(users).where(eq(users.email, "carol@x.test"));
+    const memberships = await db.select().from(agencyMembers).where(eq(agencyMembers.userId, carol.id));
+    expect(memberships.find((row) => row.agencyId === roomy.agency.id)?.role).toBe("member");
+    expect(await db.select().from(projectMembers).where(eq(projectMembers.userId, carol.id))).toEqual([]);
+    expect((await db.select().from(invites).where(isNull(invites.acceptedAt))).map((row) => row.id)).toEqual([misfit.invite.id]);
+  });
+
   it("joins nothing through another link that is expired, sent by someone who lost the right, or addressed to someone else", async () => {
     const ws = await createWorkspace();
     const expiredPlace = await createWorkspace();
