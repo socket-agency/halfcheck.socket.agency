@@ -20,13 +20,42 @@ describe("disposableTestDatabaseUrl", () => {
 
   it("refuses the same database under another spelling, and names the variable that it matches", () => {
     const unpooled = LIVE.replace("-pooler", "").replace("app:secret", "owner:third").replace("?sslmode=require", "");
-    expect(() => disposableTestDatabaseUrl({ DATABASE_URL_TEST: unpooled, DATABASE_URL: LIVE })).toThrow("DATABASE_URL");
+    expect(() => disposableTestDatabaseUrl({ DATABASE_URL_TEST: unpooled, DATABASE_URL: LIVE })).toThrow(
+      "same database as DATABASE_URL ",
+    );
     expect(() =>
       disposableTestDatabaseUrl({ DATABASE_URL_TEST: LIVE, DATABASE_URL: TEST, DATABASE_URL_UNPOOLED: unpooled }),
-    ).toThrow("DATABASE_URL_UNPOOLED");
+    ).toThrow("same database as DATABASE_URL_UNPOOLED ");
     expect(() =>
       disposableTestDatabaseUrl({ DATABASE_URL_TEST: LIVE.replace("postgresql://", "postgres://"), DATABASE_URL: LIVE }),
     ).toThrow("refusing to wipe");
+  });
+
+  it("refuses the same database behind a trailing slash or an encoded name", () => {
+    const withSlash = TEST.replace("/neondb?", "/neondb/?");
+    const encoded = TEST.replace("/neondb?", "/%6eeondb?");
+    expect(() => disposableTestDatabaseUrl({ DATABASE_URL_TEST: TEST, DATABASE_URL: withSlash })).toThrow("refusing to wipe");
+    expect(() => disposableTestDatabaseUrl({ DATABASE_URL_TEST: TEST, DATABASE_URL: encoded })).toThrow("refusing to wipe");
+  });
+
+  it("refuses to go on when any other database address cannot be read", () => {
+    for (const name of ["DATABASE_URL_UNPOOLED", "DATABASE_POSTGRES_URL", "POSTGRES_URL_NON_POOLING"]) {
+      expect(() => disposableTestDatabaseUrl({ DATABASE_URL_TEST: TEST, [name]: "postgresql://app:se#cret@host/db" })).toThrow(
+        `${name} is set but is not a Postgres URL`,
+      );
+    }
+    expect(disposableTestDatabaseUrl({ DATABASE_URL_TEST: TEST, UPSTASH_REDIS_REST_URL: "https://x.upstash.io" })).toBe(TEST);
+  });
+
+  it("refuses the same database when its host is written with a trailing dot", () => {
+    const dotted = TEST.replace(".tech/", ".tech./");
+    expect(() => disposableTestDatabaseUrl({ DATABASE_URL_TEST: TEST, DATABASE_URL: dotted })).toThrow("refusing to wipe");
+  });
+
+  it("refuses to go on when the main database address cannot be read", () => {
+    expect(() => disposableTestDatabaseUrl({ DATABASE_URL_TEST: TEST, DATABASE_URL: "postgresql://app:se#cret@host/db" })).toThrow(
+      "DATABASE_URL is set but is not a Postgres URL",
+    );
   });
 
   it("never puts a connection string into its error", () => {
