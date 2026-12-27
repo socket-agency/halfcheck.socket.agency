@@ -2,7 +2,9 @@
  * Turns a drag-and-drop gesture into a move request the server can apply.
  * The client names *identities* (target column and the visible card to land
  * after); the server computes positions against the full column, so cards
- * hidden by a filter never get renumbered or jumped over by accident.
+ * hidden by a filter never get renumbered. Dropping above a visible card
+ * names the card directly above it in the full column, hidden or not, so
+ * the moved card never jumps over hidden cards.
  */
 
 import type { TaskStatus } from "@/db/schema";
@@ -23,13 +25,17 @@ export interface ComputeMoveInput {
   };
   /** Cards rendered in the target column, top to bottom, including the dragged card if it is there. */
   visibleTargetColumn: readonly { id: string }[];
+  /** Every card of the target column, top to bottom, including cards that a filter hides. Defaults to the visible cards. */
+  fullTargetColumn?: readonly { id: string }[];
 }
 
 /** Returns `null` when the gesture would not move anything. */
 export function computeMove(input: ComputeMoveInput): MoveTarget | null {
   const { taskId, fromStatus, target, visibleTargetColumn } = input;
   const others = visibleTargetColumn.filter((card) => card.id !== taskId);
-  const last = others.length > 0 ? others[others.length - 1].id : null;
+  const everyOther = (input.fullTargetColumn ?? visibleTargetColumn).filter((card) => card.id !== taskId);
+  const bottom = others.length > 0 ? others : everyOther;
+  const last = bottom.length > 0 ? bottom[bottom.length - 1].id : null;
 
   if (target.overTaskId === null) return { status: target.status, afterId: last };
   if (target.overTaskId === taskId) return null;
@@ -44,7 +50,9 @@ export function computeMove(input: ComputeMoveInput): MoveTarget | null {
     if (draggingDown) return { status: target.status, afterId: target.overTaskId };
   }
 
-  return { status: target.status, afterId: overIndex > 0 ? others[overIndex - 1].id : null };
+  const overIndexInFull = everyOther.findIndex((card) => card.id === target.overTaskId);
+  if (overIndexInFull === -1) return { status: target.status, afterId: overIndex > 0 ? others[overIndex - 1].id : null };
+  return { status: target.status, afterId: overIndexInFull > 0 ? everyOther[overIndexInFull - 1].id : null };
 }
 
 const GAP = 1000;

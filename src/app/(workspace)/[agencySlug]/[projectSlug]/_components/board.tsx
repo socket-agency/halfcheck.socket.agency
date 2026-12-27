@@ -118,6 +118,7 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
       fromStatus: task.status,
       target,
       visibleTargetColumn: byStatus.get(target.status) ?? [],
+      fullTargetColumn: tasks.filter((candidate) => candidate.status === target.status).sort((a, b) => a.position - b.position),
     });
     if (!move) return;
     try {

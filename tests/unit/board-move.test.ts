@@ -87,8 +87,7 @@ describe("computeMove", () => {
     ).toEqual({ status: "in_review", afterId: null });
   });
 
-  it("only ever names visible cards, so hidden tasks are left to the server", () => {
-    // Column really holds a, h1, b, h2, c but h1/h2 are filtered out of view.
+  it("names visible cards only when the caller does not know the full column", () => {
     const move = computeMove({
       taskId: "c",
       fromStatus: "todo",
@@ -96,6 +95,61 @@ describe("computeMove", () => {
       visibleTargetColumn: col("a", "b", "c"),
     });
     expect(move).toEqual({ status: "todo", afterId: null });
+  });
+
+  it("stays below the hidden cards that precede the hovered card on a filtered board", () => {
+    const move = computeMove({
+      taskId: "c",
+      fromStatus: "todo",
+      target: { status: "todo", overTaskId: "a" },
+      visibleTargetColumn: col("a", "b", "c"),
+      fullTargetColumn: col("h0", "h1", "a", "h2", "b", "c"),
+    });
+    expect(move).toEqual({ status: "todo", afterId: "h1" });
+  });
+
+  it("lands directly above the hovered card when hidden cards sit between two visible cards", () => {
+    const move = computeMove({
+      taskId: "x",
+      fromStatus: "backlog",
+      target: { status: "todo", overTaskId: "b" },
+      visibleTargetColumn: col("a", "b"),
+      fullTargetColumn: col("a", "h1", "h2", "b"),
+    });
+    expect(move).toEqual({ status: "todo", afterId: "h2" });
+  });
+
+  it("ignores the dragged card when looking for the predecessor in the full column", () => {
+    const move = computeMove({
+      taskId: "c",
+      fromStatus: "todo",
+      target: { status: "todo", overTaskId: "b" },
+      visibleTargetColumn: col("b", "c"),
+      fullTargetColumn: col("h1", "c", "b"),
+    });
+    expect(move).toEqual({ status: "todo", afterId: "h1" });
+  });
+
+  it("goes to the bottom of the full column when dropped on a column whose cards are all hidden", () => {
+    const move = computeMove({
+      taskId: "x",
+      fromStatus: "backlog",
+      target: { status: "todo", overTaskId: null },
+      visibleTargetColumn: [],
+      fullTargetColumn: col("h1", "h2"),
+    });
+    expect(move).toEqual({ status: "todo", afterId: "h2" });
+  });
+
+  it("follows the last visible card when dropped on a filtered column that shows cards", () => {
+    const move = computeMove({
+      taskId: "x",
+      fromStatus: "backlog",
+      target: { status: "todo", overTaskId: null },
+      visibleTargetColumn: col("a"),
+      fullTargetColumn: col("h1", "a", "h2"),
+    });
+    expect(move).toEqual({ status: "todo", afterId: "a" });
   });
 
   it("is a no-op when dropped onto itself", () => {
