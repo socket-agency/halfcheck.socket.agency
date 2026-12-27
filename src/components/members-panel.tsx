@@ -146,14 +146,14 @@ export function MembersPanel({ title, description, members, roles, defaultRole, 
               <li key={member.userId} className="flex flex-wrap items-center gap-3 px-4 py-3">
                 <UserAvatar name={member.name} avatarUrl={member.avatarUrl} />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">
+                  <p className="text-sm font-medium break-words sm:truncate">
                     {member.name}
                     {self ? <span className="ml-2 text-xs font-normal text-muted-foreground">You</span> : null}
                   </p>
-                  <p className="truncate text-xs text-muted-foreground">{member.email}</p>
+                  <p className="text-xs break-all text-muted-foreground sm:truncate">{member.email}</p>
                 </div>
                 {confirming ? (
-                  <div className="flex items-center gap-2" role="group" aria-label={`Remove ${member.name}?`}>
+                  <div className="flex w-full flex-wrap items-center gap-2 pl-11 sm:w-auto sm:pl-0" role="group" aria-label={`Remove ${member.name}?`}>
                     <span className="text-sm">Remove {member.name}?</span>
                     <Button size="sm" variant="destructive" disabled={busy} onClick={() => void remove(member)}>
                       {busy ? <Loader2 className="animate-spin" aria-hidden /> : null}
@@ -164,7 +164,7 @@ export function MembersPanel({ title, description, members, roles, defaultRole, 
                     </Button>
                   </div>
                 ) : (
-                  <div className="flex items-center gap-2">
+                  <div className="flex w-full items-center gap-2 pl-11 sm:w-auto sm:pl-0">
                     <RoleSelect
                       value={member.role}
                       roles={roles}
