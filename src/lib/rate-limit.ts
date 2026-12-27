@@ -28,9 +28,16 @@ export const inviteSenderLimiter = new Ratelimit({
   prefix: "rl:invite:sender",
 });
 
-/** 3 invite emails per day per invited address, whoever sends them */
+/** 3 invite emails per day from one agency to one mailbox */
 export const inviteRecipientLimiter = new Ratelimit({
   redis,
   limiter: Ratelimit.slidingWindow(3, "1 d"),
   prefix: "rl:invite:recipient",
+});
+
+/** 10 invite emails per day to one mailbox from all agencies together, as a backstop */
+export const inviteAddressLimiter = new Ratelimit({
+  redis,
+  limiter: Ratelimit.slidingWindow(10, "1 d"),
+  prefix: "rl:invite:address",
 });

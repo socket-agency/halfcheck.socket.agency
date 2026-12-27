@@ -4,7 +4,7 @@ import { createInvite, deleteInvite, INVITE_TTL_DAYS, retireOlderInvites } from 
 import { getUserById } from "@/lib/data/users";
 import { jsonError } from "@/lib/http";
 import { inviteLinkOrigin, isMailConfigured, sendMail, type MailMessage } from "@/lib/mail";
-import { inviteRecipientLimiter, inviteSenderLimiter } from "@/lib/rate-limit";
+import { inviteAddressLimiter, inviteRecipientLimiter, inviteSenderLimiter } from "@/lib/rate-limit";
 
 export interface InviteRequest {
   email: string;
@@ -47,21 +47,45 @@ export function inviteMail(input: {
   };
 }
 
+const DOTLESS_MAIL_DOMAINS = new Set(["gmail.com", "googlemail.com"]);
+
+/**
+ * The mailbox that an address delivers to, for counting only: `name+tag@` and,
+ * at Gmail, dotted spellings all reach the same person. Mail still goes to the
+ * address as it was typed.
+ */
+export function inviteLimiterKey(email: string): string {
+  const at = email.lastIndexOf("@");
+  const domain = email.slice(at + 1);
+  const local = email.slice(0, at).split("+")[0];
+  return DOTLESS_MAIL_DOMAINS.has(domain) ? `${local.replaceAll(".", "")}@gmail.com` : `${local}@${domain}`;
+}
+
+type Verdict = { success: boolean; reason?: string };
+
+function passed(verdict: Verdict): boolean {
+  if (verdict.reason === "timeout") throw new Error("The rate-limit store timed out");
+  return verdict.success;
+}
+
 /**
  * Invite email reaches people who never asked for it, so it is capped per
- * sender and per invited address. When the store behind the limits cannot be
- * reached, nothing is sent. Returns the refusal, or null to go ahead.
+ * sender, per agency and mailbox, and per mailbox overall. The agency's own
+ * cap is the strict one, so another agency cannot use it up. The refusal for
+ * a mailbox says nothing about who else invited it. When the store behind the
+ * limits cannot be reached, nothing is sent. Returns the refusal, or null.
  */
 async function inviteLimit(invite: InviteRequest): Promise<NextResponse | null> {
   try {
-    const sender = await inviteSenderLimiter.limit(invite.invitedBy);
-    if (sender.reason === "timeout") throw new Error("The rate-limit store timed out");
-    if (!sender.success) return jsonError(429, "You have sent too many invites in the last hour. Try again later.");
-
-    const recipient = await inviteRecipientLimiter.limit(invite.email);
-    if (recipient.reason === "timeout") throw new Error("The rate-limit store timed out");
-    if (!recipient.success) {
-      return jsonError(429, `${invite.email} has already been invited several times today. Try again tomorrow.`);
+    if (!passed(await inviteSenderLimiter.limit(invite.invitedBy))) {
+      return jsonError(429, "You have sent too many invites in the last hour. Try again later.");
+    }
+    const mailbox = inviteLimiterKey(invite.email);
+    if (
+      !passed(await inviteRecipientLimiter.limit(`${invite.agency.id}:${mailbox}`)) ||
+      !passed(await inviteAddressLimiter.limit(mailbox))
+    ) {
+      return jsonError(429, "No more invites can be sent to this address today. Try again tomorrow.");
     }
     return null;
   } catch (failure) {

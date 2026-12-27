@@ -33,6 +33,7 @@ vi.mock("@/lib/rate-limit", () => {
     loginLimiter: allow(),
     inviteSenderLimiter: allow(),
     inviteRecipientLimiter: allow(),
+    inviteAddressLimiter: allow(),
   };
 });
 
