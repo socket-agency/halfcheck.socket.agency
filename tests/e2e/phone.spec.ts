@@ -39,3 +39,23 @@ test("the assistant button does not cover the last task on a phone", async ({ ow
   const button = await ownerPage.getByRole("button", { name: "Open assistant" }).boundingBox();
   expect(item!.y + item!.height).toBeLessThanOrEqual(button!.y);
 });
+
+test("the assistant fills the whole screen on a phone", async ({ ownerPage }) => {
+  await openAt(ownerPage, "/acme/website-redesign");
+  await ownerPage.getByRole("button", { name: "Open assistant" }).click();
+  const panel = ownerPage.getByRole("dialog", { name: "Assistant" });
+  await expect(panel.getByRole("textbox")).toBeVisible();
+  await expect.poll(async () => (await panel.boundingBox())?.x).toBe(0);
+  const box = await panel.boundingBox();
+  expect(box!.width).toBe(PHONE.width);
+  expect(box!.height).toBe(PHONE.height);
+});
+
+test("the assistant stays a side panel on a wide screen", async ({ ownerPage }) => {
+  await ownerPage.setViewportSize({ width: 1280, height: 800 });
+  await ownerPage.goto("/acme/website-redesign");
+  await ownerPage.getByRole("button", { name: "Open assistant" }).click();
+  const panel = ownerPage.getByRole("dialog", { name: "Assistant" });
+  await expect(panel.getByRole("textbox")).toBeVisible();
+  await expect.poll(async () => (await panel.boundingBox())?.width).toBe(448);
+});

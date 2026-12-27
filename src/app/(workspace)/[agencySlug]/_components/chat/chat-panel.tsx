@@ -73,7 +73,7 @@ export function ChatPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="w-full gap-0 p-0 sm:max-w-md" showCloseButton>
+      <SheetContent side="right" className="gap-0 p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-md max-sm:data-[side=right]:border-l-0" showCloseButton>
         <SheetTitle className="sr-only">Assistant</SheetTitle>
         <SheetDescription className="sr-only">
           Ask about tasks and projects in {agency.name}
