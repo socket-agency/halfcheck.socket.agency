@@ -153,3 +153,19 @@ test("a card in the last column has no button to move it further", async ({ owne
   await expect(done.getByRole("button", { name: /^Move .+ to / })).toHaveCount(0);
   await expect(ownerPage.getByRole("region", { name: "In Review" }).getByRole("button", { name: /^Move .+ to Done$/ }).first()).toBeAttached();
 });
+
+test("the open task has one button that takes it to the next column, until it is done", async ({ ownerPage }) => {
+  const title = `Walk the board ${stamp()}`;
+  await quickAdd(ownerPage, title);
+  await ownerPage.getByRole("button", { name: new RegExp(`^${title}`) }).click();
+  const dialog = ownerPage.getByRole("dialog");
+  const status = dialog.getByRole("combobox", { name: "Status" });
+
+  for (const next of ["To Do", "In Progress", "In Review", "Done"]) {
+    await dialog.getByRole("button", { name: `Move to ${next}` }).click();
+    await expect(status).toContainText(next);
+  }
+  await expect(dialog.getByRole("button", { name: /^Move to / })).toHaveCount(0);
+  await ownerPage.keyboard.press("Escape");
+  await expect(ownerPage.getByRole("region", { name: "Done" }).getByText(title)).toBeVisible();
+});

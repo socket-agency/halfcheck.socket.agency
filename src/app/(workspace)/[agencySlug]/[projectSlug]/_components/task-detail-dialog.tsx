@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
-import { Calendar, Check, Link as LinkIcon, Loader2, Pencil, Trash2 } from "lucide-react";
+import { ArrowRight, Calendar, Check, Link as LinkIcon, Loader2, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -15,8 +15,9 @@ import { taskPageUrl } from "@/lib/api-paths";
 import { formatDate } from "@/lib/dates";
 import { canChangeStatus, canDeleteAttachment, canDeleteTask, canEditTask } from "@/lib/permissions";
 import type { UpdateTaskInput } from "@/lib/schemas/task";
-import { priorityLabels, statusColors, statusLabels, teamLabels } from "@/lib/task-config";
+import { nextStatus, priorityLabels, statusColors, statusLabels, teamLabels } from "@/lib/task-config";
 import { taskPriorities, taskStatuses, taskTeams, type Task, type TaskPriority, type TaskStatus, type TaskTeam } from "@/lib/types";
+import { cn } from "@/lib/utils";
 import { DateField } from "./date-field";
 import { MemberPicker } from "./member-picker";
 import { useProject } from "./project-provider";
@@ -64,6 +65,7 @@ export function TaskDetailDialog({
 
   const canEdit = task ? canEditTask(role, user.id, task) : false;
   const canMove = canChangeStatus(role);
+  const next = task && canMove ? nextStatus(task.status) : null;
 
   async function save(updates: UpdateTaskInput) {
     setSaving(true);
@@ -194,25 +196,39 @@ export function TaskDetailDialog({
             <div className="flex flex-wrap items-end gap-x-4 gap-y-3 border-b border-border px-5 py-3">
               <Field id={`${id}-status`} label="Status">
                 {canMove ? (
-                  <Select value={task.status} onValueChange={(value) => void save({ status: value as TaskStatus })} disabled={saving}>
-                    <SelectTrigger id={`${id}-status`} size="sm">
-                      <SelectValue>
-                        {(value: TaskStatus) => (
-                          <>
-                            <span aria-hidden className="size-2 rounded-full" style={{ backgroundColor: statusColors[value] }} />
-                            {statusLabels[value]}
-                          </>
-                        )}
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent align="start">
-                      {taskStatuses.map((status) => (
-                        <SelectItem key={status} value={status}>
-                          {statusLabels[status]}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <div className="flex">
+                    <Select value={task.status} onValueChange={(value) => void save({ status: value as TaskStatus })} disabled={saving}>
+                      <SelectTrigger id={`${id}-status`} size="sm" className={cn(next && "rounded-r-none border-r-0")}>
+                        <SelectValue>
+                          {(value: TaskStatus) => (
+                            <>
+                              <span aria-hidden className="size-2 rounded-full" style={{ backgroundColor: statusColors[value] }} />
+                              {statusLabels[value]}
+                            </>
+                          )}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent align="start">
+                        {taskStatuses.map((status) => (
+                          <SelectItem key={status} value={status}>
+                            {statusLabels[status]}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    {next ? (
+                      <Button
+                        size="sm"
+                        aria-label={`Move to ${statusLabels[next]}`}
+                        onClick={() => void save({ status: next })}
+                        disabled={saving}
+                        className="rounded-l-none hover:bg-primary/90"
+                      >
+                        <ArrowRight aria-hidden data-icon="inline-start" />
+                        {statusLabels[next]}
+                      </Button>
+                    ) : null}
+                  </div>
                 ) : (
                   <span id={`${id}-status`} className="flex h-7 items-center gap-1.5 text-sm">
                     <span aria-hidden className="size-2 rounded-full" style={{ backgroundColor: statusColors[task.status] }} />
