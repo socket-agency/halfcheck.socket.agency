@@ -168,6 +168,23 @@ describe("MCP server", () => {
     expect(listed.map((a: { filename: string }) => a.filename)).toEqual(["shot.png"]);
   });
 
+  it("keeps an uploaded file inside its task folder whatever the filename says", async () => {
+    const ws = await createWorkspace();
+    const task = await seedTask(ws.project.id);
+    const other = await seedTask(ws.project.id);
+    const client = await clientFor(ws, ws.member);
+    vi.mocked(put).mockImplementation(async (pathname) => ({
+      url: `https://abc.private.blob.vercel-storage.com/${pathname}-r1`,
+      downloadUrl: "", pathname: `${pathname}-r1`, contentType: "image/png", contentDisposition: "", etag: "e1",
+    }));
+
+    const content = Buffer.from("png-bytes").toString("base64");
+    const added = await client.callTool({ name: "add_attachment", arguments: { taskId: task.id, filename: `../${other.id}/shot.png`, contentType: "image/png", base64Content: content } });
+    expect(added.isError).toBeFalsy();
+    expect(put).toHaveBeenCalledTimes(1);
+    expect(put).toHaveBeenCalledWith(`tasks/${task.id}/shot.png`, expect.any(Buffer), expect.anything());
+  });
+
   it("returns image bytes as base64 and refuses files on tasks the caller cannot see", async () => {
     const ws = await createWorkspace();
     const task = await seedTask(ws.project.id);

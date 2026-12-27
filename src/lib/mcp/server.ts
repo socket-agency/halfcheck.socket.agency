@@ -4,7 +4,7 @@ import { get, put } from "@vercel/blob";
 import { z } from "zod";
 import { taskPriorities, taskStatuses, taskTeams, type Task } from "@/db/schema";
 import { NOT_FOUND, collectTasks, isToolError, projectFor, reachableTask, roleOn, summarizeTask } from "@/lib/ai/scope";
-import { ALLOWED_CONTENT_TYPES, MAX_ATTACHMENT_BYTES, attachmentPathPrefix } from "@/lib/attachments";
+import { ALLOWED_CONTENT_TYPES, MAX_ATTACHMENT_BYTES, attachmentBlobPath } from "@/lib/attachments";
 import { getAttachment, listAttachments, registerAttachment } from "@/lib/data/attachments";
 import { addComment, listComments } from "@/lib/data/comments";
 import { isDataError } from "@/lib/data/errors";
@@ -155,7 +155,7 @@ function registerContributionTools(server: McpServer, ctx: McpContext) {
       const bytes = Buffer.from(base64Content, "base64");
       if (bytes.length === 0) return fail("The file is empty");
       if (bytes.length > MAX_ATTACHMENT_BYTES) return fail("The file is too large");
-      const blob = await put(`${attachmentPathPrefix(taskId)}${filename}`, bytes, { access: "private", contentType, addRandomSuffix: true });
+      const blob = await put(attachmentBlobPath(taskId, filename), bytes, { access: "private", contentType, addRandomSuffix: true });
       return guarded(async () => {
         const attachment = await registerAttachment(taskId, ctx.userId, { url: blob.url, pathname: blob.pathname, filename, contentType, size: bytes.length });
         return ok({ created: { id: attachment.id, taskId, filename, size: bytes.length } });

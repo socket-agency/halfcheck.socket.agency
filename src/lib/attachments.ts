@@ -19,6 +19,16 @@ export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 /** Every blob of a task lives under this prefix; the upload token is limited to it. */
 export const attachmentPathPrefix = (taskId: string): string => `tasks/${taskId}/`;
 
+const PATH_SEPARATORS = /[\\/]/;
+const UNNAMED_FILE = "file";
+const isPlainSegment = (segment: string): boolean =>
+  segment !== "" && segment !== "." && segment !== ".." && !PATH_SEPARATORS.test(segment);
+
+export function attachmentBlobPath(taskId: string, filename: string): string {
+  const lastSegment = filename.split(PATH_SEPARATORS).pop() ?? "";
+  return `${attachmentPathPrefix(taskId)}${isPlainSegment(lastSegment) ? lastSegment : UNNAMED_FILE}`;
+}
+
 // `<storeId>.public|private.blob.vercel-storage.com` and nothing else: the
 // file route sends the store token to whatever host the URL names.
 const BLOB_HOST = /^[a-z0-9-]+\.(public|private)\.blob\.vercel-storage\.com$/;
@@ -49,7 +59,7 @@ export function blobPathname(url: string): string | null {
 /** Client token policy for one upload: refuses any destination outside the task folder. */
 export function uploadTokenOptions(taskId: string, pathname: string) {
   const prefix = attachmentPathPrefix(taskId);
-  if (!pathname.startsWith(prefix) || pathname.length === prefix.length) {
+  if (!pathname.startsWith(prefix) || !isPlainSegment(pathname.slice(prefix.length))) {
     throw new Error("Uploads must go to the task folder");
   }
   return {

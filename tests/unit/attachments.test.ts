@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   ALLOWED_CONTENT_TYPES,
   MAX_ATTACHMENT_BYTES,
+  attachmentBlobPath,
   attachmentPathPrefix,
   blobPathname,
   downloadHeaders,
@@ -44,6 +45,22 @@ describe("attachmentPathPrefix", () => {
   });
 });
 
+describe("attachmentBlobPath", () => {
+  it.each([
+    ["shot.png", "shot.png"],
+    ["report v2.pdf", "report v2.pdf"],
+    ["../other-task/shot.png", "shot.png"],
+    ["../../secrets/shot.png", "shot.png"],
+    ["/etc/passwd", "passwd"],
+    ["C:\\Users\\me\\shot.png", "shot.png"],
+    ["nested/dir/", "file"],
+    ["..", "file"],
+    [".", "file"],
+  ])("keeps %s inside the task folder", (filename, stored) => {
+    expect(attachmentBlobPath(TASK, filename)).toBe(`tasks/${TASK}/${stored}`);
+  });
+});
+
 describe("limits", () => {
   it("keeps the upload policy the client token and the registration share", () => {
     expect(MAX_ATTACHMENT_BYTES).toBe(10 * 1024 * 1024);
@@ -75,7 +92,7 @@ describe("uploadTokenOptions", () => {
     });
   });
 
-  it.each([`tasks/other/photo.png`, `photo.png`, `../tasks/${TASK}/photo.png`, `tasks/${TASK}`])(
+  it.each([`tasks/other/photo.png`, `photo.png`, `../tasks/${TASK}/photo.png`, `tasks/${TASK}`, `tasks/${TASK}/../other/photo.png`, `tasks/${TASK}/..`, `tasks/${TASK}/sub/photo.png`])(
     "refuses to sign an upload outside the task folder: %s",
     (pathname) => {
       expect(() => uploadTokenOptions(TASK, pathname)).toThrow(/task folder/);
