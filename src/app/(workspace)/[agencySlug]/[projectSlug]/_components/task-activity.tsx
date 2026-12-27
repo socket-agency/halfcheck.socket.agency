@@ -21,6 +21,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { UserAvatar } from "@/components/user-avatar";
 import { useComments } from "@/hooks/use-comments";
 import { useTaskEvents } from "@/hooks/use-task-events";
+import { isMigrationArchive, personRefText, resolvePersonRef } from "@/lib/activity-text";
 import { formatRelativeTime } from "@/lib/dates";
 import { priorityColors, priorityLabels, statusColors, statusLabels, teamColors, teamLabels } from "@/lib/task-config";
 import type { CommentWithAuthor, TaskEventType, TaskEventWithActor, TaskPriority, TaskStatus } from "@/lib/types";
@@ -58,8 +59,11 @@ function EventDescription({ event }: { event: TaskEventWithActor }) {
   const { peopleById } = useProject();
   const actor = <span className="font-medium text-foreground">{event.actorName ?? "System"}</span>;
   const meta = (event.metadata ?? null) as Record<string, unknown> | null;
-  const personName = (id: unknown) =>
-    typeof id === "string" ? (peopleById.get(id)?.name ?? "someone no longer on the project") : null;
+  const nameById = new Map([...peopleById].map(([id, person]) => [id, person.name]));
+  const personName = (value: unknown) => {
+    const ref = resolvePersonRef(value, nameById);
+    return ref ? personRefText(ref) : null;
+  };
 
   switch (event.type) {
     case "task_created":
@@ -92,6 +96,19 @@ function EventDescription({ event }: { event: TaskEventWithActor }) {
       );
     }
     case "reviewer_changed": {
+      if (isMigrationArchive(event)) {
+        const former = personName(event.oldValue);
+        return (
+          <>
+            The reviewer field changed from a team to a person
+            {former ? (
+              <>
+                ; this task was reviewed by <span className="font-medium text-foreground">{former}</span>
+              </>
+            ) : null}
+          </>
+        );
+      }
       const name = personName(event.newValue);
       return name ? (
         <>
