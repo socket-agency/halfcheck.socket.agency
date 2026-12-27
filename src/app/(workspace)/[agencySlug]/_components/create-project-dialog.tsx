@@ -139,7 +139,7 @@ export function CreateProjectDialog({
                 />
               </div>
               <p id={`${id}-slug-hint`} className="text-xs text-muted-foreground">
-                Lowercase letters, numbers and hyphens. It cannot be changed later.
+                Lowercase letters, numbers and hyphens. It can be changed later in the project&apos;s settings.
               </p>
             </div>
             <div className="space-y-2">

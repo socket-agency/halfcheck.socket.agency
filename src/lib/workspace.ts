@@ -6,6 +6,7 @@ import { listProjectMembers, listProjectPeople, type Person, type ProjectMemberR
 import { listProjectsForUser, type ProjectWithRole } from "@/lib/data/projects";
 import type { SafeAgency } from "@/lib/data/shared";
 import type { EffectiveRole } from "@/lib/permissions";
+import { findBySlug } from "@/lib/slugs";
 
 /** Everything the agency shell needs: the agency, the viewer's standing in it, and what they can navigate to. */
 export interface WorkspaceContext {
@@ -45,7 +46,7 @@ export const getWorkspace = cache(
 /** A project of the workspace the viewer can open, with its people; null otherwise. */
 export const getProject = cache(
   async (ws: WorkspaceContext, projectSlug: string): Promise<ProjectContext | null> => {
-    const project = ws.projects.find((candidate) => candidate.slug === projectSlug);
+    const project = findBySlug(ws.projects, projectSlug);
     if (!project) return null;
     const [members, people] = await Promise.all([listProjectMembers(project.id), listProjectPeople(project.id)]);
     return { project, role: project.role, members, people };

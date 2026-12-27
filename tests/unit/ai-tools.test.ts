@@ -29,8 +29,8 @@ const contextFor = (role: EffectiveRole, withProject = true): ChatContext => ({
   agency,
   agencyRole: role === "owner" || role === "member" ? role : null,
   role,
-  project: withProject ? { ...project, role } : null,
-  projects: [{ ...project, role }],
+  project: withProject ? { ...project, role, formerSlugs: [] } : null,
+  projects: [{ ...project, role, formerSlugs: [] }],
 });
 
 const toolNames = (role: EffectiveRole) => Object.keys(getTools(contextFor(role))).sort();

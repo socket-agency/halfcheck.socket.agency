@@ -6,6 +6,7 @@ import type { Task } from "@/db/schema";
 import type { ProjectWithRole } from "@/lib/data/projects";
 import { findTaskAcrossProjects, listTasks, type TaskScope } from "@/lib/data/tasks";
 import { isAgencyStaff } from "@/lib/permissions";
+import { findBySlug } from "@/lib/slugs";
 import { parseTaskFilters } from "@/lib/task-filters";
 import type { ChatContext } from "./context";
 
@@ -18,7 +19,7 @@ export const isToolError = (value: unknown): value is ToolError =>
 /** The project a call is about: the named one, the chat's project, or the only one visible. */
 export function projectFor(ctx: ChatContext, projectSlug?: string): ProjectWithRole | ToolError {
   if (projectSlug) {
-    return ctx.projects.find((p) => p.slug === projectSlug) ?? { error: `Project "${projectSlug}" not found` };
+    return findBySlug(ctx.projects, projectSlug) ?? { error: `Project "${projectSlug}" not found` };
   }
   if (ctx.project) return ctx.project;
   if (ctx.projects.length === 1) return ctx.projects[0];

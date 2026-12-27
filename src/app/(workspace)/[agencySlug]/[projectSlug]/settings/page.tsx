@@ -1,5 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
+import { redirectFromFormerSlug } from "@/lib/former-slug-redirect";
 import { canDeleteProject, canEditProject } from "@/lib/permissions";
 import { getProject, getWorkspace } from "@/lib/workspace";
 import { AccessDenied } from "../../_components/access-denied";
@@ -16,6 +17,7 @@ export default async function ProjectSettingsPage({
   if (!ws) notFound();
   const ctx = await getProject(ws, projectSlug);
   if (!ctx) notFound();
+  redirectFromFormerSlug({ agencySlug, projectSlug }, ctx.project.slug, ["settings"]);
   if (!canEditProject(ctx.role)) {
     return <AccessDenied agencySlug={ws.agency.slug} what="this project's settings" who="the project manager or an agency owner" />;
   }
@@ -25,7 +27,7 @@ export default async function ProjectSettingsPage({
       <div className="space-y-1">
         <h1 className="text-2xl font-semibold">Project settings</h1>
         <p className="text-sm text-muted-foreground">
-          Lives at <span className="font-mono">/{ws.agency.slug}/{ctx.project.slug}</span>. The address cannot be changed.
+          Lives at <span className="font-mono">/{ws.agency.slug}/{ctx.project.slug}</span>.
         </p>
       </div>
       <ProjectSettingsForm

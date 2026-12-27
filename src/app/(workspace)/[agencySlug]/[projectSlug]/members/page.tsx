@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { MembersPanel, type RoleOption } from "@/components/members-panel";
 import { getCurrentUser } from "@/lib/auth";
+import { redirectFromFormerSlug } from "@/lib/former-slug-redirect";
 import { pendingInviteRows } from "@/lib/invite-rows";
 import { isMailConfigured } from "@/lib/mail";
 import { canManageProjectMembers } from "@/lib/permissions";
@@ -24,6 +25,7 @@ export default async function ProjectMembersPage({
   if (!ws) notFound();
   const ctx = await getProject(ws, projectSlug);
   if (!ctx) notFound();
+  redirectFromFormerSlug({ agencySlug, projectSlug }, ctx.project.slug, ["members"]);
   if (!canManageProjectMembers(ctx.role)) {
     return <AccessDenied agencySlug={ws.agency.slug} what="this project's members" who="the project manager or an agency owner" />;
   }

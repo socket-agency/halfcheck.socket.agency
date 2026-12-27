@@ -120,6 +120,13 @@
       "when": 1798379009276,
       "tag": "0016_invites",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798398918983,
+      "tag": "0017_project_former_slugs",
+      "breakpoints": true
     }
   ]
 }

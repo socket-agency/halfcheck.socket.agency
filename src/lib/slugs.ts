@@ -39,6 +39,14 @@ export const RESERVED_PROJECT_SLUGS = [
   "conversations",
 ] as const;
 
+/** The item that has the slug now, or else the item that had it before. */
+export function findBySlug<T extends { slug: string; formerSlugs: readonly string[] }>(
+  items: readonly T[],
+  slug: string,
+): T | undefined {
+  return items.find((item) => item.slug === slug) ?? items.find((item) => item.formerSlugs.includes(slug));
+}
+
 /** Derives a slug candidate from free text; may be empty if nothing usable remains. */
 export function slugify(input: string): string {
   const base = input

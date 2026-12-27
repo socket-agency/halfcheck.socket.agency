@@ -3,6 +3,7 @@ import { resolveAgencyAccess, resolveAgencyWideRole } from "@/lib/data/access";
 import { listProjectsForUser, type ProjectWithRole } from "@/lib/data/projects";
 import type { SafeAgency } from "@/lib/data/shared";
 import type { EffectiveRole } from "@/lib/permissions";
+import { findBySlug } from "@/lib/slugs";
 
 /** Everything a chat request knows about who is asking and what they may touch. */
 export interface ChatContext {
@@ -27,7 +28,7 @@ export async function resolveChatContext(
   const projects = await listProjectsForUser(access.agency.id, userId);
 
   if (projectSlug !== undefined) {
-    const project = projects.find((p) => p.slug === projectSlug);
+    const project = findBySlug(projects, projectSlug);
     if (!project) return null;
     return { userId, agency: access.agency, agencyRole: access.agencyRole, role: project.role, project, projects };
   }

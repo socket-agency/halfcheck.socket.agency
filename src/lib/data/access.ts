@@ -10,6 +10,7 @@ import {
   type ProjectRole,
 } from "@/db/schema";
 import { agencyWideRole, effectiveRole, type EffectiveRole } from "@/lib/permissions";
+import { getProjectBySlug } from "./projects";
 import { agencyRoleOf, liveUser, projectRoleOf, safeAgencyColumns, type SafeAgency } from "./shared";
 
 export interface AgencyAccess {
@@ -69,11 +70,7 @@ export async function resolveProjectAccess(
   const access = await resolveAgencyAccess(userId, agencySlug);
   if (!access) return null;
 
-  const [project] = await db
-    .select()
-    .from(projects)
-    .where(and(eq(projects.agencyId, access.agency.id), eq(projects.slug, projectSlug)))
-    .limit(1);
+  const project = await getProjectBySlug(access.agency.id, projectSlug);
   if (!project) return null;
 
   const projectRole = await projectRoleOf(project.id, userId);

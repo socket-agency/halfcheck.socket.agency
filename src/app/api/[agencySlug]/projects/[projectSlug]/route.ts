@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { requireProjectAccess } from "@/lib/api-auth";
 import { deleteProject, updateProject } from "@/lib/data/projects";
-import { jsonError, parseJson } from "@/lib/http";
+import { isDataError } from "@/lib/data/errors";
+import { dataErrorResponse, jsonError, parseJson } from "@/lib/http";
 import { canDeleteProject, canEditProject } from "@/lib/permissions";
 import { updateProjectSchema } from "@/lib/schemas/project";
 
@@ -26,9 +27,14 @@ export async function PATCH(request: Request, { params }: Context) {
   const parsed = updateProjectSchema.safeParse(body.data);
   if (!parsed.success) return jsonError(400, parsed.error.issues[0].message);
 
-  const project = await updateProject(access.project.id, parsed.data);
-  if (!project) return jsonError(404, "Project not found");
-  return NextResponse.json({ project });
+  try {
+    const project = await updateProject(access.project.id, parsed.data);
+    if (!project) return jsonError(404, "Project not found");
+    return NextResponse.json({ project });
+  } catch (err) {
+    if (isDataError(err)) return dataErrorResponse(err);
+    throw err;
+  }
 }
 
 /** Agency owners only: removes the project, its tasks and their files for good. */

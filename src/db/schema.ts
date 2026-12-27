@@ -162,6 +162,31 @@ export const projectMembers = pgTable(
   ],
 );
 
+/**
+ * Slugs that a project had before it was given a new slug. An old address keeps leading to the project,
+ * and no other project of the agency can take a slug that is listed here.
+ */
+export const projectFormerSlugs = pgTable(
+  "project_former_slugs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    agencyId: uuid("agency_id")
+      .notNull()
+      .references(() => agencies.id, { onDelete: "cascade" }),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    slug: text("slug").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    unique("project_former_slugs_agency_slug").on(table.agencyId, table.slug),
+    index("project_former_slugs_project_id_idx").on(table.projectId),
+  ],
+);
+
 // ---------------------------------------------------------------------------
 // Users — global identity, no inherent role (roles are per-agency/project)
 // ---------------------------------------------------------------------------

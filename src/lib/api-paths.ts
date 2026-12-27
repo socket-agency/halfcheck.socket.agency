@@ -15,6 +15,18 @@ export const taskApi = (scope: ProjectScope, taskId: string): string =>
 export const attachmentFileUrl = (scope: ProjectScope, taskId: string, attachmentId: string): string =>
   `${taskApi(scope, taskId)}/attachments/${seg(attachmentId)}/file`;
 
+export type PageSearchParams = Record<string, string | string[] | undefined>;
+
+/** A page of the project: the board itself, or a page below it, with the search parameters kept. */
+export function projectPageUrl(scope: ProjectScope, below: readonly string[] = [], searchParams: PageSearchParams = {}): string {
+  const path = [scope.agencySlug, scope.projectSlug, ...below].map(seg).join("/");
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(searchParams)) {
+    for (const item of value === undefined ? [] : [value].flat()) query.append(key, item);
+  }
+  return query.size > 0 ? `/${path}?${query}` : `/${path}`;
+}
+
 /** The board page, or the board with one task open. */
 export const taskPageUrl = (scope: ProjectScope, taskId: string | null): string =>
   taskId === null
