@@ -4,7 +4,23 @@ import { useCallback, useEffect, useState } from "react";
 import { upload } from "@vercel/blob/client";
 import { apiFetch } from "@/lib/api-client";
 import { taskApi, type ProjectScope } from "@/lib/api-paths";
+import { attachmentBlobPath } from "@/lib/attachments";
 import type { Attachment } from "@/lib/types";
+
+export function uploadToTaskFolder(
+  taskId: string,
+  handleUploadUrl: string,
+  file: File,
+  contentType: string,
+  onProgress?: (percentage: number) => void,
+) {
+  return upload(attachmentBlobPath(taskId, file.name), file, {
+    access: "private",
+    handleUploadUrl,
+    contentType,
+    onUploadProgress: ({ percentage }) => onProgress?.(percentage),
+  });
+}
 
 export function useAttachments(scope: ProjectScope, taskId: string) {
   const [attachments, setAttachments] = useState<Attachment[]>([]);
@@ -35,12 +51,7 @@ export function useAttachments(scope: ProjectScope, taskId: string) {
    */
   const uploadAttachment = useCallback(
     async (file: File, contentType: string, onProgress?: (percentage: number) => void): Promise<Attachment> => {
-      const blob = await upload(`tasks/${taskId}/${file.name}`, file, {
-        access: "private",
-        handleUploadUrl: url,
-        contentType,
-        onUploadProgress: ({ percentage }) => onProgress?.(percentage),
-      });
+      const blob = await uploadToTaskFolder(taskId, url, file, contentType, onProgress);
       const { attachment } = await apiFetch<{ attachment: Attachment }>(url, {
         json: { url: blob.url, filename: file.name },
       });
