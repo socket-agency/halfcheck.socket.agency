@@ -200,6 +200,16 @@ describe("GET .../attachments/[attachmentId]/file", () => {
     expect(get).not.toHaveBeenCalled();
   });
 
+  it("never contacts the store for an attachment whose address is not a store URL", async () => {
+    const ws = await createWorkspace();
+    const task = await seedTask(ws.project.id);
+    const legacy = await registerAttachment(task.id, ws.owner.id, { ...blobOf(task.id), url: "https://files.example.com/a.png" });
+
+    const response = await downloadAttachment(jsonRequest("/x", { cookie: await cookieFor(ws.owner) }), attachmentParams(ws, task.id, legacy.id));
+    expect(response.status).toBe(404);
+    expect(get).not.toHaveBeenCalled();
+  });
+
   it("answers 404 when the store no longer has the file", async () => {
     const ws = await createWorkspace();
     const task = await seedTask(ws.project.id);

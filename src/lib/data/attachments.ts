@@ -1,7 +1,8 @@
 import { and, asc, eq } from "drizzle-orm";
-import { del } from "@vercel/blob";
+import { del, get } from "@vercel/blob";
 import { db } from "@/db";
 import { attachments, type Attachment } from "@/db/schema";
+import { isVercelBlobUrl } from "@/lib/attachments";
 import { isUniqueViolation } from "@/lib/http";
 import { logTaskEvent } from "@/lib/task-events";
 import { DataError } from "./errors";
@@ -51,6 +52,12 @@ export async function getAttachment(taskId: string, attachmentId: string): Promi
     .where(and(eq(attachments.taskId, taskId), eq(attachments.id, attachmentId)))
     .limit(1);
   return attachment ?? null;
+}
+
+export async function readStoredFile(attachment: Pick<Attachment, "url">): Promise<ReadableStream<Uint8Array> | null> {
+  if (!isVercelBlobUrl(attachment.url)) return null;
+  const stored = await get(attachment.url, { access: "private" });
+  return stored && stored.statusCode === 200 ? stored.stream : null;
 }
 
 /** Deletes the row and logs it, then removes the blob best-effort. Null when not on this task. */

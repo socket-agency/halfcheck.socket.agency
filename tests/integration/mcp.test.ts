@@ -185,6 +185,17 @@ describe("MCP server", () => {
     expect(put).toHaveBeenCalledWith(`tasks/${task.id}/shot.png`, expect.any(Buffer), expect.anything());
   });
 
+  it("never contacts the store for an attachment whose address is not a store URL", async () => {
+    const ws = await createWorkspace();
+    const task = await seedTask(ws.project.id);
+    const legacy = await registerAttachment(task.id, ws.owner.id, { url: "https://files.example.com/a.png", pathname: "a.png", filename: "a.png", contentType: "image/png", size: 3 });
+    const client = await clientFor(ws, ws.member);
+
+    const refused = await client.callTool({ name: "get_attachment_file", arguments: { taskId: task.id, attachmentId: legacy.id } });
+    expect(refused.isError).toBe(true);
+    expect(get).not.toHaveBeenCalled();
+  });
+
   it("returns image bytes as base64 and refuses files on tasks the caller cannot see", async () => {
     const ws = await createWorkspace();
     const task = await seedTask(ws.project.id);

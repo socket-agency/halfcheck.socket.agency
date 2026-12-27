@@ -1,11 +1,11 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import { get, put } from "@vercel/blob";
+import { put } from "@vercel/blob";
 import { z } from "zod";
 import { taskPriorities, taskStatuses, taskTeams, type Task } from "@/db/schema";
 import { NOT_FOUND, collectTasks, isToolError, projectFor, reachableTask, roleOn, summarizeTask } from "@/lib/ai/scope";
 import { ALLOWED_CONTENT_TYPES, MAX_ATTACHMENT_BYTES, attachmentBlobPath } from "@/lib/attachments";
-import { getAttachment, listAttachments, registerAttachment } from "@/lib/data/attachments";
+import { getAttachment, listAttachments, readStoredFile, registerAttachment } from "@/lib/data/attachments";
 import { addComment, listComments } from "@/lib/data/comments";
 import { isDataError } from "@/lib/data/errors";
 import { listProjectPeople } from "@/lib/data/members";
@@ -95,9 +95,9 @@ function registerReadTools(server: McpServer, ctx: McpContext) {
       if (attachment.size > MAX_INLINE_BYTES) return ok({ ...meta, note: "File too large for inline transfer. Use the app UI." });
       if (!isImage(attachment.contentType) && !isText(attachment.contentType)) return ok({ ...meta, note: "Binary file. Use the app UI to download." });
 
-      const stored = await get(attachment.url, { access: "private" });
-      if (!stored || stored.statusCode !== 200) return fail("File not found in storage");
-      const bytes = Buffer.from(await new Response(stored.stream).arrayBuffer());
+      const file = await readStoredFile(attachment);
+      if (!file) return fail("File not found in storage");
+      const bytes = Buffer.from(await new Response(file).arrayBuffer());
       if (isImage(attachment.contentType)) {
         return { content: [{ type: "image", data: bytes.toString("base64"), mimeType: attachment.contentType }] };
       }
