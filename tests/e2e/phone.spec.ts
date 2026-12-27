@@ -17,3 +17,15 @@ test("a member's name and email are shown in full on a phone", async ({ ownerPag
   expect(await isCutOff(row.locator("p").nth(0))).toBe(false);
   expect(await isCutOff(row.locator("p").nth(1))).toBe(false);
 });
+
+test("the task list shows status, priority and due date on a phone without sideways scrolling", async ({ ownerPage }) => {
+  await openAt(ownerPage, "/acme/all-tasks");
+  const tasks = ownerPage.getByRole("list", { name: "Tasks" });
+  const task = tasks.getByRole("listitem").filter({ hasText: "Build REST API for tasks" });
+  await expect(task).toContainText("In Progress");
+  await expect(task).toContainText("Urgent");
+  await expect(task).toContainText("Website Redesign");
+  const box = await task.boundingBox();
+  expect(box!.x + box!.width).toBeLessThanOrEqual(PHONE.width);
+  await expect(ownerPage.getByRole("table")).toBeHidden();
+});

@@ -203,64 +203,112 @@ export function AllTasksTable({ agencySlug, initialTasks, people, projects }: Pr
           <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">Try fewer filters or a different search.</p>
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-border">
-          <table className="w-full min-w-[56rem] text-sm">
-            <thead className="bg-card text-left text-xs text-muted-foreground">
-              {table.getHeaderGroups().map((headerGroup) => (
-                <tr key={headerGroup.id}>
-                  {headerGroup.headers.map((header) => {
-                    const sortable = SORTABLE.has(header.column.id);
-                    const active = filters.sort === header.column.id;
-                    const label = flexRender(header.column.columnDef.header, header.getContext());
-                    return (
-                      <th
-                        key={header.id}
-                        scope="col"
-                        aria-sort={active ? (filters.order === "asc" ? "ascending" : "descending") : undefined}
-                        className="px-3 py-2 font-medium first:pl-4 last:pr-4"
-                      >
-                        {sortable ? (
-                          <button
-                            type="button"
-                            onClick={() => toggleSort(header.column.id)}
-                            className={cn(
-                              "-mx-1.5 inline-flex items-center gap-1 rounded px-1.5 py-0.5 outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
-                              active && "text-foreground",
-                            )}
-                          >
-                            {label}
-                            {active ? (
-                              filters.order === "asc" ? (
-                                <ArrowUp aria-hidden className="size-3.5" />
+        <>
+          <ul aria-label="Tasks" className="divide-y divide-border rounded-xl border border-border sm:hidden">
+            {rows.map((task) => {
+              const project = projectById.get(task.projectId);
+              const person = task.assignedTo ? personById.get(task.assignedTo) : undefined;
+              const due = formatDueDate(task.dueDate);
+              return (
+                <li key={task.id} className="space-y-2 px-4 py-3">
+                  {project ? (
+                    <Link
+                      href={`/${agencySlug}/${project.slug}/tasks/${task.id}`}
+                      className="block text-sm font-medium break-words outline-none hover:underline focus-visible:underline"
+                    >
+                      {task.title}
+                    </Link>
+                  ) : (
+                    <span className="block text-sm font-medium break-words">{task.title}</span>
+                  )}
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted-foreground">
+                    <span className="flex items-center gap-1.5 text-foreground">
+                      <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: statusColors[task.status] }} />
+                      {statusLabels[task.status]}
+                    </span>
+                    <span
+                      className="rounded px-1.5 py-0.5 text-[11px] font-medium"
+                      style={{ color: priorityColors[task.priority], backgroundColor: `${priorityColors[task.priority]}1a` }}
+                    >
+                      {priorityLabels[task.priority]}
+                    </span>
+                    {project ? (
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: projectColor(project.slug) }} />
+                        <span className="truncate">{project.name}</span>
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                    <span>{person ? person.name : task.assignedTo ? "No longer on the team" : "Unassigned"}</span>
+                    {due ? (
+                      <span className={cn("tabular-nums", isOverdue(task.dueDate, task.status) && "text-primary")}>Due {due}</span>
+                    ) : null}
+                    <span>Updated {formatRelativeTime(task.updatedAt)}</span>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="hidden overflow-x-auto rounded-xl border border-border sm:block">
+            <table className="w-full min-w-[56rem] text-sm">
+              <thead className="bg-card text-left text-xs text-muted-foreground">
+                {table.getHeaderGroups().map((headerGroup) => (
+                  <tr key={headerGroup.id}>
+                    {headerGroup.headers.map((header) => {
+                      const sortable = SORTABLE.has(header.column.id);
+                      const active = filters.sort === header.column.id;
+                      const label = flexRender(header.column.columnDef.header, header.getContext());
+                      return (
+                        <th
+                          key={header.id}
+                          scope="col"
+                          aria-sort={active ? (filters.order === "asc" ? "ascending" : "descending") : undefined}
+                          className="px-3 py-2 font-medium first:pl-4 last:pr-4"
+                        >
+                          {sortable ? (
+                            <button
+                              type="button"
+                              onClick={() => toggleSort(header.column.id)}
+                              className={cn(
+                                "-mx-1.5 inline-flex items-center gap-1 rounded px-1.5 py-0.5 outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
+                                active && "text-foreground",
+                              )}
+                            >
+                              {label}
+                              {active ? (
+                                filters.order === "asc" ? (
+                                  <ArrowUp aria-hidden className="size-3.5" />
+                                ) : (
+                                  <ArrowDown aria-hidden className="size-3.5" />
+                                )
                               ) : (
-                                <ArrowDown aria-hidden className="size-3.5" />
-                              )
-                            ) : (
-                              <ArrowUpDown aria-hidden className="size-3.5 opacity-50" />
-                            )}
-                          </button>
-                        ) : (
-                          label
-                        )}
-                      </th>
-                    );
-                  })}
-                </tr>
-              ))}
-            </thead>
-            <tbody className="divide-y divide-border">
-              {table.getRowModel().rows.map((row) => (
-                <tr key={row.id} className="transition-colors hover:bg-accent/50">
-                  {row.getVisibleCells().map((cell) => (
-                    <td key={cell.id} className="px-3 py-2.5 align-middle first:pl-4 last:pr-4">
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                                <ArrowUpDown aria-hidden className="size-3.5 opacity-50" />
+                              )}
+                            </button>
+                          ) : (
+                            label
+                          )}
+                        </th>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </thead>
+              <tbody className="divide-y divide-border">
+                {table.getRowModel().rows.map((row) => (
+                  <tr key={row.id} className="transition-colors hover:bg-accent/50">
+                    {row.getVisibleCells().map((cell) => (
+                      <td key={cell.id} className="px-3 py-2.5 align-middle first:pl-4 last:pr-4">
+                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
     </div>
   );
