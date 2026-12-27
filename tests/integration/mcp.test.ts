@@ -185,7 +185,7 @@ describe("MCP server", () => {
     expect(put).toHaveBeenCalledWith(`tasks/${task.id}/shot.png`, expect.any(Buffer), expect.anything());
   });
 
-  it("refuses a file that does not fit into one request, and names the real limit", async () => {
+  it("accepts a file of up to 3 MB, refuses a larger file, and names that limit", async () => {
     const ws = await createWorkspace();
     const task = await seedTask(ws.project.id);
     const client = await clientFor(ws, ws.member);
@@ -194,11 +194,19 @@ describe("MCP server", () => {
     const { tools } = await client.listTools();
     expect(tools.find((tool) => tool.name === "add_attachment")?.description).toContain("max 3 MB");
 
+    vi.mocked(put).mockImplementation(async (pathname) => ({
+      url: `https://abc.private.blob.vercel-storage.com/${pathname}-r1`,
+      downloadUrl: "", pathname: `${pathname}-r1`, contentType: "text/plain", contentDisposition: "", etag: "e1",
+    }));
+    const atTheLimit = Buffer.alloc(threeMegabytes, 65).toString("base64");
+    const accepted = json(await client.callTool({ name: "add_attachment", arguments: { taskId: task.id, filename: "fits.txt", contentType: "text/plain", base64Content: atTheLimit } }));
+    expect(accepted.created).toMatchObject({ filename: "fits.txt", size: threeMegabytes });
+
     const tooLarge = Buffer.alloc(threeMegabytes + 1, 65).toString("base64");
     const refused = await client.callTool({ name: "add_attachment", arguments: { taskId: task.id, filename: "big.txt", contentType: "text/plain", base64Content: tooLarge } });
     expect(refused.isError).toBe(true);
     expect(text(refused).text).toContain("3 MB");
-    expect(put).not.toHaveBeenCalled();
+    expect(put).toHaveBeenCalledTimes(1);
   });
 
   it("never contacts the store for an attachment whose address is not a store URL", async () => {
