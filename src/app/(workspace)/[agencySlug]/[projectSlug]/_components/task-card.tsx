@@ -67,7 +67,7 @@ export function TaskCard({
             className={cn(
               "flex min-w-0 items-center gap-2",
               next &&
-                "transition-opacity group-hover:opacity-0 group-has-[[data-move-next]:focus-visible]:opacity-0 motion-reduce:transition-none",
+                "transition-opacity group-hover:opacity-0 [@media(hover:hover)]:group-has-[[data-move-next]:focus-visible]:opacity-0 motion-reduce:transition-none",
             )}
           >
             {due ? (
@@ -85,7 +85,9 @@ export function TaskCard({
           type="button"
           data-move-next
           aria-label={`Move ${task.title} to ${statusLabels[next]}`}
-          onClick={() => onMoveNext?.(task.id)}
+          onClick={(event) => {
+            if (event.detail <= 1) onMoveNext?.(task.id);
+          }}
           style={{ "--next-status": statusColors[next] } as CSSProperties}
           className="absolute right-2 bottom-2 flex h-7 w-fit items-center gap-1.5 rounded-full border border-input bg-popover px-2.5 text-xs font-medium whitespace-nowrap opacity-0 outline-none transition-[opacity,background-color,border-color,color,scale] group-hover:opacity-100 hover:border-(--next-status) hover:bg-(--next-status) hover:text-background focus-visible:opacity-100 focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.96] motion-reduce:transition-none [@media(hover:none)]:static [@media(hover:none)]:mr-3 [@media(hover:none)]:mb-2.5 [@media(hover:none)]:ml-auto [@media(hover:none)]:opacity-100"
         >

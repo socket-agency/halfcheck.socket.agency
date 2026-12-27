@@ -1,17 +1,24 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { apiFetch } from "@/lib/api-client";
 import { projectApi, taskApi, type ProjectScope } from "@/lib/api-paths";
-import { applyMoveLocally, mergeColumn, type MoveTarget } from "@/lib/board-move";
+import { applyMoveLocally, bottomOf, mergeColumn, restoreTask, type MoveTarget } from "@/lib/board-move";
 import type { CreateTaskInput } from "@/lib/schemas/task";
-import type { Task } from "@/lib/types";
+import type { Task, TaskStatus } from "@/lib/types";
 
 /** The board's task list. Starts from what the server rendered; mutations update it in place. */
 export function useTasks(scope: ProjectScope, initialTasks: Task[]) {
   const [tasks, setTasks] = useState<Task[]>(initialTasks);
   const [error, setError] = useState<string | null>(null);
   const base = projectApi(scope);
+  const latestTasks = useRef(tasks);
+
+  useEffect(() => {
+    latestTasks.current = tasks;
+  }, [tasks]);
+
+  const currentTasks = useCallback(() => latestTasks.current, []);
 
   const refresh = useCallback(async () => {
     try {
@@ -39,13 +46,13 @@ export function useTasks(scope: ProjectScope, initialTasks: Task[]) {
   /**
    * Optimistically places the task, then asks the server to do it for real.
    * The server answers with the whole target column, which wins; on failure
-   * the previous list is restored and the error is rethrown for the caller to show.
+   * the task alone goes back to where it was and the error is rethrown for the caller to show.
    */
   const moveTask = useCallback(
     async (taskId: string, target: MoveTarget) => {
-      let previous: Task[] = [];
+      let original: Task | undefined;
       setTasks((prev) => {
-        previous = prev;
+        original = prev.find((candidate) => candidate.id === taskId);
         return applyMoveLocally(prev, taskId, target);
       });
       try {
@@ -55,7 +62,25 @@ export function useTasks(scope: ProjectScope, initialTasks: Task[]) {
         });
         setTasks((prev) => mergeColumn(prev, column));
       } catch (failure) {
-        setTasks(previous);
+        setTasks((prev) => (original ? restoreTask(prev, original) : prev));
+        throw failure;
+      }
+    },
+    [scope],
+  );
+
+  const setTaskStatus = useCallback(
+    async (taskId: string, status: TaskStatus) => {
+      let original: Task | undefined;
+      setTasks((prev) => {
+        original = prev.find((candidate) => candidate.id === taskId);
+        return applyMoveLocally(prev, taskId, bottomOf(prev, status));
+      });
+      try {
+        const { task } = await apiFetch<{ task: Task }>(taskApi(scope, taskId), { method: "PATCH", json: { status } });
+        setTasks((prev) => restoreTask(prev, task));
+      } catch (failure) {
+        setTasks((prev) => (original ? restoreTask(prev, original) : prev));
         throw failure;
       }
     },
@@ -66,5 +91,5 @@ export function useTasks(scope: ProjectScope, initialTasks: Task[]) {
     setTasks((prev) => prev.filter((candidate) => candidate.id !== taskId));
   }, []);
 
-  return { tasks, error, refresh, createTask, moveTask, replaceTask, removeTask, setTasks };
+  return { tasks, error, refresh, createTask, moveTask, setTaskStatus, currentTasks, replaceTask, removeTask, setTasks };
 }

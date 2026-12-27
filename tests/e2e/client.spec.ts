@@ -34,5 +34,6 @@ test("a client cannot drag or change status, and quick-adds into the backlog", a
   const dialog = clientPage.getByRole("dialog");
   await expect(dialog).toContainText(title);
   await expect(dialog.getByRole("combobox", { name: "Status" })).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: /^Move to / })).toHaveCount(0);
   await expect(dialog.getByText("Backlog", { exact: true })).toBeVisible();
 });

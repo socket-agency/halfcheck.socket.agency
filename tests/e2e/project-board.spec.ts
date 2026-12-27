@@ -125,25 +125,42 @@ async function quickAdd(page: Page, title: string) {
   await expect(page.getByRole("region", { name: "Backlog" }).getByText(title)).toBeVisible();
 }
 
-test("a card's button moves it to the next column, and Undo brings it back", async ({ ownerPage }) => {
+test("a card's button moves it to the bottom of the next column", async ({ ownerPage }) => {
   const title = `Step forward ${stamp()}`;
   await quickAdd(ownerPage, title);
-  const backlog = ownerPage.getByRole("region", { name: "Backlog" });
-  const todo = ownerPage.getByRole("region", { name: "To Do" });
 
-  await backlog.getByRole("listitem").filter({ hasText: title }).hover();
+  await ownerPage.getByRole("region", { name: "Backlog" }).getByRole("listitem").filter({ hasText: title }).hover();
   await ownerPage.getByRole("button", { name: `Move ${title} to To Do` }).click();
-  await expect(todo.getByRole("listitem").last()).toContainText(title);
-  await expect(ownerPage.getByRole("button", { name: `Move ${title} to In Progress` })).toHaveCount(1);
-  await ownerPage.reload();
-  await expect(ownerPage.getByRole("region", { name: "To Do" }).getByText(title)).toBeVisible();
-
-  await ownerPage.getByRole("region", { name: "To Do" }).getByRole("listitem").filter({ hasText: title }).hover();
-  await ownerPage.getByRole("button", { name: `Move ${title} to In Progress` }).click();
-  await ownerPage.getByRole("button", { name: "Undo" }).click();
   await expect(ownerPage.getByRole("region", { name: "To Do" }).getByRole("listitem").last()).toContainText(title);
+  await expect(ownerPage.getByRole("button", { name: `Move ${title} to In Progress` })).toHaveCount(1);
+  await expect(ownerPage.getByText("Moved to To Do")).toBeVisible();
   await ownerPage.reload();
-  await expect(ownerPage.getByRole("region", { name: "To Do" }).getByText(title)).toBeVisible();
+  await expect(ownerPage.getByRole("region", { name: "To Do" }).getByRole("listitem").last()).toContainText(title);
+});
+
+test("Undo puts a moved card back between its old neighbours", async ({ ownerPage }) => {
+  const moved = `Comes back ${stamp()}`;
+  const below = `Stays below ${stamp()}`;
+  await quickAdd(ownerPage, moved);
+  await quickAdd(ownerPage, below);
+  const backlog = ownerPage.getByRole("region", { name: "Backlog" }).getByRole("listitem");
+
+  await backlog.filter({ hasText: moved }).hover();
+  await ownerPage.getByRole("button", { name: `Move ${moved} to To Do` }).click();
+  await expect(ownerPage.getByText("Moved to To Do")).toBeVisible();
+  const undone = ownerPage.waitForResponse(
+    (response) => response.request().method() === "PATCH" && new URL(response.url()).pathname.endsWith("/move"),
+  );
+  await ownerPage.getByRole("button", { name: "Undo" }).click();
+  await undone;
+
+  for (const check of ["before a reload", "after a reload"]) {
+    const count = await backlog.count();
+    await expect(backlog.nth(count - 2), check).toContainText(moved);
+    await expect(backlog.nth(count - 1), check).toContainText(below);
+    await ownerPage.reload();
+    await expect(backlog.filter({ hasText: below })).toHaveCount(1);
+  }
 });
 
 test("a card in the last column has no button to move it further", async ({ ownerPage }) => {

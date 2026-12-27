@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as boardMove from "@/lib/board-move";
-import { applyMoveLocally, computeMove, moveBackTarget, moveToNextColumn } from "@/lib/board-move";
+import { applyMoveLocally, computeMove, moveBack, moveToNextColumn, restoreTask, wayBack } from "@/lib/board-move";
 
 const col = (...ids: string[]) => ids.map((id) => ({ id }));
 
@@ -252,7 +252,7 @@ describe("moveToNextColumn", () => {
   });
 });
 
-describe("moveBackTarget", () => {
+describe("wayBack", () => {
   const board = [
     { id: "b", status: "todo" as const, position: 2000 },
     { id: "a", status: "todo" as const, position: 1000 },
@@ -260,17 +260,52 @@ describe("moveBackTarget", () => {
     { id: "x", status: "done" as const, position: 1500 },
   ];
 
-  it("names the card above the task in its own column", () => {
-    expect(moveBackTarget(board, "c")).toEqual({ status: "todo", afterId: "b" });
-    expect(moveBackTarget(board, "b")).toEqual({ status: "todo", afterId: "a" });
-  });
-
-  it("names the top of the column for the first card", () => {
-    expect(moveBackTarget(board, "a")).toEqual({ status: "todo", afterId: null });
-    expect(moveBackTarget(board, "x")).toEqual({ status: "done", afterId: null });
+  it("remembers the task's column and the cards above it, nearest first", () => {
+    expect(wayBack(board, "c")).toEqual({ status: "todo", above: ["b", "a"] });
+    expect(wayBack(board, "a")).toEqual({ status: "todo", above: [] });
   });
 
   it("gives nothing for a task that is not on the board", () => {
-    expect(moveBackTarget(board, "missing")).toBeNull();
+    expect(wayBack(board, "missing")).toBeNull();
+  });
+});
+
+describe("moveBack", () => {
+  const way = { status: "in_review" as const, above: ["b", "a"] };
+
+  it("puts the task after the nearest card that is still in its old column", () => {
+    const board = [
+      { id: "a", status: "in_review" as const, position: 1000 },
+      { id: "b", status: "in_review" as const, position: 2000 },
+    ];
+    expect(moveBack(board, way)).toEqual({ status: "in_review", afterId: "b" });
+  });
+
+  it("skips a card that has left the column since", () => {
+    const board = [
+      { id: "a", status: "in_review" as const, position: 1000 },
+      { id: "b", status: "done" as const, position: 2000 },
+    ];
+    expect(moveBack(board, way)).toEqual({ status: "in_review", afterId: "a" });
+  });
+
+  it("goes to the top when none of the cards above is left", () => {
+    expect(moveBack([{ id: "b", status: "done" as const, position: 2000 }], way)).toEqual({
+      status: "in_review",
+      afterId: null,
+    });
+  });
+});
+
+describe("restoreTask", () => {
+  it("puts one task back as it was and leaves every other task as it is now", () => {
+    const now: { id: string; status: "in_review" | "done"; position: number }[] = [
+      { id: "a", status: "done", position: 5000 },
+      { id: "b", status: "done", position: 6000 },
+    ];
+    expect(restoreTask(now, { id: "a", status: "in_review", position: 1000 })).toEqual([
+      { id: "a", status: "in_review", position: 1000 },
+      { id: "b", status: "done", position: 6000 },
+    ]);
   });
 });

@@ -104,16 +104,34 @@ type PlacedTask = { id: string; status: TaskStatus; position: number };
 const columnOf = (tasks: readonly PlacedTask[], status: TaskStatus) =>
   tasks.filter((task) => task.status === status).sort((a, b) => a.position - b.position);
 
-export function moveToNextColumn(tasks: readonly PlacedTask[], taskId: string): MoveTarget | null {
-  const task = tasks.find((candidate) => candidate.id === taskId);
-  const status = task ? nextStatus(task.status) : null;
-  if (!status) return null;
+export function bottomOf(tasks: readonly PlacedTask[], status: TaskStatus): MoveTarget {
   return { status, afterId: columnOf(tasks, status).at(-1)?.id ?? null };
 }
 
-export function moveBackTarget(tasks: readonly PlacedTask[], taskId: string): MoveTarget | null {
+export function moveToNextColumn(tasks: readonly PlacedTask[], taskId: string): MoveTarget | null {
+  const task = tasks.find((candidate) => candidate.id === taskId);
+  const status = task ? nextStatus(task.status) : null;
+  return status ? bottomOf(tasks, status) : null;
+}
+
+export interface WayBack {
+  status: TaskStatus;
+  above: string[];
+}
+
+export function wayBack(tasks: readonly PlacedTask[], taskId: string): WayBack | null {
   const task = tasks.find((candidate) => candidate.id === taskId);
   if (!task) return null;
   const column = columnOf(tasks, task.status);
-  return { status: task.status, afterId: column[column.findIndex((card) => card.id === taskId) - 1]?.id ?? null };
+  const above = column.slice(0, column.findIndex((card) => card.id === taskId)).map((card) => card.id);
+  return { status: task.status, above: above.reverse() };
+}
+
+export function moveBack(tasks: readonly PlacedTask[], way: WayBack): MoveTarget {
+  const stillThere = new Set(columnOf(tasks, way.status).map((card) => card.id));
+  return { status: way.status, afterId: way.above.find((id) => stillThere.has(id)) ?? null };
+}
+
+export function restoreTask<T extends { id: string }>(tasks: readonly T[], original: T): T[] {
+  return tasks.map((task) => (task.id === original.id ? original : task));
 }

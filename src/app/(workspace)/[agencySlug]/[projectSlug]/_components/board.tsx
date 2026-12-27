@@ -22,7 +22,7 @@ import { Input } from "@/components/ui/input";
 import { useTasks } from "@/hooks/use-tasks";
 import { taskPageUrl } from "@/lib/api-paths";
 import { boardCollision } from "@/lib/board-collision";
-import { computeMove, moveBackTarget, moveToNextColumn, type MoveTarget } from "@/lib/board-move";
+import { computeMove, moveBack, moveToNextColumn, wayBack, type WayBack } from "@/lib/board-move";
 import { canReorder } from "@/lib/permissions";
 import { statusLabels } from "@/lib/task-config";
 import {
@@ -57,7 +57,7 @@ function targetOf(over: DragEndEvent["over"]): { status: TaskStatus; overTaskId:
 
 export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
   const { scope, project, role, people } = useProject();
-  const { tasks, error, refresh, createTask, moveTask, replaceTask, removeTask } = useTasks(scope, initialTasks);
+  const { tasks, error, refresh, createTask, moveTask, setTaskStatus, currentTasks, replaceTask, removeTask } = useTasks(scope, initialTasks);
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -122,26 +122,33 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
       fullTargetColumn: tasks.filter((candidate) => candidate.status === target.status).sort((a, b) => a.position - b.position),
     });
     if (!move) return;
-    await moveAndReport(taskId, move);
+    await moveTask(taskId, move).catch(reportMoveFailure);
   }
 
-  async function moveAndReport(taskId: string, target: MoveTarget) {
+  const reportMoveFailure = (failure: unknown) =>
+    toast.error(failure instanceof Error ? failure.message : "Could not move the task");
+
+  async function undoMove(taskId: string, way: WayBack) {
     try {
-      await moveTask(taskId, target);
-      return true;
-    } catch (failure) {
-      toast.error(failure instanceof Error ? failure.message : "Could not move the task");
-      return false;
+      await moveTask(taskId, moveBack(currentTasks(), way));
+    } catch {
+      await setTaskStatus(taskId, way.status).catch(reportMoveFailure);
     }
   }
 
   async function handleMoveNext(taskId: string) {
     const forward = moveToNextColumn(tasks, taskId);
-    const back = moveBackTarget(tasks, taskId);
-    if (!forward || !back) return;
-    if (!(await moveAndReport(taskId, forward))) return;
+    const way = wayBack(tasks, taskId);
+    if (!forward || !way) return;
+    try {
+      await setTaskStatus(taskId, forward.status);
+    } catch (failure) {
+      reportMoveFailure(failure);
+      return;
+    }
     toast.success(`Moved to ${statusLabels[forward.status]}`, {
-      action: { label: "Undo", onClick: () => void moveAndReport(taskId, back) },
+      id: `moved-${taskId}`,
+      action: { label: "Undo", onClick: () => void undoMove(taskId, way) },
     });
   }
 
