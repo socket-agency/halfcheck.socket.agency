@@ -97,8 +97,8 @@ cp .env.example .env.local
 | `DATABASE_URL` | ✓ | PostgreSQL connection string |
 | `JWT_SECRET` | ✓ | Secret for signing session tokens (at least 16 characters, use 32+) |
 | `ANTHROPIC_API_KEY` | ✓ | Anthropic API key for the assistant |
-| `UPSTASH_REDIS_REST_URL` | ✓ | Upstash REST URL for rate limiting |
-| `UPSTASH_REDIS_REST_TOKEN` | ✓ | Upstash REST token |
+| `UPSTASH_REDIS_REST_URL` | ✓ | Upstash REST URL for rate limiting (`KV_REST_API_URL` from the Vercel Marketplace integration also works) |
+| `UPSTASH_REDIS_REST_TOKEN` | ✓ | Upstash REST token (or `KV_REST_API_TOKEN`) |
 | `BLOB_READ_WRITE_TOKEN` | | Vercel Blob token (file attachments) |
 | `NEXT_PUBLIC_APP_URL` | | Public URL of the app |
 | `DATABASE_URL_TEST` | | A separate Neon branch for Playwright; global setup wipes and reseeds it |

@@ -10,4 +10,17 @@ export const envSchema = z.object({
   NEXT_PUBLIC_APP_URL: z.string().url().optional(),
 });
 
-export const env = envSchema.parse(process.env);
+/**
+ * Validates the environment. An Upstash database that was added through the
+ * Vercel Marketplace exposes `KV_REST_API_URL` and `KV_REST_API_TOKEN`; those
+ * fill in for the `UPSTASH_REDIS_REST_*` names when the latter are not set.
+ */
+export function readEnv(source: Record<string, string | undefined>) {
+  return envSchema.parse({
+    ...source,
+    UPSTASH_REDIS_REST_URL: source.UPSTASH_REDIS_REST_URL || source.KV_REST_API_URL,
+    UPSTASH_REDIS_REST_TOKEN: source.UPSTASH_REDIS_REST_TOKEN || source.KV_REST_API_TOKEN,
+  });
+}
+
+export const env = readEnv(process.env);

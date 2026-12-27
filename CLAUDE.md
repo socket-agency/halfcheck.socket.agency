@@ -50,7 +50,7 @@ Multi-tenant kanban boards for agencies. An account can belong to many agencies;
 - `just db-generate`, `just db-migrate`, `just db-seed` (seed truncates everything; refuses in production and on a database with real accounts unless `--wipe=<host>` names it)
 
 ## Environment Variables
-`DATABASE_URL`, `JWT_SECRET`, `ANTHROPIC_API_KEY`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` are required; `BLOB_READ_WRITE_TOKEN`, `NEXT_PUBLIC_APP_URL`, `DATABASE_URL_TEST` are optional.
+`DATABASE_URL`, `JWT_SECRET`, `ANTHROPIC_API_KEY`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` are required (production gets them as `KV_REST_API_URL` / `KV_REST_API_TOKEN` from the Upstash Marketplace integration, which `readEnv` accepts); `BLOB_READ_WRITE_TOKEN`, `NEXT_PUBLIC_APP_URL`, `DATABASE_URL_TEST` are optional.
 
 ## Docs
 - Design: `docs/superpowers/specs/2026-04-11-multi-tenant-design.md`

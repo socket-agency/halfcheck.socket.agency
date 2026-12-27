@@ -20,7 +20,7 @@ Old links keep working: `/tasks/<id>` redirects to `/socket-agency/default/tasks
 ## Before you start
 
 - `main` is green locally: `just ci` passes and the Playwright suite has been run at least once against a Neon branch (`DATABASE_URL_TEST`).
-- Vercel has the new required variables set for Production: `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`. `CRON_SECRET`, `RESEND_API_KEY` and `NOTIFICATION_FROM_EMAIL` are no longer read and can be removed.
+- Vercel has a rate-limit store for Production: either `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`, or the Upstash for Redis Marketplace integration (`vercel integration add upstash/upstash-kv`), whose `KV_REST_API_URL` and `KV_REST_API_TOKEN` the app also reads. `CRON_SECRET`, `RESEND_API_KEY` and `NOTIFICATION_FROM_EMAIL` are no longer read and can be removed.
 - `neonctl` is authenticated against the project, and `$DATABASE_URL` in your shell points at production (source `.env.local`).
 - Pick a quiet moment. The migration takes seconds, but the app is unusable between "migrate" and "promote".
 

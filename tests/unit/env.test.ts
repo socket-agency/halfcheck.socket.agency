@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { envSchema } from "@/lib/env";
+import { envSchema, readEnv } from "@/lib/env";
 
 describe("env schema", () => {
   it("knows exactly the variables the app reads", () => {
@@ -25,5 +25,23 @@ describe("env schema", () => {
     expect(envSchema.safeParse(base).success).toBe(true);
     expect(envSchema.safeParse({ ...base, ANTHROPIC_API_KEY: "nope" }).success).toBe(false);
     expect(envSchema.safeParse({ ...base, JWT_SECRET: "short" }).success).toBe(false);
+  });
+
+  it("accepts the names that the Vercel Marketplace gives an Upstash database", () => {
+    const fromMarketplace = {
+      DATABASE_URL: "postgresql://x",
+      JWT_SECRET: "0123456789abcdef",
+      ANTHROPIC_API_KEY: "sk-ant-x",
+      KV_REST_API_URL: "https://kv.invalid",
+      KV_REST_API_TOKEN: "kv-token",
+    };
+    expect(readEnv(fromMarketplace)).toMatchObject({
+      UPSTASH_REDIS_REST_URL: "https://kv.invalid",
+      UPSTASH_REDIS_REST_TOKEN: "kv-token",
+    });
+    expect(
+      readEnv({ ...fromMarketplace, UPSTASH_REDIS_REST_URL: "https://own.invalid", UPSTASH_REDIS_REST_TOKEN: "own" }),
+    ).toMatchObject({ UPSTASH_REDIS_REST_URL: "https://own.invalid", UPSTASH_REDIS_REST_TOKEN: "own" });
+    expect(() => readEnv({ ...fromMarketplace, KV_REST_API_URL: undefined })).toThrow();
   });
 });
