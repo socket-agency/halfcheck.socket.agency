@@ -13,7 +13,7 @@ test("the owner creates a client account on a project and that client lands on i
   await dialog.getByLabel("Name").fill(`Carol ${suffix}`);
   await dialog.getByLabel("Initial password").fill("carol-pass-123");
   await dialog.getByRole("button", { name: "Create account and add" }).click();
-  await expect(ownerPage.getByText(`Carol ${suffix}`)).toBeVisible();
+  await expect(ownerPage.getByRole("main").getByRole("listitem").filter({ hasText: `Carol ${suffix}` })).toBeVisible();
 
   const context = await browser.newContext();
   const page = await context.newPage();
@@ -32,10 +32,10 @@ test("the owner adds an existing account to the agency and removes it again", as
   const dialog = ownerPage.getByRole("dialog");
   await dialog.getByLabel("Email").fill(FIXTURE_USERS.bob.email);
   await dialog.getByRole("button", { name: "Add member" }).click();
-  const row = ownerPage.getByRole("listitem").filter({ hasText: FIXTURE_USERS.bob.email });
+  const row = ownerPage.getByRole("main").getByRole("listitem").filter({ hasText: FIXTURE_USERS.bob.email });
   await expect(row).toBeVisible();
 
   await row.getByRole("button", { name: "Remove" }).click();
   await row.getByRole("group").getByRole("button", { name: "Remove" }).click();
-  await expect(ownerPage.getByRole("listitem").filter({ hasText: FIXTURE_USERS.bob.email })).toHaveCount(0);
+  await expect(row).toHaveCount(0);
 });

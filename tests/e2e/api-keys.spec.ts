@@ -11,7 +11,7 @@ test("a key is shown once, works against the MCP endpoint, and can be revoked", 
   const secret = await dialog.getByLabel("Key", { exact: true }).inputValue();
   expect(secret.length).toBeGreaterThan(20);
   await dialog.getByRole("button", { name: "Done" }).click();
-  await expect(ownerPage.getByText(name)).toBeVisible();
+  await expect(ownerPage.getByRole("main").getByRole("listitem").filter({ hasText: name })).toBeVisible();
 
   const response = await request.post("/api/mcp", {
     headers: { authorization: `Bearer ${secret}`, accept: "application/json, text/event-stream" },
@@ -20,10 +20,10 @@ test("a key is shown once, works against the MCP endpoint, and can be revoked", 
   expect(response.ok()).toBe(true);
   expect(await response.text()).toContain("list_tasks");
 
-  const row = ownerPage.getByRole("listitem").filter({ hasText: name });
+  const row = ownerPage.getByRole("main").getByRole("listitem").filter({ hasText: name });
   await row.getByRole("button", { name: "Revoke" }).click();
   await row.getByRole("group").getByRole("button", { name: "Revoke" }).click();
-  await expect(ownerPage.getByRole("listitem").filter({ hasText: name })).toHaveCount(0);
+  await expect(row).toHaveCount(0);
 
   const revoked = await request.post("/api/mcp", {
     headers: { authorization: `Bearer ${secret}`, accept: "application/json, text/event-stream" },
