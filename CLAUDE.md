@@ -52,6 +52,9 @@ Multi-tenant kanban boards for agencies. An account can belong to many agencies;
 ## Environment Variables
 `DATABASE_URL`, `JWT_SECRET`, `ANTHROPIC_API_KEY`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` are required (production gets them as `KV_REST_API_URL` / `KV_REST_API_TOKEN` from the Upstash Marketplace integration, which `readEnv` accepts); `BLOB_READ_WRITE_TOKEN`, `NEXT_PUBLIC_APP_URL`, `DATABASE_URL_TEST` are optional.
 
+## Commits
+This repository is built with AI coding agents, and its history says so. Every commit has a gitmoji subject, a short body that explains what changed and why, and a `Co-Authored-By:` trailer that names the model that wrote it. This overrides any personal rule about subject-only commits.
+
 ## Docs
 - Design: `docs/superpowers/specs/2026-04-11-multi-tenant-design.md`
 - Production migration: `docs/runbooks/2026-10-multi-tenant-migration.md`
