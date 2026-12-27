@@ -70,7 +70,7 @@ describe("invite rate limits", () => {
     expect(await db.select().from(invites)).toEqual([]);
   });
 
-  it("answers 429 and sends nothing once one address has been invited too often, whoever asks", async () => {
+  it("answers 429 and sends nothing once one address has been invited too often, for a project invite too", async () => {
     const ws = await createWorkspace();
     vi.mocked(inviteRecipientLimiter.limit).mockResolvedValueOnce(refused);
     const response = await addProjectMember(
@@ -93,6 +93,60 @@ describe("invite rate limits", () => {
     expect(vi.mocked(sendMail)).not.toHaveBeenCalled();
     expect(await db.select().from(invites)).toEqual([]);
     logged.mockRestore();
+  });
+
+  const givenBack = (limiter: { limit: unknown }) =>
+    vi.mocked(limiter.limit as (key: string, options?: { rate?: number }) => unknown).mock.calls
+      .filter(([, options]) => options?.rate === -1)
+      .map(([key]) => key);
+
+  it("gives the allowance back when a later limit refuses, so a refused invite costs nothing", async () => {
+    const ws = await createWorkspace();
+    vi.mocked(inviteRecipientLimiter.limit).mockResolvedValueOnce(refused);
+    await inviteToAgency(ws, "carol@x.test");
+    expect(givenBack(inviteSenderLimiter)).toEqual([ws.owner.id]);
+    expect(givenBack(inviteRecipientLimiter)).toEqual([]);
+
+    vi.clearAllMocks();
+    vi.mocked(inviteAddressLimiter.limit).mockResolvedValueOnce(refused);
+    await inviteToAgency(ws, "carol@x.test");
+    expect(givenBack(inviteSenderLimiter)).toEqual([ws.owner.id]);
+    expect(givenBack(inviteRecipientLimiter)).toEqual([`${ws.owner.id}:carol@x.test`]);
+    expect(givenBack(inviteAddressLimiter)).toEqual([]);
+  });
+
+  it("gives the whole allowance back when the mail provider rejects the invite", async () => {
+    const ws = await createWorkspace();
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(sendMail).mockRejectedValueOnce(new Error("provider rejected the sender"));
+    expect((await inviteToAgency(ws, "carol@x.test")).status).toBe(502);
+    expect(givenBack(inviteSenderLimiter)).toEqual([ws.owner.id]);
+    expect(givenBack(inviteRecipientLimiter)).toEqual([`${ws.owner.id}:carol@x.test`]);
+    expect(givenBack(inviteAddressLimiter)).toEqual(["carol@x.test"]);
+    logged.mockRestore();
+  });
+
+  it("keeps the allowance spent when the send timed out, because the mail may have gone out", async () => {
+    const ws = await createWorkspace();
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(sendMail).mockRejectedValueOnce(new DOMException("The operation timed out", "TimeoutError"));
+    expect((await inviteToAgency(ws, "carol@x.test")).status).toBe(502);
+    expect(givenBack(inviteSenderLimiter)).toEqual([]);
+    expect(givenBack(inviteAddressLimiter)).toEqual([]);
+    logged.mockRestore();
+  });
+
+  it("gives nothing back for an invite that was sent", async () => {
+    const ws = await createWorkspace();
+    expect((await inviteToAgency(ws, "carol@x.test")).status).toBe(202);
+    expect(givenBack(inviteSenderLimiter)).toEqual([]);
+    expect(givenBack(inviteRecipientLimiter)).toEqual([]);
+    expect(givenBack(inviteAddressLimiter)).toEqual([]);
+  });
+
+  it("counts an address that starts with a plus sign as itself", () => {
+    expect(inviteLimiterKey("+a@x.test")).toBe("+a@x.test");
+    expect(inviteLimiterKey("+b@x.test")).toBe("+b@x.test");
   });
 
   it("does not count adding a person who already has an account", async () => {

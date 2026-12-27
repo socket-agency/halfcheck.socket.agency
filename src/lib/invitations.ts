@@ -57,42 +57,70 @@ const DOTLESS_MAIL_DOMAINS = new Set(["gmail.com", "googlemail.com"]);
 export function inviteLimiterKey(email: string): string {
   const at = email.lastIndexOf("@");
   const domain = email.slice(at + 1);
-  const local = email.slice(0, at).split("+")[0];
+  const address = email.slice(0, at);
+  const tagAt = address.indexOf("+", 1);
+  const local = tagAt > 0 ? address.slice(0, tagAt) : address;
   return DOTLESS_MAIL_DOMAINS.has(domain) ? `${local.replaceAll(".", "")}@gmail.com` : `${local}@${domain}`;
 }
 
 type Verdict = { success: boolean; reason?: string };
+type Limiter = { limit: (key: string, options?: { rate?: number }) => Promise<Verdict> };
 
 function passed(verdict: Verdict): boolean {
   if (verdict.reason === "timeout") throw new Error("The rate-limit store timed out");
   return verdict.success;
 }
 
+interface InviteAllowance {
+  /** The answer to give instead of sending, or null to go ahead. */
+  refusal: NextResponse | null;
+  /** Returns what this invite spent, for an invite that did not go out. */
+  giveBack: () => Promise<void>;
+}
+
 /**
  * Invite email reaches people who never asked for it, so it is capped per
  * sender, per sender and mailbox, and per mailbox overall. The sender's own
  * cap is the strict one: nobody else can use it up, and creating more
- * agencies does not raise it. The refusal for
- * a mailbox says nothing about who else invited it. When the store behind the
- * limits cannot be reached, nothing is sent. Returns the refusal, or null.
+ * agencies does not raise it. The refusal for a mailbox does not name who
+ * else invited it. When the store behind the limits cannot be reached,
+ * nothing is sent. An invite that is refused part-way costs nothing.
  */
-async function inviteLimit(invite: InviteRequest): Promise<NextResponse | null> {
+async function takeInviteAllowance(invite: InviteRequest): Promise<InviteAllowance> {
+  const taken: Array<[Limiter, string]> = [];
+  const take = async (limiter: Limiter, key: string) => {
+    if (!passed(await limiter.limit(key))) return false;
+    taken.push([limiter, key]);
+    return true;
+  };
+  const giveBack = async () => {
+    await Promise.allSettled(taken.splice(0).map(([limiter, key]) => limiter.limit(key, { rate: -1 })));
+  };
+
   try {
-    if (!passed(await inviteSenderLimiter.limit(invite.invitedBy))) {
-      return jsonError(429, "You have sent too many invites in the last hour. Try again later.");
+    if (!(await take(inviteSenderLimiter, invite.invitedBy))) {
+      return { refusal: jsonError(429, "You have sent too many invites in the last hour. Try again later."), giveBack };
     }
     const mailbox = inviteLimiterKey(invite.email);
     if (
-      !passed(await inviteRecipientLimiter.limit(`${invite.invitedBy}:${mailbox}`)) ||
-      !passed(await inviteAddressLimiter.limit(mailbox))
+      !(await take(inviteRecipientLimiter, `${invite.invitedBy}:${mailbox}`)) ||
+      !(await take(inviteAddressLimiter, mailbox))
     ) {
-      return jsonError(429, "No more invites can be sent to this address today. Try again tomorrow.");
+      await giveBack();
+      return { refusal: jsonError(429, "No more invites can be sent to this address today. Try again tomorrow."), giveBack };
     }
-    return null;
+    return { refusal: null, giveBack };
   } catch (failure) {
     console.error("Invite rate limiter is unreachable", failure);
-    return jsonError(503, "Invites are temporarily unavailable. Please try again in a minute.");
+    await giveBack();
+    return { refusal: jsonError(503, "Invites are temporarily unavailable. Please try again in a minute."), giveBack };
   }
+}
+
+/** A send that was cut off may still have been delivered, unlike a send that the provider rejected. */
+function mayHaveGoneOut(failure: unknown): boolean {
+  const name = (failure as { name?: unknown } | null)?.name;
+  return name === "TimeoutError" || name === "AbortError";
 }
 
 /**
@@ -108,8 +136,8 @@ export async function inviteByEmail(invite: InviteRequest): Promise<NextResponse
     );
   }
 
-  const refusal = await inviteLimit(invite);
-  if (refusal) return refusal;
+  const allowance = await takeInviteAllowance(invite);
+  if (allowance.refusal) return allowance.refusal;
 
   const [{ invite: stored, token }, inviter] = await Promise.all([
     createInvite({
@@ -135,6 +163,7 @@ export async function inviteByEmail(invite: InviteRequest): Promise<NextResponse
   } catch (failure) {
     console.error("Invite email could not be sent", failure);
     await deleteInvite(stored.id);
+    if (!mayHaveGoneOut(failure)) await allowance.giveBack();
     return jsonError(502, `The invite email to ${invite.email} could not be sent, so nothing was saved. Try again in a minute.`);
   }
 
