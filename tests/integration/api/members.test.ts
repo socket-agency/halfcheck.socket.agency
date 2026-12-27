@@ -223,6 +223,25 @@ describe("agency members API", () => {
     expect((await listProjectTasks(jsonRequest("/x", { cookie: await cookieFor(ws.member) }), projectParams(ws))).status).toBe(404);
   });
 
+  it("cancels pending invites to a person's address when that person is removed", async () => {
+    const ws = await createWorkspace();
+    const other = await createWorkspace();
+    const invite = (agencyId: string, projectId: string | null, invitedBy: string) =>
+      createInvite({ email: ws.member.email, agencyId, projectId, role: projectId ? "client" : "owner", invitedBy });
+    const toAgency = await invite(ws.agency.id, null, ws.owner.id);
+    const toProject = await invite(ws.agency.id, ws.project.id, ws.owner.id);
+    const elsewhere = await invite(other.agency.id, null, other.owner.id);
+
+    const cookie = await cookieFor(ws.owner);
+    expect((await removeProjectMember(jsonRequest("/x", { method: "DELETE", cookie }), projectParams(ws, ws.member.id))).status).toBe(200);
+    const afterProject = (await db.select().from(invites)).map((row) => row.id).sort();
+    expect(afterProject).toEqual([toAgency.invite.id, elsewhere.invite.id].sort());
+    expect(afterProject).not.toContain(toProject.invite.id);
+
+    expect((await removeAgencyMember(jsonRequest("/x", { method: "DELETE", cookie }), agencyParams(ws, ws.member.id))).status).toBe(200);
+    expect((await db.select().from(invites)).map((row) => row.id)).toEqual([elsewhere.invite.id]);
+  });
+
   it("answers 404 for unknown members and 400 for malformed ids", async () => {
     const ws = await createWorkspace();
     const cookie = await cookieFor(ws.owner);

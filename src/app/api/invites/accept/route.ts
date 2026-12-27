@@ -6,10 +6,8 @@ import { dataErrorResponse, jsonError, parseJson } from "@/lib/http";
 import { acceptInviteSchema } from "@/lib/schemas/member";
 
 /**
- * Public: the link itself is the credential. A new person is signed in with
- * the password that they just chose. An address that already had an account
- * only gains the membership and signs in the usual way, because the link does
- * not prove knowledge of that account's password.
+ * Public: the link itself is the credential. It only ever creates a new
+ * account, which is signed in with the password that its owner just chose.
  */
 export async function POST(request: Request) {
   const body = await parseJson(request);
@@ -20,9 +18,7 @@ export async function POST(request: Request) {
   try {
     const { token, ...account } = parsed.data;
     const accepted = await acceptInvite(token, account);
-    if (!accepted.created) return NextResponse.json({ signedIn: false, next: "/login" });
-
-    const response = NextResponse.json({ signedIn: true, next: accepted.landingPath });
+    const response = NextResponse.json({ next: accepted.landingPath });
     setSessionCookie(response, await signSessionToken(accepted.user));
     return response;
   } catch (err) {

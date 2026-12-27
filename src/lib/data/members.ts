@@ -13,7 +13,7 @@ import { effectiveRole, type EffectiveRole } from "@/lib/permissions";
 import type { AddAgencyMemberInput, AddProjectMemberInput } from "@/lib/schemas/member";
 import { DataError } from "./errors";
 import { liveUser, publicUserColumns } from "./shared";
-import { retirePendingInvites } from "./invites";
+import { cancelInvitesFor, retirePendingInvites } from "./invites";
 import { findAccountForMembership } from "./users";
 
 export interface AgencyMemberRow {
@@ -127,6 +127,8 @@ export async function removeAgencyMember(agencyId: string, userId: string): Prom
       .where(and(eq(agencyMembers.agencyId, agencyId), eq(agencyMembers.userId, userId)))
       .returning({ id: agencyMembers.id });
     if (!removed) return false;
+    const [person] = await tx.select({ email: users.email }).from(users).where(eq(users.id, userId)).limit(1);
+    if (person) await cancelInvitesFor({ email: person.email, agencyId }, tx);
     await tx.delete(projectMembers).where(
       and(
         eq(projectMembers.userId, userId),
@@ -221,11 +223,16 @@ export async function updateProjectMemberRole(projectId: string, userId: string,
 }
 
 export async function removeProjectMember(projectId: string, userId: string): Promise<boolean> {
-  const [removed] = await db
-    .delete(projectMembers)
-    .where(and(eq(projectMembers.projectId, projectId), eq(projectMembers.userId, userId)))
-    .returning({ id: projectMembers.id });
-  return removed !== undefined;
+  return db.transaction(async (tx) => {
+    const [removed] = await tx
+      .delete(projectMembers)
+      .where(and(eq(projectMembers.projectId, projectId), eq(projectMembers.userId, userId)))
+      .returning({ id: projectMembers.id });
+    if (!removed) return false;
+    const [person] = await tx.select({ email: users.email }).from(users).where(eq(users.id, userId)).limit(1);
+    if (person) await cancelInvitesFor({ email: person.email, projectId }, tx);
+    return true;
+  });
 }
 
 /** Everyone who can hold a task in the agency: staff, plus each member of any of its projects. */

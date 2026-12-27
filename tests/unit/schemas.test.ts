@@ -207,7 +207,7 @@ describe("member schemas", () => {
     expect(acceptInviteSchema.safeParse({ token: "t", name: "Carol", password: "short" }).success).toBe(false);
     expect(acceptInviteSchema.safeParse({ token: "t", name: "" }).success).toBe(false);
     expect(acceptInviteSchema.safeParse({ name: "Carol", password: "secret-123" }).success).toBe(false);
-    expect(acceptInviteSchema.parse({ token: "t" })).toEqual({ token: "t" });
+    expect(acceptInviteSchema.safeParse({ token: "t" }).success).toBe(false);
   });
 });
 

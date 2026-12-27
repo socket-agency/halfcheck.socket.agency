@@ -14,6 +14,14 @@ export interface InviteRequest {
   invitedBy: string;
 }
 
+const MAX_NAME_LENGTH = 80;
+
+/** Names are written by users. In an email they stay on one line, without control characters, and short. */
+function oneLine(name: string): string {
+  const flat = name.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ").replace(/\s+/g, " ").trim();
+  return flat.length > MAX_NAME_LENGTH ? `${flat.slice(0, MAX_NAME_LENGTH - 1)}…` : flat;
+}
+
 export function inviteMail(input: {
   to: string;
   link: string;
@@ -21,8 +29,9 @@ export function inviteMail(input: {
   projectName: string | null;
   inviterName: string | null;
 }): MailMessage {
-  const place = input.projectName ? `${input.projectName} at ${input.agencyName}` : input.agencyName;
-  const opening = input.inviterName ? `${input.inviterName} invited you to ${place}.` : `You are invited to ${place}.`;
+  const agency = oneLine(input.agencyName);
+  const place = input.projectName ? `${oneLine(input.projectName)} at ${agency}` : agency;
+  const opening = input.inviterName ? `${oneLine(input.inviterName)} invited you to ${place}.` : `You are invited to ${place}.`;
   return {
     to: input.to,
     subject: `You are invited to ${place}`,

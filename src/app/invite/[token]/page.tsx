@@ -17,14 +17,22 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
       <main className="bg-noise relative flex flex-1 items-center justify-center bg-card px-4 py-12">
         <div className="relative z-10 w-full max-w-sm">
           <Wordmark className="mb-10 block text-sm text-muted-foreground" />
-          {invite && place ? (
-            <AcceptInviteForm
-              token={token}
-              email={invite.email}
-              place={place}
-              inviterName={invite.inviterName}
-              hasAccount={invite.hasAccount}
-            />
+          {invite && place && invite.hasAccount ? (
+            <div className="space-y-6">
+              <div className="space-y-1.5">
+                <h1 className="text-2xl font-semibold text-foreground">You already have an account</h1>
+                <p className="text-sm text-muted-foreground">
+                  <span className="text-foreground">{invite.email}</span> already has an account, so this link has
+                  nothing to set up. Sign in, then ask {invite.inviterName ?? "the person who invited you"} to add you
+                  to {place} again. It takes effect at once.
+                </p>
+              </div>
+              <Button size="lg" className="h-11 w-full text-base hover:bg-primary/90" render={<Link href="/login" />}>
+                Go to sign in
+              </Button>
+            </div>
+          ) : invite && place ? (
+            <AcceptInviteForm token={token} email={invite.email} place={place} inviterName={invite.inviterName} />
           ) : (
             <div className="space-y-6">
               <div className="space-y-1.5">

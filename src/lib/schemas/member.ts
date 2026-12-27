@@ -28,10 +28,10 @@ export const updateProjectMemberSchema = z.object({
   role: z.enum(projectRoles),
 });
 
-/** The invited person's own choices; both are needed unless the address already has an account. */
+/** The invited person's own choices. */
 export const acceptInviteSchema = z.object({
   token: z.string().min(1).max(200),
-  name: userNameSchema.optional(),
-  password: passwordSchema.optional(),
+  name: userNameSchema,
+  password: passwordSchema,
 });
 export type AcceptInviteInput = z.infer<typeof acceptInviteSchema>;

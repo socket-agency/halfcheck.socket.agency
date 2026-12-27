@@ -75,6 +75,25 @@ export async function retirePendingInvites(
 }
 
 /**
+ * Removing a person also cancels the unused links that would let their
+ * address back in: every link into the agency, or only those into one project.
+ */
+export async function cancelInvitesFor(
+  scope: { email: string; agencyId: string } | { email: string; projectId: string },
+  executor: Executor = db,
+): Promise<void> {
+  await executor
+    .delete(invites)
+    .where(
+      and(
+        eq(invites.email, scope.email),
+        "projectId" in scope ? eq(invites.projectId, scope.projectId) : eq(invites.agencyId, scope.agencyId),
+        isNull(invites.acceptedAt),
+      ),
+    );
+}
+
+/**
  * An invite is only as good as its sender's right to add people: the sender
  * must still be an owner of the agency or, for a project invite, a manager of
  * that project. Removing the sender therefore cancels what they sent.
@@ -162,32 +181,32 @@ export async function findPendingInvite(token: string): Promise<PendingInvite | 
 
 export interface AcceptedInvite {
   user: User;
-  /** False when the address already had an account, which then only gains the membership. */
-  created: boolean;
   /** Where the person lands after signing in. */
   landingPath: string;
 }
 
 /**
- * Uses the link up and gives the membership. Holding the link proves control
- * of the address, so a new person chooses their own name and password here;
- * nobody else ever sets them.
+ * Uses the link up, creates the account and gives the membership. Holding the
+ * link proves control of the address, so the new person chooses their own
+ * name and password here; nobody else ever sets them. The link never joins an
+ * account that already exists: that account is added directly, by its email.
  */
-export async function acceptInvite(token: string, account: { name?: string; password?: string }): Promise<AcceptedInvite> {
+export async function acceptInvite(token: string, account: { name: string; password: string }): Promise<AcceptedInvite> {
   try {
     return await db.transaction(async (tx) => {
       const [invite] = await tx.update(invites).set({ acceptedAt: new Date() }).where(usable(token)).returning();
       if (!invite || !(await senderMayStillAdd(invite, tx))) throw new DataError("not_found", INVALID_LINK);
 
       const existing = await findUserByEmail(invite.email, tx);
-      if (existing?.isDeleted) {
-        throw new DataError("conflict", `The account for ${invite.email} has been deactivated`);
+      if (existing) {
+        throw new DataError(
+          "conflict",
+          existing.isDeleted
+            ? `The account for ${invite.email} has been deactivated`
+            : `${invite.email} already has an account, so this link has nothing to set up. Sign in and ask to be added again; it takes effect at once.`,
+        );
       }
-      if (!existing && (!account.name || !account.password)) {
-        throw new DataError("invalid", "Choose a name and a password to create your account");
-      }
-      const user =
-        existing ?? (await createUser({ name: account.name!, email: invite.email, password: account.password! }, tx));
+      const user = await createUser({ name: account.name, email: invite.email, password: account.password }, tx);
 
       const [agency] = await tx.select({ slug: agencies.slug }).from(agencies).where(eq(agencies.id, invite.agencyId)).limit(1);
       if (invite.projectId) {
@@ -197,7 +216,7 @@ export async function acceptInvite(token: string, account: { name?: string; pass
           .values({ projectId: invite.projectId, userId: user.id, role: invite.role as ProjectRole })
           .onConflictDoNothing();
         const [project] = await tx.select({ slug: projects.slug }).from(projects).where(eq(projects.id, invite.projectId)).limit(1);
-        return { user, created: !existing, landingPath: `/${agency.slug}/${project.slug}` };
+        return { user, landingPath: `/${agency.slug}/${project.slug}` };
       }
 
       if (!(agencyRoles as readonly string[]).includes(invite.role)) throw new DataError("invalid", INVALID_LINK);
@@ -205,7 +224,7 @@ export async function acceptInvite(token: string, account: { name?: string; pass
         .insert(agencyMembers)
         .values({ agencyId: invite.agencyId, userId: user.id, role: invite.role as AgencyRole })
         .onConflictDoNothing();
-      return { user, created: !existing, landingPath: `/${agency.slug}` };
+      return { user, landingPath: `/${agency.slug}` };
     });
   } catch (err) {
     if (isUniqueViolation(err)) {

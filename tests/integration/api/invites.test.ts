@@ -24,7 +24,7 @@ describe("accepting an invite", () => {
 
     const response = await accept({ token, name: "Carol", password: "carol-own-secret" });
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ signedIn: true, next: `/${ws.agency.slug}` });
+    expect(await response.json()).toEqual({ next: `/${ws.agency.slug}` });
 
     const [carol] = await db.select().from(users).where(eq(users.email, "carol@x.test"));
     expect(carol.name).toBe("Carol");
@@ -97,7 +97,7 @@ describe("accepting an invite", () => {
     });
 
     const response = await accept({ token, name: "Dave", password: "dave-own-secret" });
-    expect(await response.json()).toEqual({ signedIn: true, next: `/${ws.agency.slug}/${ws.project.slug}` });
+    expect(await response.json()).toEqual({ next: `/${ws.agency.slug}/${ws.project.slug}` });
     const [dave] = await db.select().from(users).where(eq(users.email, "dave@x.test"));
     expect(await db.select().from(projectMembers).where(eq(projectMembers.userId, dave.id))).toMatchObject([
       { projectId: ws.project.id, role: "client" },
@@ -105,19 +105,19 @@ describe("accepting an invite", () => {
     expect(await db.select().from(agencyMembers).where(eq(agencyMembers.userId, dave.id))).toEqual([]);
   });
 
-  it("joins an account that appeared in the meantime without touching its password or signing anyone in", async () => {
+  it("gives nothing to an account that appeared in the meantime: the link alone never joins an existing account", async () => {
     const ws = await createWorkspace();
     const { token } = await agencyInvite(ws, "carol@x.test");
     const carol = await createUser({ email: "carol@x.test", name: "Carol Original" });
     expect(await findPendingInvite(token)).toMatchObject({ hasAccount: true, projectName: null });
 
     const response = await accept({ token, name: "Someone Else", password: "another-secret" });
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ signedIn: false, next: "/login" });
+    expect(response.status).toBe(409);
+    expect((await response.json()).error).toContain("already has an account");
     expect(sessionCookie(response)).toBeNull();
     const [after] = await db.select().from(users).where(eq(users.id, carol.id));
     expect(after).toMatchObject({ name: "Carol Original", password: carol.password });
-    expect(await db.select().from(agencyMembers).where(eq(agencyMembers.userId, carol.id))).toHaveLength(1);
+    expect(await db.select().from(agencyMembers).where(eq(agencyMembers.userId, carol.id))).toEqual([]);
   });
 
   it("stops working when the person who sent it can no longer add people", async () => {
@@ -148,7 +148,8 @@ describe("accepting an invite", () => {
     const ws = await createWorkspace();
     const { token } = await agencyInvite(ws, "gone@x.test");
     await createUser({ email: "gone@x.test", isDeleted: true });
-    expect((await accept({ token })).status).toBe(409);
+    expect(await findPendingInvite(token)).toBeNull();
+    expect((await accept({ token, name: "Gone", password: "gone-own-secret" })).status).toBe(409);
   });
 });
 
