@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { and, eq, gt, inArray, isNull, ne } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, ne } from "drizzle-orm";
 import { db, type Executor } from "@/db";
 import {
   agencies,
@@ -129,6 +129,59 @@ async function senderMayStillAdd(invite: Pick<Invite, "invitedBy" | "agencyId" |
     )
     .limit(1);
   return manager !== undefined;
+}
+
+/** One members screen: the agency team (`projectId` null) or a single project. */
+export interface InvitePlace {
+  agencyId: string;
+  projectId: string | null;
+}
+
+const pendingIn = (place: InvitePlace) =>
+  and(
+    eq(invites.agencyId, place.agencyId),
+    place.projectId ? eq(invites.projectId, place.projectId) : isNull(invites.projectId),
+    isNull(invites.acceptedAt),
+  );
+
+export interface PendingInviteRow {
+  id: string;
+  email: string;
+  role: AgencyRole | ProjectRole;
+  inviterName: string | null;
+  expiresAt: Date;
+}
+
+/** The links into one place that still work, newest first. */
+export async function listPendingInvites(place: InvitePlace): Promise<PendingInviteRow[]> {
+  const rows = await db
+    .select({
+      id: invites.id,
+      email: invites.email,
+      role: invites.role,
+      expiresAt: invites.expiresAt,
+      invitedBy: invites.invitedBy,
+      agencyId: invites.agencyId,
+      projectId: invites.projectId,
+      inviterName: users.name,
+    })
+    .from(invites)
+    .leftJoin(users, eq(invites.invitedBy, users.id))
+    .where(and(pendingIn(place), gt(invites.expiresAt, new Date())))
+    .orderBy(desc(invites.createdAt));
+  const working = await Promise.all(rows.map((row) => senderMayStillAdd(row, db)));
+  return rows
+    .filter((_, index) => working[index])
+    .map(({ id, email, role, inviterName, expiresAt }) => ({ id, email, role, inviterName, expiresAt }));
+}
+
+/** Cancels one unused link of the place. False when the place has no such link. */
+export async function revokeInvite(place: InvitePlace, inviteId: string): Promise<boolean> {
+  const [revoked] = await db
+    .delete(invites)
+    .where(and(eq(invites.id, inviteId), pendingIn(place)))
+    .returning({ id: invites.id });
+  return revoked !== undefined;
 }
 
 /** Adds the person to the place that an invite names. False for a role that does not fit the place. */

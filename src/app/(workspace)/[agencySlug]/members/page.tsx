@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { MembersPanel, type RoleOption } from "@/components/members-panel";
 import { getCurrentUser } from "@/lib/auth";
 import { listAgencyMembers } from "@/lib/data/members";
+import { pendingInviteRows } from "@/lib/invite-rows";
 import { isMailConfigured } from "@/lib/mail";
 import { canManageAgency } from "@/lib/permissions";
 import { getWorkspace } from "@/lib/workspace";
@@ -19,13 +20,17 @@ export default async function AgencyMembersPage({ params }: { params: Promise<{ 
   if (!ws) notFound();
   if (!canManageAgency(ws.role)) return <AccessDenied agencySlug={ws.agency.slug} what="the agency's members" who="owners" />;
 
-  const members = await listAgencyMembers(ws.agency.id);
+  const [members, invites] = await Promise.all([
+    listAgencyMembers(ws.agency.id),
+    pendingInviteRows({ agencyId: ws.agency.id, projectId: null }),
+  ]);
 
   return (
     <MembersPanel
       title="Members"
       description={`People on the ${ws.agency.name} team. Clients are added per project.`}
       members={members}
+      invites={invites}
       roles={AGENCY_ROLES}
       defaultRole="member"
       apiBase={`/api/${encodeURIComponent(ws.agency.slug)}/members`}

@@ -64,3 +64,29 @@ test("an unknown invite link explains itself instead of asking for a sign-in", a
   await expect(page.getByRole("heading", { name: "This invite link no longer works" })).toBeVisible();
   await context.close();
 });
+
+test("an owner sees a pending invite on the members page and cancels it, which kills the link", async ({ ownerPage, browser }) => {
+  const email = `pending-${stamp()}@example.com`;
+  const link = await seedProjectInvite({ email, agencySlug: "acme", projectSlug: "mobile-app", role: "client" });
+
+  await ownerPage.goto("/acme/mobile-app/members");
+  const pending = ownerPage.getByRole("region", { name: "Pending invites" });
+  const row = pending.getByRole("listitem").filter({ hasText: email });
+  await expect(row).toContainText("Invited as client");
+  await expect(row).toContainText("The link expires on");
+
+  await row.getByRole("button", { name: `Cancel invite to ${email}` }).click();
+  await row.getByRole("button", { name: "Keep" }).click();
+  await expect(row).toBeVisible();
+
+  await row.getByRole("button", { name: `Cancel invite to ${email}` }).click();
+  await row.getByRole("button", { name: "Cancel invite", exact: true }).click();
+  await expect(ownerPage.getByText(`Invite to ${email} cancelled`)).toBeVisible();
+  await expect(ownerPage.getByRole("main")).not.toContainText(email);
+
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto(link);
+  await expect(page.getByRole("heading", { name: "This invite link no longer works" })).toBeVisible();
+  await context.close();
+});

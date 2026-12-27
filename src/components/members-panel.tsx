@@ -2,7 +2,7 @@
 
 import { useId, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, UserPlus } from "lucide-react";
+import { Loader2, Mail, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -30,6 +30,16 @@ export interface MemberRow {
   role: string;
 }
 
+/** A link that was emailed to someone who has not set up their account yet. */
+export interface InviteRow {
+  id: string;
+  email: string;
+  role: string;
+  inviterName: string | null;
+  /** Already formatted on the server, for example "3 Jan". */
+  expiresOn: string;
+}
+
 export interface RoleOption {
   value: string;
   label: string;
@@ -40,9 +50,10 @@ interface Props {
   title: string;
   description: string;
   members: MemberRow[];
+  invites: InviteRow[];
   roles: RoleOption[];
   defaultRole: string;
-  /** `POST` adds, `PATCH`/`DELETE` on `${apiBase}/${userId}` change or remove. */
+  /** `POST` adds, `PATCH`/`DELETE` on `${apiBase}/${userId}` change or remove, `DELETE` on `${apiBase}/invites/${id}` cancels an invite. */
   apiBase: string;
   /** False while outbound email is not set up, when only existing accounts can be added. */
   invitesEnabled: boolean;
@@ -82,12 +93,15 @@ function RoleSelect({
   );
 }
 
-export function MembersPanel({ title, description, members, roles, defaultRole, apiBase, invitesEnabled, footnote }: Props) {
+export function MembersPanel({ title, description, members, invites, roles, defaultRole, apiBase, invitesEnabled, footnote }: Props) {
   const router = useRouter();
   const me = useCurrentUser();
   const [pending, startTransition] = useTransition();
   const [busyUserId, setBusyUserId] = useState<string | null>(null);
   const [confirmingUserId, setConfirmingUserId] = useState<string | null>(null);
+  const invitesHeadingId = useId();
+  const [busyInviteId, setBusyInviteId] = useState<string | null>(null);
+  const [confirmingInviteId, setConfirmingInviteId] = useState<string | null>(null);
 
   function refresh() {
     startTransition(() => router.refresh());
@@ -118,6 +132,20 @@ export function MembersPanel({ title, description, members, roles, defaultRole, 
       toast.error(failure instanceof ApiError ? failure.message : "Could not remove the member");
     } finally {
       setBusyUserId(null);
+    }
+  }
+
+  async function cancelInvite(invite: InviteRow) {
+    setBusyInviteId(invite.id);
+    try {
+      await apiFetch(`${apiBase}/invites/${encodeURIComponent(invite.id)}`, { method: "DELETE" });
+      toast.success(`Invite to ${invite.email} cancelled`);
+      setConfirmingInviteId(null);
+      refresh();
+    } catch (failure) {
+      toast.error(failure instanceof ApiError ? failure.message : "Could not cancel the invite");
+    } finally {
+      setBusyInviteId(null);
     }
   }
 
@@ -190,6 +218,67 @@ export function MembersPanel({ title, description, members, roles, defaultRole, 
       )}
 
       {footnote ? <p className="text-xs text-muted-foreground">{footnote}</p> : null}
+
+      {invites.length > 0 ? (
+        <section aria-labelledby={invitesHeadingId} className="space-y-3 pt-2">
+          <div className="space-y-1">
+            <h2 id={invitesHeadingId} className="text-base font-medium">
+              Pending invites
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              These people got a link by email and have not set up their account yet.
+            </p>
+          </div>
+          <ul className={cn("divide-y divide-border rounded-xl border border-border", pending && "opacity-70")} aria-busy={pending}>
+            {invites.map((invite) => {
+              const busy = busyInviteId === invite.id;
+              const roleLabel = roles.find((option) => option.value === invite.role)?.label.toLowerCase() ?? invite.role;
+              return (
+                <li key={invite.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                  <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
+                    <Mail className="size-4" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium break-all sm:truncate">{invite.email}</p>
+                    <p className="text-xs text-muted-foreground">
+                      Invited as {roleLabel}
+                      {invite.inviterName ? ` by ${invite.inviterName}` : ""}. The link expires on {invite.expiresOn}.
+                    </p>
+                  </div>
+                  {confirmingInviteId === invite.id ? (
+                    <div
+                      className="flex w-full flex-wrap items-center gap-2 pl-11 sm:w-auto sm:pl-0"
+                      role="group"
+                      aria-label={`Cancel invite to ${invite.email}?`}
+                    >
+                      <span className="text-sm">Cancel this invite?</span>
+                      <Button size="sm" variant="destructive" disabled={busy} onClick={() => void cancelInvite(invite)}>
+                        {busy ? <Loader2 className="animate-spin" aria-hidden /> : null}
+                        Cancel invite
+                      </Button>
+                      <Button size="sm" variant="ghost" disabled={busy} onClick={() => setConfirmingInviteId(null)}>
+                        Keep
+                      </Button>
+                    </div>
+                  ) : (
+                    <div className="flex w-full items-center gap-2 pl-11 sm:w-auto sm:pl-0">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="text-muted-foreground hover:text-primary"
+                        aria-label={`Cancel invite to ${invite.email}`}
+                        onClick={() => setConfirmingInviteId(invite.id)}
+                      >
+                        Cancel invite
+                      </Button>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ) : null}
     </div>
   );
 }
