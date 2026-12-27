@@ -330,6 +330,34 @@ export const apiKeys = pgTable(
 );
 
 // ---------------------------------------------------------------------------
+// Invites — the only way a new account comes into existence
+// ---------------------------------------------------------------------------
+
+export const inviteRoles = [...agencyRoles, ...projectRoles] as const;
+
+export const invites = pgTable(
+  "invites",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    email: text("email").notNull(),
+    tokenHash: text("token_hash").notNull().unique(),
+    agencyId: uuid("agency_id")
+      .notNull()
+      .references(() => agencies.id, { onDelete: "cascade" }),
+    projectId: uuid("project_id").references(() => projects.id, { onDelete: "cascade" }),
+    role: text("role", { enum: inviteRoles }).notNull(),
+    invitedBy: uuid("invited_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+  },
+  (table) => [
+    index("invites_email_idx").on(table.email),
+    enumCheck("invites_role_check", "role", inviteRoles),
+  ],
+);
+
+// ---------------------------------------------------------------------------
 // Email tracking (unchanged)
 // ---------------------------------------------------------------------------
 
@@ -465,3 +493,4 @@ export type NewSavedView = typeof savedViews.$inferInsert;
 
 /** User type without the password hash — safe for passing around. */
 export type SafeUser = Omit<User, "password">;
+export type Invite = typeof invites.$inferSelect;

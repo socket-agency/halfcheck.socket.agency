@@ -9,7 +9,7 @@ const passesThrough = (response: Response) => response.headers.get("x-middleware
 
 describe("proxy", () => {
   it("lets the public entry points through without a session", async () => {
-    for (const path of ["/login", "/login?next=%2Facme", "/api/auth/login", "/api/mcp", "/api/mcp/anything"]) {
+    for (const path of ["/login", "/login?next=%2Facme", "/api/auth/login", "/api/mcp", "/api/mcp/anything", "/invite/some-token", "/api/invites/accept"]) {
       expect(passesThrough(await proxy(request(path))), path).toBe(true);
     }
   });

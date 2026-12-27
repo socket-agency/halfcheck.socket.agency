@@ -8,7 +8,9 @@ describe("env schema", () => {
       "BLOB_READ_WRITE_TOKEN",
       "DATABASE_URL",
       "JWT_SECRET",
+      "MAIL_FROM",
       "NEXT_PUBLIC_APP_URL",
+      "RESEND_API_KEY",
       "UPSTASH_REDIS_REST_TOKEN",
       "UPSTASH_REDIS_REST_URL",
     ]);

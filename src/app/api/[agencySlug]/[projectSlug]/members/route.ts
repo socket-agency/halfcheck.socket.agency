@@ -3,6 +3,7 @@ import { requireProjectAccess } from "@/lib/api-auth";
 import { isDataError } from "@/lib/data/errors";
 import { addProjectMember, listProjectMembers, listProjectPeople } from "@/lib/data/members";
 import { dataErrorResponse, jsonError, parseJson } from "@/lib/http";
+import { inviteByEmail } from "@/lib/invitations";
 import { canManageProjectMembers } from "@/lib/permissions";
 import { addProjectMemberSchema } from "@/lib/schemas/member";
 
@@ -21,7 +22,7 @@ export async function GET(request: Request, { params }: Context) {
   return NextResponse.json({ ...people, members });
 }
 
-/** Owners and project managers add people by email, creating client accounts as needed. */
+/** Owners and project managers add an existing account by email; an address without an account gets an emailed invite. */
 export async function POST(request: Request, { params }: Context) {
   const { agencySlug, projectSlug } = await params;
   const access = await requireProjectAccess(request, agencySlug, projectSlug);
@@ -34,8 +35,14 @@ export async function POST(request: Request, { params }: Context) {
   if (!parsed.success) return jsonError(400, parsed.error.issues[0].message);
 
   try {
-    const result = await addProjectMember(access.project.id, parsed.data);
-    return NextResponse.json(result, { status: 201 });
+    const added = await addProjectMember(access.project.id, parsed.data);
+    if (added) return NextResponse.json({ ...added, invited: false }, { status: 201 });
+    return await inviteByEmail({
+      ...parsed.data,
+      agency: access.agency,
+      project: access.project,
+      invitedBy: access.session.userId,
+    });
   } catch (err) {
     if (isDataError(err)) return dataErrorResponse(err);
     throw err;

@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { MembersPanel, type RoleOption } from "@/components/members-panel";
 import { getCurrentUser } from "@/lib/auth";
 import { listAgencyMembers } from "@/lib/data/members";
+import { isMailConfigured } from "@/lib/mail";
 import { canManageAgency } from "@/lib/permissions";
 import { getWorkspace } from "@/lib/workspace";
 import { AccessDenied } from "../_components/access-denied";
@@ -28,6 +29,7 @@ export default async function AgencyMembersPage({ params }: { params: Promise<{ 
       roles={AGENCY_ROLES}
       defaultRole="member"
       apiBase={`/api/${encodeURIComponent(ws.agency.slug)}/members`}
+      invitesEnabled={isMailConfigured()}
     />
   );
 }

@@ -9,7 +9,7 @@ import { env } from "@/lib/env";
 const JWT_SECRET = new TextEncoder().encode(env.JWT_SECRET);
 const SESSION_COOKIE = "session";
 
-const publicPaths = ["/login", "/api/auth/login", "/api/mcp"];
+const publicPaths = ["/login", "/invite", "/api/auth/login", "/api/invites", "/api/mcp"];
 
 const isPublic = (pathname: string) =>
   publicPaths.some((path) => pathname === path || pathname.startsWith(`${path}/`));

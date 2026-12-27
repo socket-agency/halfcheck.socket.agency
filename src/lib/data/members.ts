@@ -13,7 +13,8 @@ import { effectiveRole, type EffectiveRole } from "@/lib/permissions";
 import type { AddAgencyMemberInput, AddProjectMemberInput } from "@/lib/schemas/member";
 import { DataError } from "./errors";
 import { liveUser, publicUserColumns } from "./shared";
-import { resolveOrCreateUser } from "./users";
+import { retirePendingInvites } from "./invites";
+import { findAccountForMembership } from "./users";
 
 export interface AgencyMemberRow {
   userId: string;
@@ -44,7 +45,6 @@ export interface Person {
 export interface MembershipResult {
   userId: string;
   role: AgencyRole | ProjectRole;
-  created: boolean;
 }
 
 // --- Agency -----------------------------------------------------------------
@@ -65,12 +65,15 @@ export async function listAgencyMembers(agencyId: string): Promise<AgencyMemberR
     .orderBy(asc(users.name), asc(users.id));
 }
 
-export async function addAgencyMember(agencyId: string, input: AddAgencyMemberInput): Promise<MembershipResult> {
+/** Adds the account behind the email, or returns null when the address has no account to add. */
+export async function addAgencyMember(agencyId: string, input: AddAgencyMemberInput): Promise<MembershipResult | null> {
   try {
     return await db.transaction(async (tx) => {
-      const { user, created } = await resolveOrCreateUser(input, tx);
+      const user = await findAccountForMembership(input.email, tx);
+      if (!user) return null;
       await tx.insert(agencyMembers).values({ agencyId, userId: user.id, role: input.role });
-      return { userId: user.id, role: input.role, created };
+      await retirePendingInvites({ email: user.email, agencyId, projectId: null }, tx);
+      return { userId: user.id, role: input.role };
     });
   } catch (err) {
     if (isUniqueViolation(err)) throw new DataError("conflict", `${input.email} is already a member of this agency`);
@@ -188,12 +191,19 @@ export async function listProjectPeople(projectId: string): Promise<{ agencyTeam
   };
 }
 
-export async function addProjectMember(projectId: string, input: AddProjectMemberInput): Promise<MembershipResult> {
+/** Adds the account behind the email, or returns null when the address has no account to add. */
+export async function addProjectMember(projectId: string, input: AddProjectMemberInput): Promise<MembershipResult | null> {
   try {
     return await db.transaction(async (tx) => {
-      const { user, created } = await resolveOrCreateUser(input, tx);
-      await tx.insert(projectMembers).values({ projectId, userId: user.id, role: input.role });
-      return { userId: user.id, role: input.role, created };
+      const user = await findAccountForMembership(input.email, tx);
+      if (!user) return null;
+      const [inserted] = await tx
+        .insert(projectMembers)
+        .values({ projectId, userId: user.id, role: input.role })
+        .returning({ projectId: projectMembers.projectId });
+      const [project] = await tx.select({ agencyId: projects.agencyId }).from(projects).where(eq(projects.id, inserted.projectId)).limit(1);
+      await retirePendingInvites({ email: user.email, agencyId: project.agencyId, projectId }, tx);
+      return { userId: user.id, role: input.role };
     });
   } catch (err) {
     if (isUniqueViolation(err)) throw new DataError("conflict", `${input.email} is already a member of this project`);

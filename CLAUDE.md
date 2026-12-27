@@ -33,14 +33,16 @@ Multi-tenant kanban boards for agencies. An account can belong to many agencies;
 - **Board moves** are `PATCH .../tasks/[id]/move { status, afterId }`: the server computes the position (midpoint, renumbering with 1000-gaps when crowded) so filtered boards cannot corrupt order.
 - **Chat** sends only `{ id, message, agencySlug, projectSlug? }`; the server owns history, accepts only text parts and caps output tokens.
 - **Post-login routing**: `src/app/page.tsx` → `resolveLandingPath` (0 agencies → `/agencies`, 1 → that agency, many → last active). `[agencySlug]/layout.tsx` records the last active agency with `after()`.
-- **`src/proxy.ts`** redirects anonymous page requests to `/login?next=...` and answers anonymous API requests with 401 JSON. `/api/mcp` is public (it does its own Bearer auth).
+- **`src/proxy.ts`** redirects anonymous page requests to `/login?next=...` and answers anonymous API requests with 401 JSON. `/api/mcp` is public (it does its own Bearer auth), and so are `/invite/[token]` and `/api/invites/accept` (the link is the credential).
+- **Accounts are created only by their owner, through an emailed invite.** Adding a member takes `{ email, role }`: an address with an account joins at once (201); an address without an account gets a row in `invites` (sha256 of a single-use token, 7 days) and a link to `/invite/[token]`, where the person chooses their own name and password (202). Nobody sets a password for somebody else. While outbound email is not configured (`isMailConfigured()` in `src/lib/mail.ts`), adding an unknown address is refused with 403, so no new account can be created at all.
 
 ## Gotchas
 - `buttonVariants` lives in a client module; never call it from a Server Component. Use `<Button render={<Link/>}>`.
 - BSD `sed` has no long flags; `grep` on the dev machine is `ugrep` (quote globs).
 - `tests/setup.ts` mocks `@/db`, `@/lib/rate-limit`, `@vercel/blob` and the title model. The full Vitest suite takes about 3.5 minutes; run it in the background with output to a log.
 - Playwright global setup **drops and reseeds** `DATABASE_URL_TEST` and refuses to run when it is unset or equals `DATABASE_URL`.
-- Notifications (Resend, react-email, digest cron) were removed in October 2026; do not reintroduce them without the per-agency design.
+- Notifications (Resend, react-email, digest cron) were removed in October 2026; do not reintroduce them without the per-agency design. The only mail that the app sends is the invite, as plain text through Resend's HTTP API with `fetch` (no package).
+- `tests/setup.ts` also mocks `@/lib/mail` as "not configured"; a test that needs invites sets `vi.mocked(isMailConfigured).mockReturnValue(true)`. Playwright runs without outbound email, so `tests/e2e/invites.ts` stores an invite straight in the E2E database.
 - Env is validated in `src/lib/env.ts`; a build needs placeholder values for every required key.
 
 ## Commands
@@ -50,7 +52,7 @@ Multi-tenant kanban boards for agencies. An account can belong to many agencies;
 - `just db-generate`, `just db-migrate`, `just db-seed` (seed truncates everything; refuses in production and on a database with real accounts unless `--wipe=<host>` names it)
 
 ## Environment Variables
-`DATABASE_URL`, `JWT_SECRET`, `ANTHROPIC_API_KEY`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` are required (production gets them as `KV_REST_API_URL` / `KV_REST_API_TOKEN` from the Upstash Marketplace integration, which `readEnv` accepts); `BLOB_READ_WRITE_TOKEN`, `NEXT_PUBLIC_APP_URL`, `DATABASE_URL_TEST` are optional.
+`DATABASE_URL`, `JWT_SECRET`, `ANTHROPIC_API_KEY`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` are required (production gets them as `KV_REST_API_URL` / `KV_REST_API_TOKEN` from the Upstash Marketplace integration, which `readEnv` accepts); `BLOB_READ_WRITE_TOKEN`, `NEXT_PUBLIC_APP_URL`, `DATABASE_URL_TEST` are optional. `RESEND_API_KEY` and `MAIL_FROM` are optional and only work together with `NEXT_PUBLIC_APP_URL`: without all three, invites are off and nobody new can be added. Invite links are built from `NEXT_PUBLIC_APP_URL` only, never from a request's host, which could be forged. An invite stops working when its sender is no longer an owner of the agency (or a manager of the project).
 
 ## Commits
 This repository is built with AI coding agents, and its history says so. Every commit has a gitmoji subject, a short body that explains what changed and why, and a `Co-Authored-By:` trailer that names the model that wrote it. This overrides any personal rule about subject-only commits.

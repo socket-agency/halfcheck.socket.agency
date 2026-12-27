@@ -33,32 +33,13 @@ export async function createUser(
 }
 
 /**
- * The account a membership should attach to: an existing live user, or a new
- * one when `name` and `password` are supplied. Deactivated accounts block
- * their email until an owner restores them.
+ * The live account that a membership attaches to, or null when the address
+ * has none. A deactivated account blocks its email until it is restored.
  */
-export async function resolveOrCreateUser(
-  input: { email: string; name?: string; password?: string },
-  executor: Executor = db,
-): Promise<{ user: User; created: boolean }> {
-  const existing = await findUserByEmail(input.email, executor);
-  if (existing) {
-    if (existing.isDeleted) {
-      throw new DataError("conflict", `The account for ${input.email} has been deactivated`);
-    }
-    if (input.name || input.password) {
-      throw new DataError(
-        "conflict",
-        `An account for ${input.email} already exists, so the name and password were not used. Add it as an existing account, and only if you know who holds it.`,
-      );
-    }
-    return { user: existing, created: false };
-  }
-  if (!input.name || !input.password) {
-    throw new DataError("invalid", `No account exists for ${input.email}; provide a name and password to create one`);
-  }
-  const user = await createUser({ name: input.name, email: input.email, password: input.password }, executor);
-  return { user, created: true };
+export async function findAccountForMembership(email: string, executor: Executor = db): Promise<User | null> {
+  const existing = await findUserByEmail(email, executor);
+  if (existing?.isDeleted) throw new DataError("conflict", `The account for ${email} has been deactivated`);
+  return existing;
 }
 
 export const currentUserColumns = {

@@ -7,6 +7,7 @@ import {
   addAgencyMemberSchema,
   addProjectMemberSchema,
   updateAgencyMemberSchema,
+  acceptInviteSchema,
 } from "@/lib/schemas/member";
 import { createProjectSchema, updateProjectSchema } from "@/lib/schemas/project";
 import {
@@ -190,17 +191,23 @@ describe("member schemas", () => {
     expect(updateAgencyMemberSchema.parse({ role: "owner" })).toEqual({ role: "owner" });
   });
 
-  it("accepts optional account details for new users with the password policy", () => {
+  it("refuses a name or password sent along with a member to add", () => {
+    expect(addAgencyMemberSchema.safeParse({ email: "a@b.co", role: "member", name: "Carol" }).success).toBe(false);
     expect(
-      addProjectMemberSchema.parse({ email: "a@b.co", role: "client", name: "Carol", password: "secret-123" }),
-    ).toMatchObject({ name: "Carol" });
-    expect(
-      addProjectMemberSchema.safeParse({ email: "a@b.co", role: "client", name: "Carol", password: "short" })
-        .success,
+      addProjectMemberSchema.safeParse({ email: "a@b.co", role: "client", name: "Carol", password: "secret-123" }).success,
     ).toBe(false);
-    expect(addProjectMemberSchema.safeParse({ email: "a@b.co", role: "client", name: "" }).success).toBe(
-      false,
-    );
+  });
+
+  it("applies the password policy to the account that an invited person sets up", () => {
+    expect(acceptInviteSchema.parse({ token: "t", name: " Carol ", password: "secret-123" })).toEqual({
+      token: "t",
+      name: "Carol",
+      password: "secret-123",
+    });
+    expect(acceptInviteSchema.safeParse({ token: "t", name: "Carol", password: "short" }).success).toBe(false);
+    expect(acceptInviteSchema.safeParse({ token: "t", name: "" }).success).toBe(false);
+    expect(acceptInviteSchema.safeParse({ name: "Carol", password: "secret-123" }).success).toBe(false);
+    expect(acceptInviteSchema.parse({ token: "t" })).toEqual({ token: "t" });
   });
 });
 

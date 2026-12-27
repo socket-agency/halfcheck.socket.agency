@@ -1,7 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
-import { agencyMembers, projectMembers, users } from "@/db/schema";
+import { agencyMembers, invites, projectMembers, users } from "@/db/schema";
+import { createInvite, findPendingInvite } from "@/lib/data/invites";
+import { isMailConfigured, sendMail } from "@/lib/mail";
 import { GET as listAgencyMembers, POST as addAgencyMember } from "@/app/api/[agencySlug]/members/route";
 import { DELETE as removeAgencyMember, PATCH as patchAgencyMember } from "@/app/api/[agencySlug]/members/[userId]/route";
 import { GET as listProjectPeople, POST as addProjectMember } from "@/app/api/[agencySlug]/[projectSlug]/members/route";
@@ -16,6 +18,10 @@ const agencyParams = (ws: Workspace, userId?: string) => ({ params: Promise.reso
 const projectParams = (ws: Workspace, userId?: string) =>
   ({ params: Promise.resolve({ agencySlug: ws.agency.slug, projectSlug: ws.project.slug, userId: userId ?? "" }) });
 
+beforeEach(() => {
+  vi.mocked(isMailConfigured).mockReturnValue(false);
+});
+
 describe("agency members API", () => {
   it("lists members for agency staff and hides them from clients", async () => {
     const ws = await createWorkspace();
@@ -27,38 +33,161 @@ describe("agency members API", () => {
     expect((await listAgencyMembers(jsonRequest("/x", { cookie: await cookieFor(ws.client) }), agencyParams(ws))).status).toBe(403);
   });
 
-  it("lets the owner add an existing account or create a new one atomically", async () => {
+  it("adds an existing account right away", async () => {
     const ws = await createWorkspace();
     const existing = await createUser({ email: "existing@x.test" });
-    const post = async (body: unknown) =>
-      addAgencyMember(jsonRequest("/x", { method: "POST", cookie: await cookieFor(ws.owner), body }), agencyParams(ws));
-
-    const added = await post({ email: " Existing@X.test ", role: "member" });
-    expect(added.status).toBe(201);
-    expect(await added.json()).toEqual({ userId: existing.id, role: "member", created: false });
-
-    const created = await post({ email: "carol@x.test", role: "owner", name: "Carol", password: "carol-secret" });
-    expect(created.status).toBe(201);
-    expect((await created.json()).created).toBe(true);
-    expect((await post({ email: "nobody@x.test", role: "member" })).status).toBe(400);
-    expect((await post({ email: "carol@x.test", role: "member" })).status).toBe(409);
-    expect(await db.select().from(users).where(eq(users.email, "nobody@x.test"))).toEqual([]);
-  });
-
-  it("refuses to attach an existing account when the caller meant to create it with a password", async () => {
-    const ws = await createWorkspace();
-    const claimed = await createUser({ email: "newhire@x.test" });
     const response = await addAgencyMember(
-      jsonRequest("/x", {
-        method: "POST",
-        cookie: await cookieFor(ws.owner),
-        body: { email: "newhire@x.test", role: "member", name: "New Hire", password: "chosen-by-owner" },
-      }),
+      jsonRequest("/x", { method: "POST", cookie: await cookieFor(ws.owner), body: { email: " Existing@X.test ", role: "member" } }),
       agencyParams(ws),
     );
-    expect(response.status).toBe(409);
-    expect((await response.json()).error).toContain("already exists");
+    expect(response.status).toBe(201);
+    expect(await response.json()).toEqual({ userId: existing.id, role: "member", invited: false });
+    expect(vi.mocked(sendMail)).not.toHaveBeenCalled();
+  });
+
+  it("creates no account and no invite for an unknown email while outbound email is not set up", async () => {
+    const ws = await createWorkspace();
+    const response = await addAgencyMember(
+      jsonRequest("/x", { method: "POST", cookie: await cookieFor(ws.owner), body: { email: "nobody@x.test", role: "member" } }),
+      agencyParams(ws),
+    );
+    expect(response.status).toBe(403);
+    expect((await response.json()).error).toContain("email is not set up");
+    expect(await db.select().from(users).where(eq(users.email, "nobody@x.test"))).toEqual([]);
+    expect(await db.select().from(invites)).toEqual([]);
+    expect(vi.mocked(sendMail)).not.toHaveBeenCalled();
+  });
+
+  it("refuses a name or password chosen for somebody else", async () => {
+    const ws = await createWorkspace();
+    vi.mocked(isMailConfigured).mockReturnValue(true);
+    const claimed = await createUser({ email: "newhire@x.test" });
+    const post = async (email: string) =>
+      addAgencyMember(
+        jsonRequest("/x", {
+          method: "POST",
+          cookie: await cookieFor(ws.owner),
+          body: { email, role: "member", name: "New Hire", password: "chosen-by-owner" },
+        }),
+        agencyParams(ws),
+      );
+    expect((await post("newhire@x.test")).status).toBe(400);
+    expect((await post("fresh@x.test")).status).toBe(400);
     expect(await db.select().from(agencyMembers).where(eq(agencyMembers.userId, claimed.id))).toEqual([]);
+    expect(await db.select().from(users).where(eq(users.email, "fresh@x.test"))).toEqual([]);
+    expect(await db.select().from(invites)).toEqual([]);
+  });
+
+  it("emails an invite link to an unknown address and creates no account", async () => {
+    const ws = await createWorkspace();
+    vi.mocked(isMailConfigured).mockReturnValue(true);
+    const response = await addAgencyMember(
+      jsonRequest("/x", { method: "POST", cookie: await cookieFor(ws.owner), body: { email: "Carol@X.test", role: "owner" } }),
+      agencyParams(ws),
+    );
+    expect(response.status).toBe(202);
+    expect(await response.json()).toMatchObject({ invited: true, email: "carol@x.test" });
+    expect(await db.select().from(users).where(eq(users.email, "carol@x.test"))).toEqual([]);
+
+    const [invite] = await db.select().from(invites);
+    expect(invite).toMatchObject({
+      email: "carol@x.test",
+      agencyId: ws.agency.id,
+      projectId: null,
+      role: "owner",
+      invitedBy: ws.owner.id,
+      acceptedAt: null,
+    });
+    expect(invite.expiresAt.getTime()).toBeGreaterThan(Date.now() + 6 * 24 * 60 * 60 * 1000);
+
+    const [message] = vi.mocked(sendMail).mock.calls[0];
+    expect(message.to).toBe("carol@x.test");
+    expect(message.subject).toContain(ws.agency.name);
+    const token = /^https:\/\/app\.test\/invite\/([\w-]+)$/m.exec(message.text)?.[1];
+    expect(token).toBeTruthy();
+    expect(invite.tokenHash).not.toBe(token);
+    expect(await findPendingInvite(token!)).toMatchObject({ email: "carol@x.test", agencyName: ws.agency.name });
+    expect(message.text).not.toContain(invite.tokenHash);
+  });
+
+  it("builds the invite link from configuration, never from the host that the request names", async () => {
+    const ws = await createWorkspace();
+    vi.mocked(isMailConfigured).mockReturnValue(true);
+    const request = new Request("https://evil.test/api/x", {
+      method: "POST",
+      headers: {
+        cookie: await cookieFor(ws.owner),
+        "content-type": "application/json",
+        host: "evil.test",
+        "x-forwarded-host": "evil.test",
+      },
+      body: JSON.stringify({ email: "carol@x.test", role: "member" }),
+    });
+    expect((await addAgencyMember(request, agencyParams(ws))).status).toBe(202);
+    const [message] = vi.mocked(sendMail).mock.calls[0];
+    expect(message.text).toContain("https://app.test/invite/");
+    expect(message.text).not.toContain("evil.test");
+  });
+
+  it("replaces an earlier invite for the same address, so only the newest link works", async () => {
+    const ws = await createWorkspace();
+    vi.mocked(isMailConfigured).mockReturnValue(true);
+    const post = async () =>
+      addAgencyMember(
+        jsonRequest("/x", { method: "POST", cookie: await cookieFor(ws.owner), body: { email: "carol@x.test", role: "member" } }),
+        agencyParams(ws),
+      );
+    await post();
+    const [first] = await db.select().from(invites);
+    await post();
+    const stored = await db.select().from(invites);
+    expect(stored).toHaveLength(1);
+    expect(stored[0].tokenHash).not.toBe(first.tokenHash);
+  });
+
+  it("keeps the earlier link working when a newer invite cannot be sent", async () => {
+    const ws = await createWorkspace();
+    vi.mocked(isMailConfigured).mockReturnValue(true);
+    const post = async () =>
+      addAgencyMember(
+        jsonRequest("/x", { method: "POST", cookie: await cookieFor(ws.owner), body: { email: "carol@x.test", role: "member" } }),
+        agencyParams(ws),
+      );
+    await post();
+    const [first] = await db.select().from(invites);
+    vi.mocked(sendMail).mockRejectedValueOnce(new Error("provider down"));
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect((await post()).status).toBe(502);
+    expect((await db.select().from(invites)).map((row) => row.tokenHash)).toEqual([first.tokenHash]);
+    logged.mockRestore();
+  });
+
+  it("uses up a pending invite when the person is added directly after getting an account", async () => {
+    const ws = await createWorkspace();
+    const { token } = await createInvite({ email: "carol@x.test", agencyId: ws.agency.id, projectId: null, role: "owner", invitedBy: ws.owner.id });
+    const projectInvite = await createInvite({ email: "carol@x.test", agencyId: ws.agency.id, projectId: ws.project.id, role: "client", invitedBy: ws.owner.id });
+    await createUser({ email: "carol@x.test" });
+    const response = await addAgencyMember(
+      jsonRequest("/x", { method: "POST", cookie: await cookieFor(ws.owner), body: { email: "carol@x.test", role: "member" } }),
+      agencyParams(ws),
+    );
+    expect(response.status).toBe(201);
+    expect(await findPendingInvite(token)).toBeNull();
+    expect(await findPendingInvite(projectInvite.token)).not.toBeNull();
+  });
+
+  it("saves nothing when the invite email cannot be sent", async () => {
+    const ws = await createWorkspace();
+    vi.mocked(isMailConfigured).mockReturnValue(true);
+    vi.mocked(sendMail).mockRejectedValueOnce(new Error("provider down"));
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const response = await addAgencyMember(
+      jsonRequest("/x", { method: "POST", cookie: await cookieFor(ws.owner), body: { email: "carol@x.test", role: "member" } }),
+      agencyParams(ws),
+    );
+    expect(response.status).toBe(502);
+    expect(await db.select().from(invites)).toEqual([]);
+    logged.mockRestore();
   });
 
   it("refuses membership changes from non-owners", async () => {
@@ -117,20 +246,33 @@ describe("project members API", () => {
     expect((await listProjectPeople(jsonRequest("/x", { cookie: await cookieFor(ws.outsider) }), projectParams(ws))).status).toBe(404);
   });
 
-  it("lets owners and managers add people, but not contributors or clients", async () => {
+  it("lets owners and managers add or invite people, but not contributors or clients", async () => {
     const ws = await createWorkspace();
+    vi.mocked(isMailConfigured).mockReturnValue(true);
     const manager = await createUser({ name: "Mgr" });
     await db.insert(projectMembers).values({ projectId: ws.project.id, userId: manager.id, role: "manager" });
     const post = async (user: typeof ws.owner, body: unknown) =>
       addProjectMember(jsonRequest("/x", { method: "POST", cookie: await cookieFor(user), body }), projectParams(ws));
 
-    const byManager = await post(manager, { email: "dave@x.test", role: "client", name: "Dave", password: "dave-secret" });
-    expect(byManager.status).toBe(201);
-    expect((await byManager.json()).created).toBe(true);
-    expect((await post(ws.owner, { email: ws.outsider.email, role: "contributor" })).status).toBe(201);
-    expect((await post(ws.member, { email: "e@x.test", role: "client", name: "E", password: "12345678" })).status).toBe(403);
-    expect((await post(ws.client, { email: "f@x.test", role: "client", name: "F", password: "12345678" })).status).toBe(403);
-    expect((await post(ws.owner, { email: "dave@x.test", role: "client" })).status).toBe(409);
+    const byManager = await post(manager, { email: "dave@x.test", role: "client" });
+    expect(byManager.status).toBe(202);
+    const [invite] = await db.select().from(invites);
+    expect(invite).toMatchObject({
+      email: "dave@x.test",
+      agencyId: ws.agency.id,
+      projectId: ws.project.id,
+      role: "client",
+      invitedBy: manager.id,
+    });
+    expect(await db.select().from(users).where(eq(users.email, "dave@x.test"))).toEqual([]);
+
+    const existing = await post(ws.owner, { email: ws.outsider.email, role: "contributor" });
+    expect(existing.status).toBe(201);
+    expect(await existing.json()).toEqual({ userId: ws.outsider.id, role: "contributor", invited: false });
+    expect((await post(ws.member, { email: "e@x.test", role: "client" })).status).toBe(403);
+    expect((await post(ws.client, { email: "f@x.test", role: "client" })).status).toBe(403);
+    expect((await post(ws.owner, { email: ws.outsider.email, role: "client" })).status).toBe(409);
+    expect((await post(ws.owner, { email: "g@x.test", role: "client", password: "12345678" })).status).toBe(400);
   });
 
   it("re-roles and removes project members for managers only", async () => {

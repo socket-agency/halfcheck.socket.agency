@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { MembersPanel, type RoleOption } from "@/components/members-panel";
 import { getCurrentUser } from "@/lib/auth";
+import { isMailConfigured } from "@/lib/mail";
 import { canManageProjectMembers } from "@/lib/permissions";
 import { getProject, getWorkspace } from "@/lib/workspace";
 import { AccessDenied } from "../../_components/access-denied";
@@ -34,6 +35,7 @@ export default async function ProjectMembersPage({
       roles={PROJECT_ROLES}
       defaultRole="client"
       apiBase={`/api/${encodeURIComponent(ws.agency.slug)}/${encodeURIComponent(ctx.project.slug)}/members`}
+      invitesEnabled={isMailConfigured()}
       footnote="Agency owners and members can open every project without being listed here."
     />
   );

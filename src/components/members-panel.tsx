@@ -44,6 +44,8 @@ interface Props {
   defaultRole: string;
   /** `POST` adds, `PATCH`/`DELETE` on `${apiBase}/${userId}` change or remove. */
   apiBase: string;
+  /** False while outbound email is not set up, when only existing accounts can be added. */
+  invitesEnabled: boolean;
   /** Shown under the list, for access that exists without a row here. */
   footnote?: string;
 }
@@ -80,9 +82,7 @@ function RoleSelect({
   );
 }
 
-const NO_ACCOUNT = /no account/i;
-
-export function MembersPanel({ title, description, members, roles, defaultRole, apiBase, footnote }: Props) {
+export function MembersPanel({ title, description, members, roles, defaultRole, apiBase, invitesEnabled, footnote }: Props) {
   const router = useRouter();
   const me = useCurrentUser();
   const [pending, startTransition] = useTransition();
@@ -128,7 +128,7 @@ export function MembersPanel({ title, description, members, roles, defaultRole, 
           <h1 className="text-2xl font-semibold">{title}</h1>
           <p className="text-sm text-muted-foreground">{description}</p>
         </div>
-        <AddMemberDialog roles={roles} defaultRole={defaultRole} apiBase={apiBase} onAdded={refresh} />
+        <AddMemberDialog roles={roles} defaultRole={defaultRole} apiBase={apiBase} invitesEnabled={invitesEnabled} onAdded={refresh} />
       </div>
 
       {members.length === 0 ? (
@@ -194,33 +194,31 @@ export function MembersPanel({ title, description, members, roles, defaultRole, 
   );
 }
 
+type AddResult = { invited: false; userId: string; role: string } | { invited: true; email: string };
+
 function AddMemberDialog({
   roles,
   defaultRole,
   apiBase,
+  invitesEnabled,
   onAdded,
 }: {
   roles: RoleOption[];
   defaultRole: string;
   apiBase: string;
+  invitesEnabled: boolean;
   onAdded: () => void;
 }) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const [email, setEmail] = useState("");
   const [role, setRole] = useState(defaultRole);
-  const [creating, setCreating] = useState(false);
-  const [name, setName] = useState("");
-  const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   function reset() {
     setEmail("");
     setRole(defaultRole);
-    setCreating(false);
-    setName("");
-    setPassword("");
     setError(null);
     setSubmitting(false);
   }
@@ -234,22 +232,15 @@ function AddMemberDialog({
     event.preventDefault();
     setSubmitting(true);
     setError(null);
+    const address = email.trim().toLowerCase();
     try {
-      const result = await apiFetch<{ userId: string; role: string; created: boolean }>(apiBase, {
-        json: {
-          email: email.trim().toLowerCase(),
-          role,
-          ...(creating ? { name: name.trim(), password } : {}),
-        },
-      });
-      toast.success(result.created ? `Account created for ${email.trim()}` : `${email.trim()} added`);
+      const result = await apiFetch<AddResult>(apiBase, { json: { email: address, role } });
+      toast.success(result.invited ? `Invite sent to ${address}` : `${address} added`);
       handleOpenChange(false);
       onAdded();
     } catch (failure) {
       setSubmitting(false);
-      const message = failure instanceof ApiError ? failure.message : "Could not add the member";
-      if (failure instanceof ApiError && NO_ACCOUNT.test(message)) setCreating(true);
-      setError(message);
+      setError(failure instanceof ApiError ? failure.message : "Could not add the member");
     }
   }
 
@@ -266,8 +257,9 @@ function AddMemberDialog({
           <DialogHeader>
             <DialogTitle>Add a member</DialogTitle>
             <DialogDescription>
-              Anyone with an account joins right away. For someone new, create their account here and share the password
-              with them.
+              {invitesEnabled
+                ? "Someone with an account joins right away. Someone new gets an email with a link to set up their own account."
+                : "Someone with an account joins right away. New accounts are created through an emailed invite, and outbound email is not set up yet, so only people who already have an account can be added."}
             </DialogDescription>
           </DialogHeader>
 
@@ -279,6 +271,7 @@ function AddMemberDialog({
                 type="email"
                 inputMode="email"
                 autoComplete="off"
+                spellCheck={false}
                 required
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
@@ -291,50 +284,6 @@ function AddMemberDialog({
               <RoleSelect id={`${id}-role`} value={role} roles={roles} onChange={setRole} />
               {selectedRole ? <p className="text-xs text-muted-foreground">{selectedRole.hint}</p> : null}
             </div>
-
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              aria-expanded={creating}
-              aria-controls={`${id}-account`}
-              onClick={() => setCreating((value) => !value)}
-              className="-ml-2 text-muted-foreground"
-            >
-              {creating ? "They already have an account" : "They don't have an account yet"}
-            </Button>
-
-            {creating ? (
-              <div id={`${id}-account`} className="space-y-4 rounded-lg border border-border p-4">
-                <div className="space-y-2">
-                  <Label htmlFor={`${id}-name`}>Name</Label>
-                  <Input
-                    id={`${id}-name`}
-                    autoComplete="off"
-                    required
-                    maxLength={100}
-                    value={name}
-                    onChange={(event) => setName(event.target.value)}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor={`${id}-password`}>Initial password</Label>
-                  <Input
-                    id={`${id}-password`}
-                    type="password"
-                    autoComplete="new-password"
-                    required
-                    minLength={8}
-                    value={password}
-                    onChange={(event) => setPassword(event.target.value)}
-                    aria-describedby={`${id}-password-hint`}
-                  />
-                  <p id={`${id}-password-hint`} className="text-xs text-muted-foreground">
-                    At least 8 characters. They can change it from their account page.
-                  </p>
-                </div>
-              </div>
-            ) : null}
           </div>
 
           {error ? (
@@ -353,8 +302,6 @@ function AddMemberDialog({
                   <Loader2 className="animate-spin" aria-hidden />
                   Adding…
                 </>
-              ) : creating ? (
-                "Create account and add"
               ) : (
                 "Add member"
               )}

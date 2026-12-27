@@ -31,6 +31,12 @@ vi.mock("@/lib/rate-limit", () => {
   return { chatLimiter: allow, loginLimiter: allow };
 });
 
+vi.mock("@/lib/mail", () => ({
+  isMailConfigured: vi.fn(() => false),
+  sendMail: vi.fn(async () => undefined),
+  inviteLinkOrigin: vi.fn(() => "https://app.test"),
+}));
+
 beforeAll(async () => {
   await getSharedDb();
 });

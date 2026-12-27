@@ -37,6 +37,8 @@ export default defineConfig({
     env: {
       DATABASE_URL: process.env.DATABASE_URL_TEST ?? "",
       NEXT_PUBLIC_APP_URL: baseURL,
+      RESEND_API_KEY: "",
+      MAIL_FROM: "",
     },
   },
 });

@@ -14,7 +14,6 @@ import {
   updateProjectMemberRole,
 } from "@/lib/data/members";
 import * as membersData from "@/lib/data/members";
-import { verifyPassword } from "@/lib/password";
 import {
   addProjectMember as addProjectMemberRow,
   createProject as createProjectFactory,
@@ -41,29 +40,14 @@ describe("agency members", () => {
     const { agency } = await createWorkspace();
     const existing = await createUser({ email: "new@x.test" });
     const result = await addAgencyMember(agency.id, { email: "new@x.test", role: "member" });
-    expect(result).toEqual({ userId: existing.id, role: "member", created: false });
+    expect(result).toEqual({ userId: existing.id, role: "member" });
     expect(await db.select().from(users)).toHaveLength(5);
   });
 
-  it("creates the account when the email is unknown, hashing the password", async () => {
+  it("adds nobody and creates no account when the email is unknown", async () => {
     const { agency } = await createWorkspace();
-    const result = await addAgencyMember(agency.id, {
-      email: "carol@x.test",
-      role: "member",
-      name: "Carol",
-      password: "carol-secret",
-    });
-    expect(result.created).toBe(true);
-    const [carol] = await db.select().from(users).where(eq(users.id, result.userId));
-    expect(carol.name).toBe("Carol");
-    expect(await verifyPassword(carol.password, "carol-secret")).toBe(true);
-  });
-
-  it("refuses to invent an account without name and password", async () => {
-    const { agency } = await createWorkspace();
-    await expect(addAgencyMember(agency.id, { email: "nobody@x.test", role: "member" })).rejects.toMatchObject({
-      code: "invalid",
-    });
+    expect(await addAgencyMember(agency.id, { email: "nobody@x.test", role: "member" })).toBeNull();
+    expect(await db.select().from(users).where(eq(users.email, "nobody@x.test"))).toEqual([]);
   });
 
   it("rejects duplicates and deactivated accounts as conflicts", async () => {
@@ -73,7 +57,7 @@ describe("agency members", () => {
     });
     const gone = await createUser({ email: "gone@x.test", isDeleted: true });
     await expect(
-      addAgencyMember(agency.id, { email: gone.email, role: "member", name: "G", password: "12345678" }),
+      addAgencyMember(agency.id, { email: gone.email, role: "member" }),
     ).rejects.toMatchObject({ code: "conflict" });
   });
 
@@ -129,13 +113,10 @@ describe("project members", () => {
 
   it("adds, re-roles and removes project members", async () => {
     const { project } = await createWorkspace();
-    const result = await addProjectMember(project.id, {
-      email: "dave@x.test",
-      role: "client",
-      name: "Dave",
-      password: "dave-secret",
-    });
-    expect(result.created).toBe(true);
+    expect(await addProjectMember(project.id, { email: "dave@x.test", role: "client" })).toBeNull();
+    const dave = await createUser({ email: "dave@x.test" });
+    const result = (await addProjectMember(project.id, { email: "dave@x.test", role: "client" }))!;
+    expect(result).toEqual({ userId: dave.id, role: "client" });
     await expect(addProjectMember(project.id, { email: "dave@x.test", role: "client" })).rejects.toMatchObject({
       code: "conflict",
     });

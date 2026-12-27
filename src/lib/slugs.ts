@@ -9,6 +9,7 @@ export const SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
 export const RESERVED_AGENCY_SLUGS = [
   "login",
   "register",
+  "invite",
   "agencies",
   "my-tasks",
   "account",
