@@ -1,9 +1,10 @@
 "use client";
 
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
+import { ArrowRight } from "lucide-react";
 import { UserAvatar } from "@/components/user-avatar";
 import { formatDueDate, isOverdue } from "@/lib/dates";
-import { priorityColors, priorityLabels, teamColors, teamLabels } from "@/lib/task-config";
+import { nextStatus, priorityColors, priorityLabels, statusColors, statusLabels, teamColors, teamLabels } from "@/lib/task-config";
 import type { Task } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useProject } from "./project-provider";
@@ -13,17 +14,20 @@ export function TaskCard({
   onOpen,
   dragging = false,
   handle,
+  onMoveNext,
 }: {
   task: Task;
   onOpen: (taskId: string) => void;
   dragging?: boolean;
   /** A drag handle rendered beside the title; it owns the keyboard path for moving the card. */
   handle?: ReactNode;
+  onMoveNext?: (taskId: string) => void;
 }) {
   const { peopleById } = useProject();
   const assignee = task.assignedTo ? peopleById.get(task.assignedTo) : undefined;
   const due = formatDueDate(task.dueDate);
   const overdue = isOverdue(task.dueDate, task.status);
+  const next = onMoveNext ? nextStatus(task.status) : null;
 
   return (
     <div
@@ -59,15 +63,36 @@ export function TaskCard({
             </span>
           ) : null}
           <span className="flex-1" />
-          {due ? (
-            <span className={cn("text-[11px] tabular-nums", overdue ? "text-primary" : "text-muted-foreground")}>
-              {due}
-            </span>
-          ) : null}
-          {assignee ? <UserAvatar name={assignee.name} avatarUrl={assignee.avatarUrl} size="sm" /> : null}
+          <span
+            className={cn(
+              "flex min-w-0 items-center gap-2",
+              next &&
+                "transition-opacity group-hover:opacity-0 group-has-[[data-move-next]:focus-visible]:opacity-0 motion-reduce:transition-none",
+            )}
+          >
+            {due ? (
+              <span className={cn("text-[11px] tabular-nums", overdue ? "text-primary" : "text-muted-foreground")}>
+                {due}
+              </span>
+            ) : null}
+            {assignee ? <UserAvatar name={assignee.name} avatarUrl={assignee.avatarUrl} size="sm" /> : null}
+          </span>
         </div>
       </button>
       {handle}
+      {next ? (
+        <button
+          type="button"
+          data-move-next
+          aria-label={`Move ${task.title} to ${statusLabels[next]}`}
+          onClick={() => onMoveNext?.(task.id)}
+          style={{ "--next-status": statusColors[next] } as CSSProperties}
+          className="absolute right-2 bottom-2 flex h-7 w-fit items-center gap-1.5 rounded-full border border-input bg-popover px-2.5 text-xs font-medium whitespace-nowrap opacity-0 outline-none transition-[opacity,background-color,border-color,color,scale] group-hover:opacity-100 hover:border-(--next-status) hover:bg-(--next-status) hover:text-background focus-visible:opacity-100 focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.96] motion-reduce:transition-none [@media(hover:none)]:static [@media(hover:none)]:mr-3 [@media(hover:none)]:mb-2.5 [@media(hover:none)]:ml-auto [@media(hover:none)]:opacity-100"
+        >
+          {statusLabels[next]}
+          <ArrowRight aria-hidden className="size-3.5" />
+        </button>
+      ) : null}
     </div>
   );
 }

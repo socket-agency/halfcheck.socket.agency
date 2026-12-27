@@ -22,3 +22,14 @@ describe("task-config", () => {
     expect(Object.keys(config.priorityColors).sort()).toEqual([...taskPriorities].sort());
   });
 });
+
+describe("nextStatus", () => {
+  it("names the column that follows each status on the board", () => {
+    expect(taskStatuses.map((status) => config.nextStatus(status))).toEqual([...taskStatuses.slice(1), null]);
+  });
+
+  it("takes a task in review to done, and a done task nowhere", () => {
+    expect(config.nextStatus("in_review")).toBe("done");
+    expect(config.nextStatus("done")).toBeNull();
+  });
+});

@@ -1,4 +1,4 @@
-import type { TaskStatus, TaskPriority, TaskTeam } from "@/lib/types";
+import { taskStatuses, type TaskStatus, type TaskPriority, type TaskTeam } from "@/lib/types";
 
 export const statusLabels: Record<TaskStatus, string> = {
   backlog: "Backlog",
@@ -39,3 +39,7 @@ export const teamColors: Record<TaskTeam, string> = {
   agency: "#D4453A",
   client: "#F0A868",
 };
+
+export function nextStatus(status: TaskStatus): TaskStatus | null {
+  return taskStatuses[taskStatuses.indexOf(status) + 1] ?? null;
+}

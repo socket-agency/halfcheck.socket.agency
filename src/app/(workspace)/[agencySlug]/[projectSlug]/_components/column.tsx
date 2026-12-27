@@ -10,7 +10,17 @@ import type { Task, TaskStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { TaskCard } from "./task-card";
 
-function SortableCard({ task, onOpen, draggable }: { task: Task; onOpen: (taskId: string) => void; draggable: boolean }) {
+function SortableCard({
+  task,
+  onOpen,
+  onMoveNext,
+  draggable,
+}: {
+  task: Task;
+  onOpen: (taskId: string) => void;
+  onMoveNext?: (taskId: string) => void;
+  draggable: boolean;
+}) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
     id: task.id,
     data: { task },
@@ -30,13 +40,14 @@ function SortableCard({ task, onOpen, draggable }: { task: Task; onOpen: (taskId
       <TaskCard
         task={task}
         onOpen={onOpen}
+        onMoveNext={isDragging ? undefined : onMoveNext}
         dragging={isDragging}
         handle={
           draggable ? (
             <button
               ref={setActivatorNodeRef}
               type="button"
-              aria-label={`Move ${task.title}`}
+              aria-label={`Drag ${task.title}`}
               className={cn(
                 "absolute top-2 right-1.5 flex size-6 cursor-grab touch-none items-center justify-center rounded text-muted-foreground/50 outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
                 isDragging && "cursor-grabbing",
@@ -57,6 +68,7 @@ export function Column({
   status,
   tasks,
   onOpen,
+  onMoveNext,
   draggable,
   highlighted = false,
   emptyLabel = "Nothing here yet.",
@@ -64,6 +76,7 @@ export function Column({
   status: TaskStatus;
   tasks: Task[];
   onOpen: (taskId: string) => void;
+  onMoveNext?: (taskId: string) => void;
   draggable: boolean;
   highlighted?: boolean;
   emptyLabel?: string;
@@ -88,7 +101,7 @@ export function Column({
       >
         <SortableContext items={tasks.map((task) => task.id)} strategy={verticalListSortingStrategy}>
           {tasks.map((task) => (
-            <SortableCard key={task.id} task={task} onOpen={onOpen} draggable={draggable} />
+            <SortableCard key={task.id} task={task} onOpen={onOpen} onMoveNext={onMoveNext} draggable={draggable} />
           ))}
         </SortableContext>
         {tasks.length === 0 ? <li className="px-2 py-3 text-xs text-muted-foreground">{emptyLabel}</li> : null}

@@ -22,8 +22,9 @@ import { Input } from "@/components/ui/input";
 import { useTasks } from "@/hooks/use-tasks";
 import { taskPageUrl } from "@/lib/api-paths";
 import { boardCollision } from "@/lib/board-collision";
-import { computeMove } from "@/lib/board-move";
+import { computeMove, moveBackTarget, moveToNextColumn, type MoveTarget } from "@/lib/board-move";
 import { canReorder } from "@/lib/permissions";
+import { statusLabels } from "@/lib/task-config";
 import {
   applyTaskFilters,
   hasActiveFilters,
@@ -121,11 +122,27 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
       fullTargetColumn: tasks.filter((candidate) => candidate.status === target.status).sort((a, b) => a.position - b.position),
     });
     if (!move) return;
+    await moveAndReport(taskId, move);
+  }
+
+  async function moveAndReport(taskId: string, target: MoveTarget) {
     try {
-      await moveTask(taskId, move);
+      await moveTask(taskId, target);
+      return true;
     } catch (failure) {
       toast.error(failure instanceof Error ? failure.message : "Could not move the task");
+      return false;
     }
+  }
+
+  async function handleMoveNext(taskId: string) {
+    const forward = moveToNextColumn(tasks, taskId);
+    const back = moveBackTarget(tasks, taskId);
+    if (!forward || !back) return;
+    if (!(await moveAndReport(taskId, forward))) return;
+    toast.success(`Moved to ${statusLabels[forward.status]}`, {
+      action: { label: "Undo", onClick: () => void moveAndReport(taskId, back) },
+    });
   }
 
   async function handleQuickAdd(event: React.FormEvent<HTMLFormElement>) {
@@ -235,6 +252,7 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
                 status={status}
                 tasks={byStatus.get(status) ?? []}
                 onOpen={openTask}
+                onMoveNext={draggable ? (taskId) => void handleMoveNext(taskId) : undefined}
                 draggable={draggable}
                 emptyLabel={filtered ? "No matches" : "Nothing here yet."}
                 highlighted={overStatus === status && activeTask?.status !== status}

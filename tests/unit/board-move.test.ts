@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as boardMove from "@/lib/board-move";
-import { applyMoveLocally, computeMove } from "@/lib/board-move";
+import { applyMoveLocally, computeMove, moveBackTarget, moveToNextColumn } from "@/lib/board-move";
 
 const col = (...ids: string[]) => ids.map((id) => ({ id }));
 
@@ -222,5 +222,55 @@ describe("mergeColumn", () => {
     const merged = mergeColumn(base, [{ id: "z", status: "todo" as const, position: 3000, title: "Z" }]);
     expect(merged.map((t) => t.id)).toEqual(["a", "b", "c", "z"]);
     expect(base).toHaveLength(3);
+  });
+});
+
+describe("moveToNextColumn", () => {
+  const board = [
+    { id: "r1", status: "in_review" as const, position: 1000 },
+    { id: "r2", status: "in_review" as const, position: 2000 },
+    { id: "d2", status: "done" as const, position: 2000 },
+    { id: "d1", status: "done" as const, position: 1000 },
+    { id: "p1", status: "in_progress" as const, position: 1000 },
+  ];
+
+  it("puts the task at the bottom of the next column", () => {
+    expect(moveToNextColumn(board, "r1")).toEqual({ status: "done", afterId: "d2" });
+    expect(moveToNextColumn(board, "p1")).toEqual({ status: "in_review", afterId: "r2" });
+  });
+
+  it("puts the task at the top of a next column that has no cards", () => {
+    expect(moveToNextColumn([{ id: "b1", status: "backlog" as const, position: 1000 }], "b1")).toEqual({
+      status: "todo",
+      afterId: null,
+    });
+  });
+
+  it("moves nothing for a task in the last column or a task that is not on the board", () => {
+    expect(moveToNextColumn(board, "d1")).toBeNull();
+    expect(moveToNextColumn(board, "missing")).toBeNull();
+  });
+});
+
+describe("moveBackTarget", () => {
+  const board = [
+    { id: "b", status: "todo" as const, position: 2000 },
+    { id: "a", status: "todo" as const, position: 1000 },
+    { id: "c", status: "todo" as const, position: 3000 },
+    { id: "x", status: "done" as const, position: 1500 },
+  ];
+
+  it("names the card above the task in its own column", () => {
+    expect(moveBackTarget(board, "c")).toEqual({ status: "todo", afterId: "b" });
+    expect(moveBackTarget(board, "b")).toEqual({ status: "todo", afterId: "a" });
+  });
+
+  it("names the top of the column for the first card", () => {
+    expect(moveBackTarget(board, "a")).toEqual({ status: "todo", afterId: null });
+    expect(moveBackTarget(board, "x")).toEqual({ status: "done", afterId: null });
+  });
+
+  it("gives nothing for a task that is not on the board", () => {
+    expect(moveBackTarget(board, "missing")).toBeNull();
   });
 });

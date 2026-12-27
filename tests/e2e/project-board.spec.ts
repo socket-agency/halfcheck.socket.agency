@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { dragTo, stamp } from "./helpers";
 
@@ -18,7 +19,7 @@ test("dragging within and across columns persists after a reload", async ({ owne
   const items = backlog.getByRole("listitem");
   const first = (await items.first().textContent()) ?? "";
   const count = await items.count();
-  await expect(items.first().getByRole("button", { name: /^Move .+/ })).toHaveCount(1);
+  await expect(items.first().getByRole("button", { name: /^Drag .+/ })).toHaveCount(1);
   await dragTo(ownerPage, items.first(), items.nth(count - 1), { y: 20 });
   await expect(items.last()).toContainText(first.slice(0, 20));
   await ownerPage.reload();
@@ -114,4 +115,41 @@ test("Escape while editing a description leaves the editor and keeps the task di
   await expect(dialog).toBeVisible();
   await ownerPage.keyboard.press("Escape");
   await expect(ownerPage.getByRole("dialog")).toHaveCount(0);
+});
+
+async function quickAdd(page: Page, title: string) {
+  await page.goto(BOARD);
+  await page.getByRole("button", { name: "New task" }).click();
+  await page.getByLabel("Task title").fill(title);
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Backlog" }).getByText(title)).toBeVisible();
+}
+
+test("a card's button moves it to the next column, and Undo brings it back", async ({ ownerPage }) => {
+  const title = `Step forward ${stamp()}`;
+  await quickAdd(ownerPage, title);
+  const backlog = ownerPage.getByRole("region", { name: "Backlog" });
+  const todo = ownerPage.getByRole("region", { name: "To Do" });
+
+  await backlog.getByRole("listitem").filter({ hasText: title }).hover();
+  await ownerPage.getByRole("button", { name: `Move ${title} to To Do` }).click();
+  await expect(todo.getByRole("listitem").last()).toContainText(title);
+  await expect(ownerPage.getByRole("button", { name: `Move ${title} to In Progress` })).toHaveCount(1);
+  await ownerPage.reload();
+  await expect(ownerPage.getByRole("region", { name: "To Do" }).getByText(title)).toBeVisible();
+
+  await ownerPage.getByRole("region", { name: "To Do" }).getByRole("listitem").filter({ hasText: title }).hover();
+  await ownerPage.getByRole("button", { name: `Move ${title} to In Progress` }).click();
+  await ownerPage.getByRole("button", { name: "Undo" }).click();
+  await expect(ownerPage.getByRole("region", { name: "To Do" }).getByRole("listitem").last()).toContainText(title);
+  await ownerPage.reload();
+  await expect(ownerPage.getByRole("region", { name: "To Do" }).getByText(title)).toBeVisible();
+});
+
+test("a card in the last column has no button to move it further", async ({ ownerPage }) => {
+  await ownerPage.goto(BOARD);
+  const done = ownerPage.getByRole("region", { name: "Done" });
+  await expect(done.getByRole("listitem").first()).toBeVisible();
+  await expect(done.getByRole("button", { name: /^Move .+ to / })).toHaveCount(0);
+  await expect(ownerPage.getByRole("region", { name: "In Review" }).getByRole("button", { name: /^Move .+ to Done$/ }).first()).toBeAttached();
 });

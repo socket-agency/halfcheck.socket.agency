@@ -8,6 +8,7 @@
  */
 
 import type { TaskStatus } from "@/db/schema";
+import { nextStatus } from "@/lib/task-config";
 
 export interface MoveTarget {
   status: TaskStatus;
@@ -96,4 +97,23 @@ export function mergeColumn<T extends { id: string }>(tasks: readonly T[], colum
   const seen = new Set(tasks.map((task) => task.id));
   for (const task of column) if (!seen.has(task.id)) merged.push(task);
   return merged;
+}
+
+type PlacedTask = { id: string; status: TaskStatus; position: number };
+
+const columnOf = (tasks: readonly PlacedTask[], status: TaskStatus) =>
+  tasks.filter((task) => task.status === status).sort((a, b) => a.position - b.position);
+
+export function moveToNextColumn(tasks: readonly PlacedTask[], taskId: string): MoveTarget | null {
+  const task = tasks.find((candidate) => candidate.id === taskId);
+  const status = task ? nextStatus(task.status) : null;
+  if (!status) return null;
+  return { status, afterId: columnOf(tasks, status).at(-1)?.id ?? null };
+}
+
+export function moveBackTarget(tasks: readonly PlacedTask[], taskId: string): MoveTarget | null {
+  const task = tasks.find((candidate) => candidate.id === taskId);
+  if (!task) return null;
+  const column = columnOf(tasks, task.status);
+  return { status: task.status, afterId: column[column.findIndex((card) => card.id === taskId) - 1]?.id ?? null };
 }

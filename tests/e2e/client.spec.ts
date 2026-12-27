@@ -22,7 +22,7 @@ test("a client only sees their own projects and never the agency pages", async (
 
 test("a client cannot drag or change status, and quick-adds into the backlog", async ({ clientPage }) => {
   await clientPage.goto("/acme/website-redesign");
-  await expect(clientPage.getByRole("button", { name: /^Move / })).toHaveCount(0);
+  await expect(clientPage.getByRole("button", { name: /^(Drag|Move) / })).toHaveCount(0);
 
   const title = `Client idea ${stamp()}`;
   await clientPage.getByRole("button", { name: "New task" }).click();
