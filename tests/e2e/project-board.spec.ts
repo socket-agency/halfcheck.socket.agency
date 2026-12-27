@@ -96,3 +96,22 @@ test("a card can be dropped into an empty column that sits next to a column with
   await dragTo(ownerPage, moved, ownerPage.getByRole("region", { name: "To Do" }).getByRole("list"), { y: 40 });
   await expect(ownerPage.getByRole("region", { name: "To Do" })).toContainText("Decide on brand colors");
 });
+
+test("Escape while editing a description leaves the editor and keeps the task dialog open", async ({ ownerPage }) => {
+  await ownerPage.goto(BOARD);
+  await ownerPage.getByRole("button", { name: /^Decide on brand colors/ }).click();
+  const dialog = ownerPage.getByRole("dialog");
+  await dialog.getByRole("button", { name: /^(Edit|Add a description)$/ }).click();
+  const editor = dialog.getByPlaceholder("What is this about? Markdown works.");
+  await editor.fill("A draft that Escape should discard");
+  await editor.press("Escape");
+  await expect(editor).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await expect(dialog).not.toContainText("A draft that Escape should discard");
+
+  await dialog.getByRole("button", { name: /edit title/ }).click();
+  await ownerPage.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+  await ownerPage.keyboard.press("Escape");
+  await expect(ownerPage.getByRole("dialog")).toHaveCount(0);
+});

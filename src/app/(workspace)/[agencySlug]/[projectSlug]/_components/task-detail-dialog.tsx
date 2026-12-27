@@ -152,7 +152,10 @@ export function TaskDetailDialog({
                     onBlur={() => void saveTitle()}
                     onKeyDown={(event) => {
                       if (event.key === "Enter") void saveTitle();
-                      if (event.key === "Escape") setEditingTitle(false);
+                      if (event.key === "Escape") {
+                        event.stopPropagation();
+                        setEditingTitle(false);
+                      }
                     }}
                     className="h-10 text-lg font-semibold"
                   />
@@ -296,7 +299,10 @@ export function TaskDetailDialog({
                       onChange={(event) => setDescriptionDraft(event.target.value)}
                       onKeyDown={(event) => {
                         if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) void saveDescription();
-                        if (event.key === "Escape") setEditingDescription(false);
+                        if (event.key === "Escape") {
+                          event.stopPropagation();
+                          setEditingDescription(false);
+                        }
                       }}
                       placeholder="What is this about? Markdown works."
                     />
