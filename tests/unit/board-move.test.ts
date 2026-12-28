@@ -234,16 +234,9 @@ describe("moveToNextColumn", () => {
     { id: "p1", status: "in_progress" as const, position: 1000 },
   ];
 
-  it("puts the task at the bottom of the next column", () => {
-    expect(moveToNextColumn(board, "r1")).toEqual({ status: "done", afterId: "d2" });
-    expect(moveToNextColumn(board, "p1")).toEqual({ status: "in_review", afterId: "r2" });
-  });
-
-  it("puts the task at the top of a next column that has no cards", () => {
-    expect(moveToNextColumn([{ id: "b1", status: "backlog" as const, position: 1000 }], "b1")).toEqual({
-      status: "todo",
-      afterId: null,
-    });
+  it("puts the task at the top of the next column", () => {
+    expect(moveToNextColumn(board, "r1")).toEqual({ status: "done", afterId: null });
+    expect(moveToNextColumn(board, "p1")).toEqual({ status: "in_review", afterId: null });
   });
 
   it("moves nothing for a task in the last column or a task that is not on the board", () => {

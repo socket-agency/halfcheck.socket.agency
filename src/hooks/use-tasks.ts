@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiFetch } from "@/lib/api-client";
 import { projectApi, taskApi, type ProjectScope } from "@/lib/api-paths";
-import { applyMoveLocally, bottomOf, mergeColumn, restoreTask, type MoveTarget } from "@/lib/board-move";
+import { applyMoveLocally, topOf, mergeColumn, restoreTask, type MoveTarget } from "@/lib/board-move";
 import type { CreateTaskInput } from "@/lib/schemas/task";
 import type { Task, TaskStatus } from "@/lib/types";
 
@@ -74,7 +74,7 @@ export function useTasks(scope: ProjectScope, initialTasks: Task[]) {
       let original: Task | undefined;
       setTasks((prev) => {
         original = prev.find((candidate) => candidate.id === taskId);
-        return applyMoveLocally(prev, taskId, bottomOf(prev, status));
+        return applyMoveLocally(prev, taskId, topOf(status));
       });
       try {
         const { task } = await apiFetch<{ task: Task }>(taskApi(scope, taskId), { method: "PATCH", json: { status } });

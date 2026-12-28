@@ -104,14 +104,14 @@ type PlacedTask = { id: string; status: TaskStatus; position: number };
 const columnOf = (tasks: readonly PlacedTask[], status: TaskStatus) =>
   tasks.filter((task) => task.status === status).sort((a, b) => a.position - b.position);
 
-export function bottomOf(tasks: readonly PlacedTask[], status: TaskStatus): MoveTarget {
-  return { status, afterId: columnOf(tasks, status).at(-1)?.id ?? null };
+export function topOf(status: TaskStatus): MoveTarget {
+  return { status, afterId: null };
 }
 
 export function moveToNextColumn(tasks: readonly PlacedTask[], taskId: string): MoveTarget | null {
   const task = tasks.find((candidate) => candidate.id === taskId);
   const status = task ? nextStatus(task.status) : null;
-  return status ? bottomOf(tasks, status) : null;
+  return status ? topOf(status) : null;
 }
 
 export interface WayBack {

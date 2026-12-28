@@ -82,7 +82,7 @@ describe("listTasks", () => {
 });
 
 describe("createTask", () => {
-  it("appends to its column with 1000-gaps per project and logs task_created", async () => {
+  it("puts a new task above the first card of its column, per project, and logs task_created", async () => {
     const ws = await createWorkspace();
     const other = await createProject(ws.agency.id);
     await createTask(other.id, { status: "todo", position: 9000 });
@@ -90,7 +90,7 @@ describe("createTask", () => {
     const first = await createTaskData(ws.project.id, { title: "One", status: "todo", priority: "medium" }, ws.owner.id);
     const second = await createTaskData(ws.project.id, { title: "Two", status: "todo", priority: "medium" }, ws.owner.id);
     const backlog = await createTaskData(ws.project.id, { title: "Three", status: "backlog", priority: "low" }, ws.owner.id);
-    expect([first.position, second.position, backlog.position]).toEqual([1000, 2000, 1000]);
+    expect([first.position, second.position, backlog.position]).toEqual([1000, 0, 1000]);
     expect(first.createdBy).toBe(ws.owner.id);
 
     const events = await eventsFor(first.id);
@@ -155,14 +155,15 @@ describe("getTask / updateTask", () => {
     expect((await updateTask(project.id, task.id, { title: "x" }, owner.id))?.team).toBe("client");
   });
 
-  it("appends to the end of the new column when the status changes, and keeps the position otherwise", async () => {
+  it("goes above the first card of the new column when the status changes, and keeps the position otherwise", async () => {
     const { project, owner } = await createWorkspace();
     const first = await createTask(project.id, { status: "todo", position: 1000 });
     const second = await createTask(project.id, { status: "todo", position: 2000 });
     const moving = await createTask(project.id, { status: "backlog", position: 1500 });
 
     const moved = await updateTask(project.id, moving.id, { status: "todo" }, owner.id);
-    expect(moved?.position).toBeGreaterThan(second.position);
+    expect(moved?.position).toBeLessThan(first.position);
+    expect(second.position).toBe(2000);
     expect((await updateTask(project.id, moved!.id, { title: "renamed" }, owner.id))?.position).toBe(moved?.position);
     expect((await updateTask(project.id, first.id, { status: "todo" }, owner.id))?.position).toBe(first.position);
   });

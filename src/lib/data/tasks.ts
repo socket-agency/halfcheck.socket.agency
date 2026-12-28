@@ -87,12 +87,12 @@ export async function getTask(projectId: string, taskId: string, executor: Execu
   return task ?? null;
 }
 
-async function nextPosition(projectId: string, status: TaskStatus, executor: Executor): Promise<number> {
+async function topPosition(projectId: string, status: TaskStatus, executor: Executor): Promise<number> {
   const [row] = await executor
-    .select({ max: sql<number | null>`max(${tasks.position})`.mapWith((v) => (v === null ? null : Number(v))) })
+    .select({ min: sql<number | null>`min(${tasks.position})`.mapWith((v) => (v === null ? null : Number(v))) })
     .from(tasks)
     .where(and(eq(tasks.projectId, projectId), eq(tasks.status, status), notDeleted));
-  return (row?.max ?? 0) + POSITION_GAP;
+  return row?.min == null ? POSITION_GAP : row.min - POSITION_GAP;
 }
 
 /** Only agency staff and project members can be assigned or asked to review. */
@@ -108,7 +108,7 @@ async function assertProjectPerson(
   }
 }
 
-/** Appends the task to the bottom of its column and derives `team` from the assignee. */
+/** Derives `team` from the assignee. */
 export async function createTask(projectId: string, input: CreateTaskInput, actorId: string): Promise<Task> {
   const agencyId = await agencyIdOfProject(projectId);
   if (!agencyId) throw new DataError("not_found", "Project not found");
@@ -129,7 +129,7 @@ export async function createTask(projectId: string, input: CreateTaskInput, acto
         reviewerId: input.reviewerId ?? null,
         team,
         dueDate: input.dueDate ?? null,
-        position: await nextPosition(projectId, input.status, tx),
+        position: await topPosition(projectId, input.status, tx),
         createdBy: actorId,
       })
       .returning();
@@ -177,9 +177,8 @@ export async function updateTask(
     for (const [key, value] of Object.entries(input)) {
       if (value !== undefined) (updates as Record<string, unknown>)[key] = value;
     }
-    // A status change lands at the end of its new column; only moveTask places tasks precisely.
     if (input.status !== undefined && input.status !== existing.status) {
-      updates.position = await nextPosition(projectId, input.status, tx);
+      updates.position = await topPosition(projectId, input.status, tx);
     }
     if (input.assignedTo !== undefined || input.reviewerId !== undefined) {
       const agencyId = (await agencyIdOfProject(projectId, tx))!;

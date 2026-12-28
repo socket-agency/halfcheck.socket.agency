@@ -125,24 +125,24 @@ async function quickAdd(page: Page, title: string) {
   await expect(page.getByRole("region", { name: "Backlog" }).getByText(title)).toBeVisible();
 }
 
-test("a card's button moves it to the bottom of the next column", async ({ ownerPage }) => {
+test("a card's button moves it to the top of the next column", async ({ ownerPage }) => {
   const title = `Step forward ${stamp()}`;
   await quickAdd(ownerPage, title);
 
   await ownerPage.getByRole("region", { name: "Backlog" }).getByRole("listitem").filter({ hasText: title }).hover();
   await ownerPage.getByRole("button", { name: `Move ${title} to To Do` }).click();
-  await expect(ownerPage.getByRole("region", { name: "To Do" }).getByRole("listitem").last()).toContainText(title);
+  await expect(ownerPage.getByRole("region", { name: "To Do" }).getByRole("listitem").first()).toContainText(title);
   await expect(ownerPage.getByRole("button", { name: `Move ${title} to In Progress` })).toHaveCount(1);
   await expect(ownerPage.getByText("Moved to To Do")).toBeVisible();
   await ownerPage.reload();
-  await expect(ownerPage.getByRole("region", { name: "To Do" }).getByRole("listitem").last()).toContainText(title);
+  await expect(ownerPage.getByRole("region", { name: "To Do" }).getByRole("listitem").first()).toContainText(title);
 });
 
 test("Undo puts a moved card back between its old neighbours", async ({ ownerPage }) => {
   const moved = `Comes back ${stamp()}`;
-  const below = `Stays below ${stamp()}`;
+  const above = `Stays above ${stamp()}`;
   await quickAdd(ownerPage, moved);
-  await quickAdd(ownerPage, below);
+  await quickAdd(ownerPage, above);
   const backlog = ownerPage.getByRole("region", { name: "Backlog" }).getByRole("listitem");
 
   await backlog.filter({ hasText: moved }).hover();
@@ -155,11 +155,10 @@ test("Undo puts a moved card back between its old neighbours", async ({ ownerPag
   await undone;
 
   for (const check of ["before a reload", "after a reload"]) {
-    const count = await backlog.count();
-    await expect(backlog.nth(count - 2), check).toContainText(moved);
-    await expect(backlog.nth(count - 1), check).toContainText(below);
+    await expect(backlog.nth(0), check).toContainText(above);
+    await expect(backlog.nth(1), check).toContainText(moved);
     await ownerPage.reload();
-    await expect(backlog.filter({ hasText: below })).toHaveCount(1);
+    await expect(backlog.filter({ hasText: above })).toHaveCount(1);
   }
 });
 
