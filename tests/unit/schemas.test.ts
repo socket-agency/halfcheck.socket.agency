@@ -67,6 +67,13 @@ describe("createTaskSchema", () => {
 });
 
 describe("updateTaskSchema", () => {
+  it("takes one line of at most 200 characters on why a task is not live yet", () => {
+    expect(updateTaskSchema.parse({ deployNote: " No access " })).toEqual({ deployNote: "No access" });
+    expect(updateTaskSchema.safeParse({ deployNote: "x".repeat(200) }).success).toBe(true);
+    expect(updateTaskSchema.safeParse({ deployNote: "x".repeat(201) }).success).toBe(false);
+    expect(updateTaskSchema.safeParse({ deployNote: "No access\nto the server" }).success).toBe(false);
+  });
+
   it("makes every field optional but still validated", () => {
     expect(updateTaskSchema.parse({})).toEqual({});
     expect(updateTaskSchema.parse({ priority: "urgent" })).toEqual({ priority: "urgent" });

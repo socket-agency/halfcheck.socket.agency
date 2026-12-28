@@ -9,6 +9,7 @@ const deployNoteSchema = z
   .string()
   .trim()
   .max(DEPLOY_NOTE_MAX_LENGTH)
+  .regex(/^[^\r\n]*$/, "Must be one line")
   .nullish()
   .describe("Why a task in the \"To Deploy\" column is not live yet, in one line; only accepted in that column");
 
