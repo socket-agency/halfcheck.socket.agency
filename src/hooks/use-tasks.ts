@@ -70,14 +70,14 @@ export function useTasks(scope: ProjectScope, initialTasks: Task[]) {
   );
 
   const setTaskStatus = useCallback(
-    async (taskId: string, status: TaskStatus) => {
+    async (taskId: string, status: TaskStatus, deployNote?: string) => {
       let original: Task | undefined;
       setTasks((prev) => {
         original = prev.find((candidate) => candidate.id === taskId);
         return applyMoveLocally(prev, taskId, topOf(status));
       });
       try {
-        const { task } = await apiFetch<{ task: Task }>(taskApi(scope, taskId), { method: "PATCH", json: { status } });
+        const { task } = await apiFetch<{ task: Task }>(taskApi(scope, taskId), { method: "PATCH", json: { status, deployNote } });
         setTasks((prev) => restoreTask(prev, task));
       } catch (failure) {
         setTasks((prev) => (original ? restoreTask(prev, original) : prev));

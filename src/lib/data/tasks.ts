@@ -87,6 +87,12 @@ export async function getTask(projectId: string, taskId: string, executor: Execu
   return task ?? null;
 }
 
+function assertDeployNoteFits(status: TaskStatus, deployNote: string | null | undefined): void {
+  if (status !== "to_deploy" && deployNote) {
+    throw new DataError("invalid", 'Only a task in "To Deploy" can say why it is not live yet');
+  }
+}
+
 async function topPosition(projectId: string, status: TaskStatus, executor: Executor): Promise<number> {
   const [row] = await executor
     .select({ min: sql<number | null>`min(${tasks.position})`.mapWith((v) => (v === null ? null : Number(v))) })
@@ -180,10 +186,9 @@ export async function updateTask(
     if (input.status !== undefined && input.status !== existing.status) {
       updates.position = await topPosition(projectId, input.status, tx);
     }
-    const waitsForDeploy = (input.status ?? existing.status) === "to_deploy";
-    if (!waitsForDeploy && input.deployNote) {
-      throw new DataError("invalid", 'Only a task in "To Deploy" can say why it is not live yet');
-    }
+    const status = input.status ?? existing.status;
+    assertDeployNoteFits(status, input.deployNote);
+    const waitsForDeploy = status === "to_deploy";
     if (waitsForDeploy && input.deployNote !== undefined) updates.deployNote = input.deployNote || null;
     else delete updates.deployNote;
     const dropsDeployNote = !waitsForDeploy && existing.deployNote !== null;
@@ -256,6 +261,7 @@ export async function moveTask(
   return db.transaction(async (tx) => {
     const existing = await getTask(projectId, taskId, tx);
     if (!existing) return null;
+    assertDeployNoteFits(target.status, target.deployNote);
     if (target.afterId === taskId) throw new DataError("invalid", "A task cannot be placed after itself");
 
     const others = (await columnOf(projectId, target.status, tx)).filter((t) => t.id !== taskId);
@@ -283,12 +289,13 @@ export async function moveTask(
       position = (index + 1) * POSITION_GAP;
     } else position = Math.floor((prev + next) / 2);
 
+    const note = target.deployNote === undefined ? {} : { deployNote: target.deployNote || null };
     const [task] = await tx
       .update(tasks)
       .set({
         status: target.status,
         position,
-        ...(target.status === "to_deploy" ? {} : { deployNote: null }),
+        ...(target.status === "to_deploy" ? note : { deployNote: null }),
         updatedAt: new Date(),
       })
       .where(eq(tasks.id, taskId))
@@ -299,6 +306,7 @@ export async function moveTask(
         tx,
       );
     }
+    if (target.status === "to_deploy") await logTaskChanges(existing, note, actorId, tx);
     return { task, column: await columnOf(projectId, target.status, tx) };
   });
 }

@@ -14,6 +14,7 @@ export interface MoveTarget {
   status: TaskStatus;
   /** The card the moved task should follow; `null` puts it at the top. */
   afterId: string | null;
+  deployNote?: string;
 }
 
 export interface ComputeMoveInput {
@@ -99,7 +100,7 @@ export function mergeColumn<T extends { id: string }>(tasks: readonly T[], colum
   return merged;
 }
 
-type PlacedTask = { id: string; status: TaskStatus; position: number };
+type PlacedTask = { id: string; status: TaskStatus; position: number; deployNote?: string | null };
 
 const columnOf = (tasks: readonly PlacedTask[], status: TaskStatus) =>
   tasks.filter((task) => task.status === status).sort((a, b) => a.position - b.position);
@@ -117,6 +118,7 @@ export function moveToNextColumn(tasks: readonly PlacedTask[], taskId: string): 
 export interface WayBack {
   status: TaskStatus;
   above: string[];
+  deployNote?: string;
 }
 
 export function wayBack(tasks: readonly PlacedTask[], taskId: string): WayBack | null {
@@ -124,12 +126,16 @@ export function wayBack(tasks: readonly PlacedTask[], taskId: string): WayBack |
   if (!task) return null;
   const column = columnOf(tasks, task.status);
   const above = column.slice(0, column.findIndex((card) => card.id === taskId)).map((card) => card.id);
-  return { status: task.status, above: above.reverse() };
+  return { status: task.status, above: above.reverse(), ...(task.deployNote ? { deployNote: task.deployNote } : {}) };
 }
 
 export function moveBack(tasks: readonly PlacedTask[], way: WayBack): MoveTarget {
   const stillThere = new Set(columnOf(tasks, way.status).map((card) => card.id));
-  return { status: way.status, afterId: way.above.find((id) => stillThere.has(id)) ?? null };
+  return {
+    status: way.status,
+    afterId: way.above.find((id) => stillThere.has(id)) ?? null,
+    ...(way.deployNote ? { deployNote: way.deployNote } : {}),
+  };
 }
 
 export function restoreTask<T extends { id: string }>(tasks: readonly T[], original: T): T[] {

@@ -261,6 +261,13 @@ describe("wayBack", () => {
   it("gives nothing for a task that is not on the board", () => {
     expect(wayBack(board, "missing")).toBeNull();
   });
+
+  it("carries the reason why a task is not live yet, there and back", () => {
+    const waiting = [{ id: "w", status: "to_deploy" as const, position: 1000, deployNote: "No access" }];
+    const way = wayBack(waiting, "w");
+    expect(way).toEqual({ status: "to_deploy", above: [], deployNote: "No access" });
+    expect(moveBack([], way!)).toEqual({ status: "to_deploy", afterId: null, deployNote: "No access" });
+  });
 });
 
 describe("moveBack", () => {

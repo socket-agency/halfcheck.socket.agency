@@ -222,3 +222,35 @@ test("a task that waits for deployment shows why on its card, until it is done",
   await expect(done).toBeVisible();
   await expect(done).not.toContainText(reason);
 });
+
+async function openInToDeploy(page: Page, title: string) {
+  await quickAdd(page, title);
+  await page.getByRole("button", { name: new RegExp(`^${title}`) }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("combobox", { name: "Status" }).click();
+  await page.getByRole("option", { name: "To Deploy" }).click();
+  return { dialog, note: dialog.getByLabel("Why it is not live yet") };
+}
+
+test("Undo brings a card back to To Deploy together with its reason", async ({ ownerPage }) => {
+  const title = `Reason survives ${stamp()}`;
+  const reason = "Waiting for DNS";
+  const { note } = await openInToDeploy(ownerPage, title);
+  await note.fill(reason);
+  const saved = ownerPage.waitForResponse((response) => response.request().method() === "PATCH" && response.ok());
+  await note.press("Enter");
+  await saved;
+  await ownerPage.keyboard.press("Escape");
+
+  const card = ownerPage.getByRole("region", { name: "To Deploy" }).getByRole("listitem").filter({ hasText: title });
+  await expect(card).toContainText(reason);
+  await card.hover();
+  await ownerPage.getByRole("button", { name: `Move ${title} to Done` }).click();
+  await expect(ownerPage.getByText("Moved to Done")).toBeVisible();
+  const undone = ownerPage.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/move"));
+  await ownerPage.getByRole("button", { name: "Undo" }).click();
+  await undone;
+  await expect(card).toContainText(reason);
+  await ownerPage.reload();
+  await expect(card).toContainText(reason);
+});

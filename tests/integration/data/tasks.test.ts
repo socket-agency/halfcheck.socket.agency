@@ -260,6 +260,23 @@ describe("deleteTask", () => {
 });
 
 describe("moveTask", () => {
+  it("takes a reason along into the deploy column and logs it", async () => {
+    const { project, owner } = await createWorkspace();
+    const task = await createTask(project.id, { status: "done" });
+    const moved = await moveTask(project.id, task.id, { status: "to_deploy", afterId: null, deployNote: "No access" }, owner.id);
+    expect(moved?.task).toMatchObject({ status: "to_deploy", deployNote: "No access" });
+    expect(moved?.column).toEqual([expect.objectContaining({ id: task.id, deployNote: "No access" })]);
+    expect((await eventsFor(task.id)).map((event) => event.type).sort()).toEqual(["deploy_note_changed", "status_changed"]);
+  });
+
+  it("refuses a reason on the way into any other column", async () => {
+    const { project, owner } = await createWorkspace();
+    const task = await createTask(project.id, { status: "to_deploy" });
+    await expect(
+      moveTask(project.id, task.id, { status: "done", afterId: null, deployNote: "Too late" }, owner.id),
+    ).rejects.toMatchObject({ code: "invalid" });
+  });
+
   it("places the task after its anchor using the midpoint and returns the column", async () => {
     const { project, owner } = await createWorkspace();
     const a = await createTask(project.id, { status: "todo", position: 1000 });

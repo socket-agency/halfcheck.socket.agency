@@ -5,6 +5,12 @@ import { csvList, dateOnlySchema, flagSchema, optionalText, uuidSchema } from ".
 export const taskTitleSchema = z.string().trim().min(1).max(500);
 export const taskDescriptionSchema = z.string().max(10_000).nullish();
 export const DEPLOY_NOTE_MAX_LENGTH = 200;
+const deployNoteSchema = z
+  .string()
+  .trim()
+  .max(DEPLOY_NOTE_MAX_LENGTH)
+  .nullish()
+  .describe("Why a task in the \"To Deploy\" column is not live yet, in one line; only accepted in that column");
 
 /** Fields a task accepts from any caller (REST, AI tools, MCP). Position is server-owned. */
 export const createTaskSchema = z.object({
@@ -29,12 +35,7 @@ export const updateTaskSchema = z.object({
   reviewerId: uuidSchema.nullish(),
   team: z.enum(taskTeams).optional(),
   dueDate: dateOnlySchema.nullish(),
-  deployNote: z
-    .string()
-    .trim()
-    .max(DEPLOY_NOTE_MAX_LENGTH)
-    .nullish()
-    .describe("Why a task in the \"To Deploy\" column is not live yet; only accepted in that column"),
+  deployNote: deployNoteSchema,
 });
 export type UpdateTaskInput = z.infer<typeof updateTaskSchema>;
 
@@ -42,6 +43,7 @@ export type UpdateTaskInput = z.infer<typeof updateTaskSchema>;
 export const moveTaskSchema = z.object({
   status: z.enum(taskStatuses),
   afterId: uuidSchema.nullable(),
+  deployNote: deployNoteSchema,
 });
 export type MoveTaskInput = z.infer<typeof moveTaskSchema>;
 

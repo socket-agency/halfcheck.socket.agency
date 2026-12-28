@@ -132,7 +132,7 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
     try {
       await moveTask(taskId, moveBack(currentTasks(), way));
     } catch {
-      await setTaskStatus(taskId, way.status).catch(reportMoveFailure);
+      await setTaskStatus(taskId, way.status, way.deployNote).catch(reportMoveFailure);
     }
   }
 
