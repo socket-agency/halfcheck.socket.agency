@@ -235,7 +235,7 @@ describe("moveToNextColumn", () => {
   ];
 
   it("puts the task at the top of the next column", () => {
-    expect(moveToNextColumn(board, "r1")).toEqual({ status: "done", afterId: null });
+    expect(moveToNextColumn(board, "r1")).toEqual({ status: "to_deploy", afterId: null });
     expect(moveToNextColumn(board, "p1")).toEqual({ status: "in_review", afterId: null });
   });
 
