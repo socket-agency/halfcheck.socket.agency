@@ -23,7 +23,7 @@ Built for small agencies and freelancers who want a plain, opinionated board wit
 ## Features
 
 - **Agencies and projects** — every board lives at `/<agency>/<project>`; people join an agency as staff or a single project as a client, contributor or manager
-- **Kanban board** — drag-and-drop across Backlog, To Do, In Progress, In Review and Done; moves are sent by identity, so filtered boards never scramble hidden cards
+- **Kanban board** — drag-and-drop across Backlog, To Do, In Progress, In Review, To Deploy and Done; moves are sent by identity, so filtered boards never scramble hidden cards
 - **Filters that live in the URL** — search, status, priority, assignee, team and overdue filters survive reloads and can be shared as links
 - **Agency dashboard** — open work, completion, overdue and stale tasks with a per-project breakdown, plus an agency-wide task list you can sort and filter
 - **AI assistant** — scoped to the agency and the project on screen; tools match the role of whoever is asking
