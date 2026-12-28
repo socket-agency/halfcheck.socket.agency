@@ -254,3 +254,20 @@ test("Undo brings a card back to To Deploy together with its reason", async ({ o
   await ownerPage.reload();
   await expect(card).toContainText(reason);
 });
+
+test("one click on the next column works while a reason is still being typed", async ({ ownerPage }) => {
+  const { dialog, note } = await openInToDeploy(ownerPage, `One click ${stamp()}`);
+  await note.fill("Almost there");
+  await dialog.getByRole("button", { name: "Move to Done" }).click();
+  await expect(dialog.getByRole("combobox", { name: "Status" })).toContainText("Done");
+});
+
+test("Escape in the reason field takes back what was typed and keeps the task open", async ({ ownerPage }) => {
+  const { dialog, note } = await openInToDeploy(ownerPage, `Escape ${stamp()}`);
+  await note.fill("Typed by mistake");
+  await note.press("Escape");
+  await expect(note).toHaveValue("");
+  await expect(dialog).toBeVisible();
+  await note.press("Escape");
+  await expect(dialog).toHaveCount(0);
+});

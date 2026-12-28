@@ -14,11 +14,12 @@ import { useTask } from "@/hooks/use-task";
 import { taskPageUrl } from "@/lib/api-paths";
 import { formatDate } from "@/lib/dates";
 import { canChangeStatus, canDeleteAttachment, canDeleteTask, canEditTask } from "@/lib/permissions";
-import { DEPLOY_NOTE_MAX_LENGTH, type UpdateTaskInput } from "@/lib/schemas/task";
+import type { UpdateTaskInput } from "@/lib/schemas/task";
 import { nextStatus, priorityLabels, statusColors, statusLabels, teamLabels } from "@/lib/task-config";
 import { taskPriorities, taskStatuses, taskTeams, type Task, type TaskPriority, type TaskStatus, type TaskTeam } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { DateField } from "./date-field";
+import { DeployNoteInput } from "./deploy-note-input";
 import { MemberPicker } from "./member-picker";
 import { useProject } from "./project-provider";
 import { TaskActivity } from "./task-activity";
@@ -59,6 +60,7 @@ export function TaskDetailDialog({
   const [editingDescription, setEditingDescription] = useState(false);
   const [descriptionDraft, setDescriptionDraft] = useState("");
   const [saving, setSaving] = useState(false);
+  const noteSave = useRef<Promise<boolean>>(Promise.resolve(true));
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -67,8 +69,7 @@ export function TaskDetailDialog({
   const canMove = canChangeStatus(role);
   const next = task && canMove ? nextStatus(task.status) : null;
 
-  async function save(updates: UpdateTaskInput) {
-    setSaving(true);
+  async function send(updates: UpdateTaskInput) {
     try {
       const updated = await update(updates);
       onChanged(updated);
@@ -77,9 +78,21 @@ export function TaskDetailDialog({
     } catch (failure) {
       toast.error(failure instanceof Error ? failure.message : "Could not save the change");
       return false;
-    } finally {
-      setSaving(false);
     }
+  }
+
+  async function save(updates: UpdateTaskInput) {
+    setSaving(true);
+    await noteSave.current;
+    const saved = await send(updates);
+    setSaving(false);
+    return saved;
+  }
+
+  function saveDeployNote(deployNote: string | null) {
+    const saved = noteSave.current.then(() => send({ deployNote }));
+    noteSave.current = saved;
+    return saved;
   }
 
   async function saveTitle() {
@@ -299,21 +312,7 @@ export function TaskDetailDialog({
                 <div className="min-w-0 basis-full">
                   <Field id={`${id}-deploy-note`} label="Why it is not live yet">
                     {canMove ? (
-                      <Input
-                        id={`${id}-deploy-note`}
-                        key={task.deployNote ?? ""}
-                        defaultValue={task.deployNote ?? ""}
-                        maxLength={DEPLOY_NOTE_MAX_LENGTH}
-                        autoComplete="off"
-                        placeholder="For example: no access to the server"
-                        onBlur={(event) => {
-                          const note = event.target.value.trim() || null;
-                          if (note !== (task.deployNote ?? null)) void save({ deployNote: note });
-                        }}
-                        onKeyDown={(event) => {
-                          if (event.key === "Enter") event.currentTarget.blur();
-                        }}
-                      />
+                      <DeployNoteInput id={`${id}-deploy-note`} note={task.deployNote} onSave={saveDeployNote} />
                     ) : (
                       <span id={`${id}-deploy-note`} className="text-sm">{task.deployNote}</span>
                     )}
