@@ -5,6 +5,7 @@ export const statusLabels: Record<TaskStatus, string> = {
   todo: "To Do",
   in_progress: "In Progress",
   in_review: "In Review",
+  to_deploy: "To Deploy",
   done: "Done",
 };
 
@@ -13,6 +14,7 @@ export const statusColors: Record<TaskStatus, string> = {
   todo: "#9494A0",
   in_progress: "#3B82F6",
   in_review: "#F0A868",
+  to_deploy: "#A78BFA",
   done: "#34D399",
 };
 

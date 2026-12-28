@@ -34,6 +34,20 @@ describe("getBoardSummary", () => {
     expect(summary.byProject).toBeUndefined();
   });
 
+  it("counts a task that waits for deployment as open work, not as done", async () => {
+    const { project } = await createWorkspace();
+    await createTask(project.id, { status: "done" });
+    await createTask(project.id, { status: "to_deploy", dueDate: "2000-01-01" });
+
+    expect(await getBoardSummary({ projectId: project.id })).toMatchObject({
+      total: 2,
+      done: 1,
+      completionRate: 50,
+      overdue: 1,
+      byStatus: { done: 1, to_deploy: 1 },
+    });
+  });
+
   it("aggregates an agency with a per-project breakdown", async () => {
     const ws = await createWorkspace();
     const second = await createProject(ws.agency.id, { name: "Second" });

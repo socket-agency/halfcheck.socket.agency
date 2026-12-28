@@ -36,6 +36,7 @@ export const taskStatuses = [
   "todo",
   "in_progress",
   "in_review",
+  "to_deploy",
   "done",
 ] as const;
 export type TaskStatus = (typeof taskStatuses)[number];

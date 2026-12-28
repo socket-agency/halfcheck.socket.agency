@@ -28,8 +28,9 @@ describe("nextStatus", () => {
     expect(taskStatuses.map((status) => config.nextStatus(status))).toEqual([...taskStatuses.slice(1), null]);
   });
 
-  it("takes a task in review to done, and a done task nowhere", () => {
-    expect(config.nextStatus("in_review")).toBe("done");
+  it("takes a task in review to the deploy column, from there to done, and a done task nowhere", () => {
+    expect(config.nextStatus("in_review")).toBe("to_deploy");
+    expect(config.nextStatus("to_deploy")).toBe("done");
     expect(config.nextStatus("done")).toBeNull();
   });
 });

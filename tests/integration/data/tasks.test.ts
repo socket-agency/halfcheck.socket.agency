@@ -168,6 +168,16 @@ describe("getTask / updateTask", () => {
     expect((await updateTask(project.id, first.id, { status: "todo" }, owner.id))?.position).toBe(first.position);
   });
 
+  it("moves a task into the deploy column and finds it there by filter", async () => {
+    const { project, owner } = await createWorkspace();
+    const task = await createTask(project.id, { status: "in_review" });
+    await createTask(project.id, { status: "done" });
+
+    expect((await updateTask(project.id, task.id, { status: "to_deploy" }, owner.id))?.status).toBe("to_deploy");
+    const waiting = await listTasks({ projectId: project.id }, { ...EMPTY_FILTERS, status: ["to_deploy"] });
+    expect(waiting.map((t) => t.id)).toEqual([task.id]);
+  });
+
   it("returns null for a task outside the project and logs nothing", async () => {
     const ws = await createWorkspace();
     const other = await createProject(ws.agency.id);

@@ -167,7 +167,7 @@ test("a card in the last column has no button to move it further", async ({ owne
   const done = ownerPage.getByRole("region", { name: "Done" });
   await expect(done.getByRole("listitem").first()).toBeVisible();
   await expect(done.getByRole("button", { name: /^Move .+ to / })).toHaveCount(0);
-  await expect(ownerPage.getByRole("region", { name: "In Review" }).getByRole("button", { name: /^Move .+ to Done$/ }).first()).toBeAttached();
+  await expect(ownerPage.getByRole("region", { name: "In Review" }).getByRole("button", { name: /^Move .+ to To Deploy$/ }).first()).toBeAttached();
 });
 
 test("the open task has one button that takes it to the next column, until it is done", async ({ ownerPage }) => {
@@ -177,11 +177,19 @@ test("the open task has one button that takes it to the next column, until it is
   const dialog = ownerPage.getByRole("dialog");
   const status = dialog.getByRole("combobox", { name: "Status" });
 
-  for (const next of ["To Do", "In Progress", "In Review", "Done"]) {
+  for (const next of ["To Do", "In Progress", "In Review", "To Deploy", "Done"]) {
     await dialog.getByRole("button", { name: `Move to ${next}` }).click();
     await expect(status).toContainText(next);
   }
   await expect(dialog.getByRole("button", { name: /^Move to / })).toHaveCount(0);
   await ownerPage.keyboard.press("Escape");
   await expect(ownerPage.getByRole("region", { name: "Done" }).getByText(title)).toBeVisible();
+});
+
+test("the board keeps work that is approved but not live in its own column before Done", async ({ ownerPage }) => {
+  await ownerPage.goto(BOARD);
+  const columns = ownerPage.getByRole("region", { name: /^(Backlog|To Do|In Progress|In Review|To Deploy|Done)/ });
+  await expect(columns).toHaveCount(6);
+  await expect(columns.nth(4)).toHaveAccessibleName(/^To Deploy/);
+  await expect(columns.nth(5)).toHaveAccessibleName(/^Done/);
 });

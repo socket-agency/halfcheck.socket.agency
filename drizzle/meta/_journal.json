@@ -127,6 +127,13 @@
       "when": 1798398918983,
       "tag": "0017_project_former_slugs",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798417240028,
+      "tag": "0018_to_deploy_status",
+      "breakpoints": true
     }
   ]
 }
