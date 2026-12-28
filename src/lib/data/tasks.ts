@@ -87,6 +87,10 @@ export async function getTask(projectId: string, taskId: string, executor: Execu
   return task ?? null;
 }
 
+async function lockTask(taskId: string, tx: Executor): Promise<void> {
+  await tx.select({ id: tasks.id }).from(tasks).where(eq(tasks.id, taskId)).for("update");
+}
+
 function assertDeployNoteFits(status: TaskStatus, deployNote: string | null | undefined): void {
   if (status !== "to_deploy" && deployNote) {
     throw new DataError("invalid", 'Only a task in "To Deploy" can say why it is not live yet');
@@ -173,6 +177,7 @@ export async function updateTask(
   options: UpdateTaskOptions = {},
 ): Promise<Task | null> {
   return db.transaction(async (tx) => {
+    await lockTask(taskId, tx);
     const existing = await getTask(projectId, taskId, tx);
     if (!existing) return null;
     if (options.guard && !options.guard(existing)) {
