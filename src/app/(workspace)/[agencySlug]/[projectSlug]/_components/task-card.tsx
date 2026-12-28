@@ -47,6 +47,9 @@ export function TaskCard({
         )}
       >
         <p className="text-sm leading-snug">{task.title}</p>
+        {task.status === "to_deploy" && task.deployNote ? (
+          <p className="mt-1 truncate text-xs text-muted-foreground">{task.deployNote}</p>
+        ) : null}
         <div className="mt-2.5 flex min-w-0 items-center gap-2">
           <span
             className="rounded px-1.5 py-0.5 text-[11px] font-medium"

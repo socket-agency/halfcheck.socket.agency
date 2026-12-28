@@ -62,6 +62,7 @@ export const taskEventTypes = [
   "due_date_changed",
   "title_changed",
   "description_changed",
+  "deploy_note_changed",
   "comment_added",
   "attachment_added",
   "attachment_removed",
@@ -235,6 +236,7 @@ export const tasks = pgTable(
     }),
     position: integer("position").notNull().default(0),
     dueDate: date("due_date"),
+    deployNote: text("deploy_note"),
     createdBy: uuid("created_by").references(() => users.id),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()

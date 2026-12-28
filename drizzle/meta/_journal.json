@@ -134,6 +134,13 @@
       "when": 1798417240028,
       "tag": "0018_to_deploy_status",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798417344535,
+      "tag": "0019_deploy_note",
+      "breakpoints": true
     }
   ]
 }

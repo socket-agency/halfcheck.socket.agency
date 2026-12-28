@@ -14,7 +14,7 @@ import { useTask } from "@/hooks/use-task";
 import { taskPageUrl } from "@/lib/api-paths";
 import { formatDate } from "@/lib/dates";
 import { canChangeStatus, canDeleteAttachment, canDeleteTask, canEditTask } from "@/lib/permissions";
-import type { UpdateTaskInput } from "@/lib/schemas/task";
+import { DEPLOY_NOTE_MAX_LENGTH, type UpdateTaskInput } from "@/lib/schemas/task";
 import { nextStatus, priorityLabels, statusColors, statusLabels, teamLabels } from "@/lib/task-config";
 import { taskPriorities, taskStatuses, taskTeams, type Task, type TaskPriority, type TaskStatus, type TaskTeam } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -294,6 +294,32 @@ export function TaskDetailDialog({
                   <span className="flex h-7 items-center text-sm tabular-nums">{task.dueDate ?? "No date"}</span>
                 )}
               </div>
+
+              {task.status === "to_deploy" && (canMove || task.deployNote) ? (
+                <div className="min-w-0 basis-full">
+                  <Field id={`${id}-deploy-note`} label="Why it is not live yet">
+                    {canMove ? (
+                      <Input
+                        id={`${id}-deploy-note`}
+                        key={task.deployNote ?? ""}
+                        defaultValue={task.deployNote ?? ""}
+                        maxLength={DEPLOY_NOTE_MAX_LENGTH}
+                        autoComplete="off"
+                        placeholder="For example: no access to the server"
+                        onBlur={(event) => {
+                          const note = event.target.value.trim() || null;
+                          if (note !== (task.deployNote ?? null)) void save({ deployNote: note });
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") event.currentTarget.blur();
+                        }}
+                      />
+                    ) : (
+                      <span id={`${id}-deploy-note`} className="text-sm">{task.deployNote}</span>
+                    )}
+                  </Field>
+                </div>
+              ) : null}
             </div>
 
             <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-4">

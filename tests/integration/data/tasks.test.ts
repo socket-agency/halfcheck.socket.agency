@@ -178,6 +178,48 @@ describe("getTask / updateTask", () => {
     expect(waiting.map((t) => t.id)).toEqual([task.id]);
   });
 
+  it("keeps the reason why a task in the deploy column is not live, and logs it", async () => {
+    const { project, owner } = await createWorkspace();
+    const task = await createTask(project.id, { status: "to_deploy" });
+
+    const noted = await updateTask(project.id, task.id, { deployNote: "No access to the server" }, owner.id);
+    expect(noted?.deployNote).toBe("No access to the server");
+    expect(await eventsFor(task.id)).toEqual([
+      expect.objectContaining({ type: "deploy_note_changed", oldValue: null, newValue: "No access to the server" }),
+    ]);
+    expect((await updateTask(project.id, task.id, { deployNote: "" }, owner.id))?.deployNote).toBeNull();
+  });
+
+  it("takes the reason together with the move into the deploy column", async () => {
+    const { project, owner } = await createWorkspace();
+    const task = await createTask(project.id, { status: "in_review" });
+    const moved = await updateTask(project.id, task.id, { status: "to_deploy", deployNote: "Waiting for DNS" }, owner.id);
+    expect(moved).toMatchObject({ status: "to_deploy", deployNote: "Waiting for DNS" });
+  });
+
+  it("refuses such a reason on a task that is not in the deploy column", async () => {
+    const { project, owner } = await createWorkspace();
+    const task = await createTask(project.id, { status: "in_review" });
+    await expect(updateTask(project.id, task.id, { deployNote: "Too early" }, owner.id)).rejects.toMatchObject({
+      code: "invalid",
+    });
+    await expect(
+      updateTask(project.id, task.id, { status: "done", deployNote: "Too late" }, owner.id),
+    ).rejects.toMatchObject({ code: "invalid" });
+  });
+
+  it("drops the reason when the task leaves the deploy column, with no activity line of its own", async () => {
+    const { project, owner } = await createWorkspace();
+    const byUpdate = await createTask(project.id, { status: "to_deploy", deployNote: "No access" });
+    const byMove = await createTask(project.id, { status: "to_deploy", deployNote: "No access" });
+    const staying = await createTask(project.id, { status: "to_deploy", deployNote: "No access" });
+
+    expect((await updateTask(project.id, byUpdate.id, { status: "done" }, owner.id))?.deployNote).toBeNull();
+    expect((await eventsFor(byUpdate.id)).map((event) => event.type)).toEqual(["status_changed"]);
+    expect((await moveTask(project.id, byMove.id, { status: "in_review", afterId: null }, owner.id))?.task.deployNote).toBeNull();
+    expect((await moveTask(project.id, staying.id, { status: "to_deploy", afterId: null }, owner.id))?.task.deployNote).toBe("No access");
+  });
+
   it("returns null for a task outside the project and logs nothing", async () => {
     const ws = await createWorkspace();
     const other = await createProject(ws.agency.id);

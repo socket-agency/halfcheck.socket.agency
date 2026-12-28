@@ -4,6 +4,7 @@ import { useEffect, useId, useMemo, useState } from "react";
 import {
   ArrowRight,
   Calendar,
+  CloudOff,
   FileText,
   Flag,
   Loader2,
@@ -38,6 +39,7 @@ const EVENT_ICONS: Record<TaskEventType, typeof Plus> = {
   due_date_changed: Calendar,
   title_changed: Pencil,
   description_changed: FileText,
+  deploy_note_changed: CloudOff,
   comment_added: Paperclip,
   attachment_added: Paperclip,
   attachment_removed: Trash2,
@@ -132,6 +134,16 @@ function EventDescription({ event }: { event: TaskEventWithActor }) {
       return <>{actor} renamed the task</>;
     case "description_changed":
       return <>{actor} updated the description</>;
+    case "deploy_note_changed": {
+      const note = event.newValue as string | null;
+      return note ? (
+        <>
+          {actor} noted why it is not live yet: <span className="font-medium text-foreground">{note}</span>
+        </>
+      ) : (
+        <>{actor} removed the note on why it is not live yet</>
+      );
+    }
     case "attachment_added":
       return (
         <>

@@ -30,6 +30,7 @@ const FIELD_EVENT_MAP = {
   dueDate: "due_date_changed",
   title: "title_changed",
   description: "description_changed",
+  deployNote: "deploy_note_changed",
 } as const satisfies Partial<Record<keyof Task, TaskEventType>>;
 
 type TrackedField = keyof typeof FIELD_EVENT_MAP;

@@ -193,3 +193,32 @@ test("the board keeps work that is approved but not live in its own column befor
   await expect(columns.nth(4)).toHaveAccessibleName(/^To Deploy/);
   await expect(columns.nth(5)).toHaveAccessibleName(/^Done/);
 });
+
+test("a task that waits for deployment shows why on its card, until it is done", async ({ ownerPage }) => {
+  const title = `Not live yet ${stamp()}`;
+  const reason = "No access to the server";
+  await quickAdd(ownerPage, title);
+  await ownerPage.getByRole("button", { name: new RegExp(`^${title}`) }).click();
+  const dialog = ownerPage.getByRole("dialog");
+  await expect(dialog.getByLabel("Why it is not live yet")).toHaveCount(0);
+  for (const next of ["To Do", "In Progress", "In Review", "To Deploy"]) {
+    await dialog.getByRole("button", { name: `Move to ${next}` }).click();
+    await expect(dialog.getByRole("combobox", { name: "Status" })).toContainText(next);
+  }
+  const saved = ownerPage.waitForResponse((response) => response.request().method() === "PATCH" && response.ok());
+  await dialog.getByLabel("Why it is not live yet").fill(reason);
+  await dialog.getByLabel("Why it is not live yet").blur();
+  await saved;
+  await ownerPage.keyboard.press("Escape");
+
+  const card = ownerPage.getByRole("region", { name: "To Deploy" }).getByRole("listitem").filter({ hasText: title });
+  await expect(card).toContainText(reason);
+  await ownerPage.reload();
+  await expect(card).toContainText(reason);
+
+  await card.hover();
+  await ownerPage.getByRole("button", { name: `Move ${title} to Done` }).click();
+  const done = ownerPage.getByRole("region", { name: "Done" }).getByRole("listitem").filter({ hasText: title });
+  await expect(done).toBeVisible();
+  await expect(done).not.toContainText(reason);
+});

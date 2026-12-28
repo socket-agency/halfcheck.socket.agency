@@ -180,6 +180,13 @@ export async function updateTask(
     if (input.status !== undefined && input.status !== existing.status) {
       updates.position = await topPosition(projectId, input.status, tx);
     }
+    const waitsForDeploy = (input.status ?? existing.status) === "to_deploy";
+    if (!waitsForDeploy && input.deployNote) {
+      throw new DataError("invalid", 'Only a task in "To Deploy" can say why it is not live yet');
+    }
+    if (waitsForDeploy && input.deployNote !== undefined) updates.deployNote = input.deployNote || null;
+    else delete updates.deployNote;
+    const dropsDeployNote = !waitsForDeploy && existing.deployNote !== null;
     if (input.assignedTo !== undefined || input.reviewerId !== undefined) {
       const agencyId = (await agencyIdOfProject(projectId, tx))!;
       await assertProjectPerson(agencyId, projectId, input.assignedTo, tx);
@@ -191,7 +198,7 @@ export async function updateTask(
 
     const [task] = await tx
       .update(tasks)
-      .set({ ...updates, updatedAt: new Date() })
+      .set({ ...updates, ...(dropsDeployNote ? { deployNote: null } : {}), updatedAt: new Date() })
       .where(eq(tasks.id, taskId))
       .returning();
     await logTaskChanges(existing, updates, actorId, tx);
@@ -278,7 +285,12 @@ export async function moveTask(
 
     const [task] = await tx
       .update(tasks)
-      .set({ status: target.status, position, updatedAt: new Date() })
+      .set({
+        status: target.status,
+        position,
+        ...(target.status === "to_deploy" ? {} : { deployNote: null }),
+        updatedAt: new Date(),
+      })
       .where(eq(tasks.id, taskId))
       .returning();
     if (existing.status !== target.status) {
