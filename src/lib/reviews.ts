@@ -17,7 +17,7 @@ export type ReviewSetter = "person" | "agent";
 
 const REVIEWS_BY_SETTER: Record<ReviewSetter, readonly ReviewKind[]> = {
   person: ["human"],
-  agent: ["opus", "fable"],
+  agent: reviewKinds,
 };
 
 export function reviewsSetBy(setter: ReviewSetter | undefined): readonly ReviewKind[] {

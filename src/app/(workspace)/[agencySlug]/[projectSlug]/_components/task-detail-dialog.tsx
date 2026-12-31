@@ -325,7 +325,7 @@ export function TaskDetailDialog({
                   />
                   <p className="text-xs text-muted-foreground">
                     {canMove
-                      ? "Click Human when you have checked the work yourself; the button on the card does the same. Opus and Fable are marked by the AI reviewers through MCP. A review with a dashed outline is still owed, and the \"Review owed\" filter on the board finds it. Moving the task back to work clears all three."
+                      ? "Click Human when you have checked the work yourself; the button on the card does the same. Opus and Fable are marked by the AI reviewers through MCP; an agent also marks Human when you tell it that you validated the work. A review with a dashed outline is still owed, and the \"Review owed\" filter on the board finds it. Moving the task back to work clears all three."
                       : "A dashed outline means that the review is still owed."}
                   </p>
                 </div>

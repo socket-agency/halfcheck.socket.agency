@@ -280,19 +280,21 @@ describe("getTask / updateTask", () => {
     ).rejects.toMatchObject({ code: "invalid" });
   });
 
-  it("takes the human review only from a person, and the Opus and Fable reviews only from an agent", async () => {
+  it("takes the Opus and Fable reviews only from an agent, and no review from a caller without a channel", async () => {
     const { project, owner } = await createWorkspace();
     const task = await createTask(project.id, { status: "in_review" });
     const refused = { code: "forbidden" };
 
     await expect(updateTask(project.id, task.id, { reviews: { opus: true } }, owner.id, { reviewsBy: "person" })).rejects.toMatchObject(refused);
-    await expect(updateTask(project.id, task.id, { reviews: { human: true } }, owner.id, { reviewsBy: "agent" })).rejects.toMatchObject(refused);
     await expect(updateTask(project.id, task.id, { reviews: { human: true } }, owner.id)).rejects.toMatchObject(refused);
     await expect(
       moveTask(project.id, task.id, { status: "in_review", afterId: null, reviews: { fable: true } }, owner.id, { reviewsBy: "person" }),
     ).rejects.toMatchObject(refused);
     expect((await getTask(project.id, task.id))?.reviewsPassed).toEqual([]);
     expect(await eventsFor(task.id)).toEqual([]);
+
+    const relayed = await updateTask(project.id, task.id, { reviews: { human: true } }, owner.id, { reviewsBy: "agent" });
+    expect(relayed?.reviewsPassed).toEqual(["human"]);
   });
 
   it("forgets the reviews of a task that goes back to work, and keeps them on a task that moves on", async () => {

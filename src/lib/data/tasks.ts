@@ -117,7 +117,7 @@ function assertDeployNoteFits(status: TaskStatus, deployNote: string | null | un
 }
 
 const REVIEW_SETTER_RULE: Record<ReviewKind, string> = {
-  human: "The human review can only be marked by a person in the app",
+  human: "The human review can only be marked by a person in the app, or through MCP on that person's word",
   opus: "The Opus review can only be marked by an AI reviewer through MCP",
   fable: "The Fable review can only be marked by an AI reviewer through MCP",
 };

@@ -15,9 +15,9 @@ describe("reviewsOwed", () => {
 });
 
 describe("reviewsSetBy", () => {
-  it("gives the human review to a person and the two model reviews to an agent", () => {
+  it("gives a person the human review only, and an agent all three", () => {
     expect(reviewsSetBy("person")).toEqual(["human"]);
-    expect(reviewsSetBy("agent")).toEqual(["opus", "fable"]);
+    expect(reviewsSetBy("agent")).toEqual(["human", "opus", "fable"]);
     expect(reviewsSetBy(undefined)).toEqual([]);
   });
 });
