@@ -7,6 +7,7 @@ import {
   KeyRound,
   ListChecks,
   PanelLeftClose,
+  PanelLeftOpen,
   Plus,
   Settings,
   Users,
@@ -126,6 +127,111 @@ function ProjectLink({
         </div>
       ) : null}
     </>
+  );
+}
+
+function RailLink({
+  href,
+  label,
+  exact = false,
+  children,
+}: {
+  href: string;
+  label: string;
+  exact?: boolean;
+  children: React.ReactNode;
+}) {
+  const pathname = usePathname();
+  const active = exact ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Link
+            href={href}
+            aria-label={label}
+            aria-current={active ? "page" : undefined}
+            className={cn(
+              "flex size-8 items-center justify-center rounded-lg outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50",
+              active ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-accent hover:text-foreground",
+            )}
+          />
+        }
+      >
+        {children}
+      </TooltipTrigger>
+      <TooltipContent side="right">{label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+/** The hidden sidebar: the same pages and projects as icons, each named by a tooltip. */
+export function SidebarRail({ onShow, showHint }: { onShow: () => void; showHint: string }) {
+  const user = useCurrentUser();
+  const { agency, role, projects, ownProjectSlug } = useWorkspace();
+  const base = `/${agency.slug}`;
+  const active = projects.filter((project) => project.status === "active");
+  const ownProject = active.find((project) => project.slug === ownProjectSlug);
+  const others = active.filter((project) => project !== ownProject);
+
+  return (
+    <div className="flex h-full min-h-0 flex-col items-center">
+      <div className="pt-3 pb-2">
+        <Tooltip>
+          <TooltipTrigger render={<Button variant="ghost" size="icon-sm" aria-label="Show sidebar" onClick={onShow} />}>
+            <PanelLeftOpen />
+          </TooltipTrigger>
+          <TooltipContent side="right">{showHint}</TooltipContent>
+        </Tooltip>
+      </div>
+      <nav aria-label="Agency" className="flex min-h-0 w-full flex-1 flex-col items-center gap-0.5 overflow-y-auto py-2">
+        {canViewDashboard(role) ? (
+          <>
+            <RailLink href={base} label="Dashboard" exact>
+              <BarChart3 aria-hidden className="size-4" strokeWidth={1.75} />
+            </RailLink>
+            <RailLink href={`${base}/all-tasks`} label="All tasks">
+              <ListChecks aria-hidden className="size-4" strokeWidth={1.75} />
+            </RailLink>
+          </>
+        ) : null}
+        {canViewDashboard(role) && canManageAgency(role) ? (
+          <RailLink href={`${base}/members`} label="Members">
+            <Users aria-hidden className="size-4" strokeWidth={1.75} />
+          </RailLink>
+        ) : null}
+        {canManageApiKeys(role, agency.allowClientApiKeys) ? (
+          <RailLink href={`${base}/api-keys`} label="API keys">
+            <KeyRound aria-hidden className="size-4" strokeWidth={1.75} />
+          </RailLink>
+        ) : null}
+        {canViewDashboard(role) && canManageAgency(role) ? (
+          <RailLink href={`${base}/settings`} label="Settings">
+            <Settings aria-hidden className="size-4" strokeWidth={1.75} />
+          </RailLink>
+        ) : null}
+        {active.length > 0 ? <div aria-hidden className="my-2 h-px w-5 shrink-0 bg-border" /> : null}
+        {ownProject ? (
+          <RailLink href={`${base}/${ownProject.slug}`} label={`${ownProject.name} (this app)`}>
+            <OwnProjectMark className="size-3" />
+          </RailLink>
+        ) : null}
+        {others.map((project) => (
+          <RailLink key={project.id} href={`${base}/${project.slug}`} label={project.name}>
+            <span
+              aria-hidden
+              className="size-2.5 rounded-full"
+              style={{ backgroundColor: projectColor(project.slug) }}
+            />
+          </RailLink>
+        ))}
+      </nav>
+      <div className="border-t border-border py-3">
+        <RailLink href="/account" label={`${user.name}: account`}>
+          <UserAvatar name={user.name} avatarUrl={user.avatarUrl} size="sm" />
+        </RailLink>
+      </div>
+    </div>
   );
 }
 

@@ -2,14 +2,13 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
-import { Menu, PanelLeftOpen, Sparkles } from "lucide-react";
+import { Menu, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Wordmark } from "@/components/wordmark";
 import { isSidebarShortcut, sidebarCookie } from "@/lib/sidebar-preference";
 import { ChatPanel } from "./chat/chat-panel";
-import { Sidebar } from "./sidebar";
+import { Sidebar, SidebarRail } from "./sidebar";
 
 const SIDEBAR_SHORTCUT_LABEL = "Cmd/Ctrl+B";
 
@@ -45,16 +44,9 @@ export function WorkspaceShell({
   return (
     <div className="flex h-dvh overflow-hidden">
       {sidebarHidden ? (
-        <div className="hidden w-11 shrink-0 justify-center border-r border-border bg-card pt-3 lg:flex">
-          <Tooltip>
-            <TooltipTrigger
-              render={<Button variant="ghost" size="icon-sm" aria-label="Show sidebar" onClick={toggleSidebar} />}
-            >
-              <PanelLeftOpen />
-            </TooltipTrigger>
-            <TooltipContent side="right">Show sidebar ({SIDEBAR_SHORTCUT_LABEL})</TooltipContent>
-          </Tooltip>
-        </div>
+        <aside className="hidden w-12 shrink-0 border-r border-border bg-card lg:block">
+          <SidebarRail onShow={toggleSidebar} showHint={`Show sidebar (${SIDEBAR_SHORTCUT_LABEL})`} />
+        </aside>
       ) : (
         <aside className="hidden w-60 shrink-0 border-r border-border bg-card lg:block">
           <Sidebar onHide={toggleSidebar} hideHint={`Hide sidebar (${SIDEBAR_SHORTCUT_LABEL})`} />
