@@ -311,6 +311,7 @@ export async function moveTask(
   actorId: string,
 ): Promise<{ task: Task; column: Task[] } | null> {
   return db.transaction(async (tx) => {
+    await lockTask(taskId, tx);
     const existing = await getTask(projectId, taskId, tx);
     if (!existing) return null;
     assertDeployNoteFits(target.status, target.deployNote);
