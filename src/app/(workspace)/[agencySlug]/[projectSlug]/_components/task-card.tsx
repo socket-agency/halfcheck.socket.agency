@@ -8,6 +8,7 @@ import { nextStatus, priorityColors, priorityLabels, statusColors, statusLabels,
 import type { Task } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useProject } from "./project-provider";
+import { ReviewMarks } from "./review-marks";
 
 export function TaskCard({
   task,
@@ -65,6 +66,7 @@ export function TaskCard({
               {teamLabels.client}
             </span>
           ) : null}
+          {task.status === "in_review" ? <ReviewMarks passed={task.reviewsPassed} /> : null}
           <span className="flex-1" />
           <span
             className={cn(

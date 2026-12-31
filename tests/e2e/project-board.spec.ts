@@ -271,3 +271,38 @@ test("Escape in the reason field takes back what was typed and keeps the task op
   await note.press("Escape");
   await expect(dialog).toHaveCount(0);
 });
+
+test("a task in review shows which reviews it still owes, and the filter finds it", async ({ ownerPage }) => {
+  const title = `Needs three reviews ${stamp()}`;
+  await quickAdd(ownerPage, title);
+  await ownerPage.getByRole("button", { name: new RegExp(`^${title}`) }).click();
+  const dialog = ownerPage.getByRole("dialog");
+  await expect(dialog.getByRole("group", { name: "Reviews" })).toHaveCount(0);
+  await dialog.getByRole("combobox", { name: "Status" }).click();
+  await ownerPage.getByRole("option", { name: "In Review" }).click();
+
+  const reviews = dialog.getByRole("group", { name: "Reviews" });
+  for (const review of ["Human", "Opus"]) {
+    const saved = ownerPage.waitForResponse((response) => response.request().method() === "PATCH" && response.ok());
+    await reviews.getByRole("button", { name: review }).click();
+    await saved;
+    await expect(reviews.getByRole("button", { name: review })).toHaveAttribute("aria-pressed", "true");
+  }
+  await expect(reviews.getByRole("button", { name: "Fable" })).toHaveAttribute("aria-pressed", "false");
+  await expect(dialog.getByText("passed the Opus review")).toBeVisible();
+  await ownerPage.keyboard.press("Escape");
+
+  const card = ownerPage.getByRole("region", { name: "In Review" }).getByRole("listitem").filter({ hasText: title });
+  await expect(card).toContainText("Waiting for review: Fable");
+
+  const filterBar = ownerPage.getByRole("group", { name: "Filter tasks" });
+  await filterBar.getByRole("button", { name: /^Review owed/ }).click();
+  await ownerPage.getByRole("menuitemcheckbox", { name: "Opus" }).click();
+  await expect(ownerPage).toHaveURL(/reviewOwed=opus/);
+  await expect(card).toHaveCount(0);
+  await ownerPage.getByRole("menuitemcheckbox", { name: "Opus" }).click();
+  await ownerPage.getByRole("menuitemcheckbox", { name: "Fable" }).click();
+  await expect(ownerPage).toHaveURL(/reviewOwed=fable/);
+  await ownerPage.keyboard.press("Escape");
+  await expect(card).toBeVisible();
+});

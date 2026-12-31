@@ -22,6 +22,7 @@ import { DateField } from "./date-field";
 import { DeployNoteInput } from "./deploy-note-input";
 import { MemberPicker } from "./member-picker";
 import { useProject } from "./project-provider";
+import { ReviewToggles } from "./review-marks";
 import { TaskActivity } from "./task-activity";
 import { TaskAttachments } from "./task-attachments";
 
@@ -307,6 +308,25 @@ export function TaskDetailDialog({
                   <span className="flex h-7 items-center text-sm tabular-nums">{task.dueDate ?? "No date"}</span>
                 )}
               </div>
+
+              {task.status === "in_review" ? (
+                <div className="flex min-w-0 basis-full flex-col gap-1">
+                  <span id={`${id}-reviews`} className="text-[11px] font-medium text-muted-foreground">
+                    Reviews
+                  </span>
+                  <ReviewToggles
+                    labelledBy={`${id}-reviews`}
+                    passed={task.reviewsPassed}
+                    disabled={saving}
+                    onToggle={canMove ? (kind, passed) => void save({ reviews: { [kind]: passed } }) : undefined}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    {canMove
+                      ? "Mark each review when it has passed. A review that is not marked stays owed, and the \"Review owed\" filter on the board finds it. Moving the task back to work clears all three."
+                      : "A review with a dashed outline is still owed."}
+                  </p>
+                </div>
+              ) : null}
 
               {task.status === "to_deploy" && (canMove || task.deployNote) ? (
                 <div className="min-w-0 basis-full">
