@@ -81,6 +81,7 @@ export const taskFiltersSchema = z.object({
   team: csvList(z.enum(taskTeams)),
   assignedTo: csvList(z.union([uuidSchema, z.literal(UNASSIGNED)])),
   projectId: csvList(uuidSchema),
+  reviewOwed: csvList(z.enum(reviewKinds)),
   overdue: flagSchema,
   search: optionalText(200),
   sort: z.enum(taskSortFields).default("position"),

@@ -4,7 +4,8 @@
  * serialization writes only what differs from the defaults so URLs stay short.
  */
 
-import type { TaskPriority, TaskStatus, TaskTeam } from "@/db/schema";
+import type { ReviewKind, TaskPriority, TaskStatus, TaskTeam } from "@/db/schema";
+import { reviewsOwed } from "@/lib/reviews";
 import {
   UNASSIGNED,
   taskFiltersSchema,
@@ -17,7 +18,7 @@ export { UNASSIGNED };
 
 export const EMPTY_FILTERS: TaskFilters = taskFiltersSchema.parse({});
 
-const LIST_FIELDS = ["status", "priority", "team", "assignedTo", "projectId"] as const;
+const LIST_FIELDS = ["status", "priority", "team", "assignedTo", "projectId", "reviewOwed"] as const;
 
 type RawParams = URLSearchParams | Record<string, string | string[] | undefined>;
 
@@ -78,6 +79,7 @@ export interface FilterableTask {
   assignedTo: string | null;
   position: number;
   dueDate: string | null;
+  reviewsPassed: readonly ReviewKind[];
   createdAt: string | Date;
   updatedAt: string | Date;
 }
@@ -102,6 +104,10 @@ export function applyTaskFilters<T extends FilterableTask>(
           ? filters.assignedTo.includes(UNASSIGNED)
           : filters.assignedTo.includes(task.assignedTo);
       if (!matches) return false;
+    }
+    if (filters.reviewOwed) {
+      const owed = reviewsOwed(task);
+      if (!filters.reviewOwed.some((kind) => owed.includes(kind))) return false;
     }
     if (filters.overdue && !(task.dueDate !== null && task.dueDate < today && task.status !== "done")) {
       return false;

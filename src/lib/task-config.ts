@@ -18,8 +18,8 @@ export const statusColors: Record<TaskStatus, string> = {
   done: "#34D399",
 };
 
-export const reviewNames: Record<ReviewKind, string> = {
-  human: "human",
+export const reviewLabels: Record<ReviewKind, string> = {
+  human: "Human",
   opus: "Opus",
   fable: "Fable",
 };

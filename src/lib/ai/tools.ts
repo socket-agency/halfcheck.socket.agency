@@ -1,6 +1,6 @@
 import { tool } from "ai";
 import { z } from "zod";
-import { taskPriorities, taskStatuses, taskTeams, type Task } from "@/db/schema";
+import { reviewKinds, taskPriorities, taskStatuses, taskTeams, type Task } from "@/db/schema";
 import { isDataError } from "@/lib/data/errors";
 import { listProjectPeople } from "@/lib/data/members";
 import { definedEntries } from "@/lib/data/shared";
@@ -24,6 +24,7 @@ function readTools(ctx: ChatContext) {
         team: z.enum(taskTeams).optional().describe("Which side owns the task"),
         assignedTo: z.string().optional().describe("A user id from listMembers, or 'none' for unassigned"),
         overdue: z.boolean().optional().describe("Only tasks past their due date and not done"),
+        reviewOwed: z.enum(reviewKinds).optional().describe('Only tasks in "In Review" that still owe this review'),
         search: z.string().max(200).optional().describe("Match against title and description"),
       }),
       execute: async ({ projectSlug, overdue, ...filters }) => {

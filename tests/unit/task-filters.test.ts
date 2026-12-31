@@ -28,6 +28,7 @@ const task = (overrides: Partial<TestTask> & { id: string }): TestTask => ({
   assignedTo: null,
   position: 1000,
   dueDate: null,
+  reviewsPassed: [],
   createdAt: "2026-01-01T00:00:00.000Z",
   updatedAt: "2026-01-01T00:00:00.000Z",
   ...overrides,
@@ -87,6 +88,14 @@ describe("serializeTaskFilters", () => {
     expect(hasActiveFilters(filters)).toBe(true);
   });
 
+  it("carries the owed reviews through the address and counts them as a filter", () => {
+    const filters: TaskFilters = { ...EMPTY_FILTERS, reviewOwed: ["opus", "fable"] };
+    const params = serializeTaskFilters(filters);
+    expect(params.toString()).toBe("reviewOwed=opus%2Cfable");
+    expect(parseTaskFilters(params)).toEqual(filters);
+    expect(hasActiveFilters(filters)).toBe(true);
+  });
+
   it("serializes the defaults to an empty query", () => {
     expect(serializeTaskFilters(EMPTY_FILTERS).toString()).toBe("");
     expect(serializeTaskFilters({ ...EMPTY_FILTERS, status: [] }).toString()).toBe("");
@@ -119,6 +128,21 @@ describe("applyTaskFilters", () => {
     expect(ids({ assignedTo: [U1, "none"] })).toEqual(["a", "c"]);
     expect(ids({ projectId: [P2] })).toEqual(["c"]);
     expect(ids({ status: ["todo"], priority: ["low"] })).toEqual([]);
+  });
+
+  it("keeps only tasks in review that still owe one of the named reviews", () => {
+    const reviewed = [
+      task({ id: "owes-fable", status: "in_review", reviewsPassed: ["human", "opus"] }),
+      task({ id: "owes-all", status: "in_review" }),
+      task({ id: "passed-all", status: "in_review", reviewsPassed: ["human", "opus", "fable"] }),
+      task({ id: "not-in-review", status: "in_progress" }),
+      task({ id: "moved-on", status: "to_deploy", reviewsPassed: ["human"] }),
+    ];
+    const ids = (reviewOwed: TaskFilters["reviewOwed"]) =>
+      applyTaskFilters(reviewed, { ...EMPTY_FILTERS, reviewOwed }).map((t) => t.id);
+    expect(ids(["fable"])).toEqual(["owes-fable", "owes-all"]);
+    expect(ids(["opus"])).toEqual(["owes-all"]);
+    expect(ids(["human", "fable"])).toEqual(["owes-fable", "owes-all"]);
   });
 
   it("treats overdue as due before today and not done", () => {

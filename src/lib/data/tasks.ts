@@ -15,6 +15,7 @@ import {
 } from "@/db/schema";
 import type { CreateTaskInput, MoveTaskInput, ReviewsInput, TaskFilters, UpdateTaskInput } from "@/lib/schemas/task";
 import { UNASSIGNED } from "@/lib/schemas/task";
+import { REVIEW_STATUS } from "@/lib/reviews";
 import { logTaskChanges, logTaskEvent } from "@/lib/task-events";
 import { resolveProjectAccess } from "./access";
 import { DataError } from "./errors";
@@ -56,6 +57,13 @@ function filterConditions(scope: TaskScope, filters: TaskFilters): SQL[] {
     if (ids.length) parts.push(inArray(tasks.assignedTo, ids));
     if (ids.length !== filters.assignedTo.length) parts.push(isNull(tasks.assignedTo));
     conditions.push(or(...parts)!);
+  }
+  if (filters.reviewOwed?.length) {
+    const named = sql.join(
+      filters.reviewOwed.map((kind) => sql`${kind}`),
+      sql`, `,
+    );
+    conditions.push(eq(tasks.status, REVIEW_STATUS), sql`not (${tasks.reviewsPassed} @> array[${named}]::text[])`);
   }
   if (filters.overdue) {
     conditions.push(lt(tasks.dueDate, sql`current_date`), ne(tasks.status, "done"));
@@ -107,8 +115,6 @@ function assertDeployNoteFits(status: TaskStatus, deployNote: string | null | un
     throw new DataError("invalid", 'Only a task in "To Deploy" can say why it is not live yet');
   }
 }
-
-const REVIEW_STATUS: TaskStatus = "in_review";
 
 function reviewsAfter(existing: Task, status: TaskStatus, reviews: ReviewsInput | undefined): ReviewKind[] {
   const named = reviewKinds.some((kind) => reviews?.[kind] !== undefined);

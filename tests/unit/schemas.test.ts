@@ -140,6 +140,12 @@ describe("taskFiltersSchema", () => {
     expect(taskFiltersSchema.safeParse({ search: "x".repeat(201) }).success).toBe(false);
   });
 
+  it("reads the reviews that a task must still owe, and only the three known reviews", () => {
+    expect(taskFiltersSchema.parse({ reviewOwed: "fable,opus" }).reviewOwed).toEqual(["fable", "opus"]);
+    expect(taskFiltersSchema.parse({}).reviewOwed).toBeUndefined();
+    expect(taskFiltersSchema.safeParse({ reviewOwed: "gemini" }).success).toBe(false);
+  });
+
   it("whitelists sort fields and defaults the order", () => {
     expect(taskFiltersSchema.parse({})).toMatchObject({ sort: "position", order: "asc" });
     expect(taskFiltersSchema.parse({ sort: "dueDate", order: "desc" })).toMatchObject({

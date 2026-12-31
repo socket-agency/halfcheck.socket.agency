@@ -28,7 +28,7 @@ import { formatRelativeTime } from "@/lib/dates";
 import {
   priorityColors,
   priorityLabels,
-  reviewNames,
+  reviewLabels,
   statusColors,
   statusLabels,
   teamColors,
@@ -166,7 +166,7 @@ function EventDescription({ event }: { event: TaskEventWithActor }) {
       return (
         <>
           {actor} {change.passed ? "passed" : "reopened"} the{" "}
-          <span className="font-medium text-foreground">{reviewNames[change.review]}</span> review
+          <span className="font-medium text-foreground">{reviewLabels[change.review]}</span> review
         </>
       );
     }

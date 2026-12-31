@@ -2,7 +2,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { put } from "@vercel/blob";
 import { z } from "zod";
-import { taskPriorities, taskStatuses, taskTeams, type Task } from "@/db/schema";
+import { reviewKinds, taskPriorities, taskStatuses, taskTeams, type Task } from "@/db/schema";
 import { NOT_FOUND, collectTasks, isToolError, projectFor, reachableTask, roleOn, summarizeTask } from "@/lib/ai/scope";
 import { ALLOWED_CONTENT_TYPES, attachmentBlobPath } from "@/lib/attachments";
 import { getAttachment, listAttachments, readStoredFile, registerAttachment } from "@/lib/data/attachments";
@@ -51,7 +51,7 @@ function registerReadTools(server: McpServer, ctx: McpContext) {
   defineTool(
     server,
     "list_tasks",
-    "List tasks, optionally filtered by project, status, priority, team, assignee, overdue or text",
+    "List tasks, optionally filtered by project, status, priority, team, assignee, overdue, an owed review or text. A task in \"In Review\" lists the reviews that it still owes (human, opus, fable) as reviewsOwed",
     {
       projectSlug: projectSlugField,
       status: z.enum(taskStatuses).optional(),
@@ -59,6 +59,7 @@ function registerReadTools(server: McpServer, ctx: McpContext) {
       team: z.enum(taskTeams).optional(),
       assignedTo: z.string().optional().describe("A user id, or 'none' for unassigned"),
       overdue: z.boolean().optional(),
+      reviewOwed: z.enum(reviewKinds).optional().describe('Only tasks in "In Review" that still owe this review'),
       search: z.string().max(200).optional(),
     },
     async ({ projectSlug, overdue, ...filters }) => {

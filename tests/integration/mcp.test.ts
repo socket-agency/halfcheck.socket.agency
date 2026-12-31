@@ -101,6 +101,11 @@ describe("MCP server", () => {
     const listed = json(await client.callTool({ name: "list_tasks", arguments: { priority: "urgent" } }));
     expect(listed.map((t: { id: string }) => t.id)).toEqual([created.created.id]);
 
+    await client.callTool({ name: "update_task", arguments: { taskId: created.created.id, status: "in_review", reviews: { human: true, opus: true } } });
+    const owingFable = json(await client.callTool({ name: "list_tasks", arguments: { reviewOwed: "fable" } }));
+    expect(owingFable).toEqual([expect.objectContaining({ id: created.created.id, reviewsOwed: ["fable"] })]);
+    expect(json(await client.callTool({ name: "list_tasks", arguments: { reviewOwed: "opus" } }))).toEqual([]);
+
     const deleted = json(await client.callTool({ name: "delete_task", arguments: { taskId: created.created.id } }));
     expect(deleted).toEqual({ deleted: "Via MCP" });
     expect((await db.select().from(tasks).where(eq(tasks.id, created.created.id)))[0].isDeleted).toBe(true);

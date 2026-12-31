@@ -13,7 +13,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { priorityLabels, statusLabels, teamLabels } from "@/lib/task-config";
+import { priorityLabels, reviewLabels, statusLabels, teamLabels } from "@/lib/task-config";
 import {
   EMPTY_FILTERS,
   UNASSIGNED,
@@ -21,7 +21,7 @@ import {
   toggleFilterValue,
   type TaskFilters,
 } from "@/lib/task-filters";
-import { taskPriorities, taskStatuses, taskTeams } from "@/lib/types";
+import { reviewKinds, taskPriorities, taskStatuses, taskTeams } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 export interface FilterPerson {
@@ -90,7 +90,7 @@ export function TaskFilterBar({ filters, onChange, people, projects, showStatus 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft, committed]);
 
-  const toggle = <F extends "status" | "priority" | "team" | "assignedTo" | "projectId">(
+  const toggle = <F extends "status" | "priority" | "team" | "assignedTo" | "projectId" | "reviewOwed">(
     field: F,
     value: NonNullable<TaskFilters[F]>[number],
   ) => onChange(toggleFilterValue(filters, field, value));
@@ -210,6 +210,21 @@ export function TaskFilterBar({ filters, onChange, people, projects, showStatus 
           ))}
         </FilterMenu>
       ) : null}
+
+      <FilterMenu label="Review owed" count={filters.reviewOwed?.length ?? 0}>
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>In review and still waiting for</DropdownMenuLabel>
+          {reviewKinds.map((kind) => (
+            <DropdownMenuCheckboxItem
+              key={kind}
+              checked={filters.reviewOwed?.includes(kind) ?? false}
+              onCheckedChange={() => toggle("reviewOwed", kind)}
+            >
+              {reviewLabels[kind]}
+            </DropdownMenuCheckboxItem>
+          ))}
+        </DropdownMenuGroup>
+      </FilterMenu>
 
       <Button
         type="button"

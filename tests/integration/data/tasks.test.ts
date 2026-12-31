@@ -57,6 +57,21 @@ describe("listTasks", () => {
     expect(await ids({ search: "api" })).toEqual([t1.id]);
   });
 
+  it("finds the tasks in review that still owe one of the named reviews", async () => {
+    const { project } = await createWorkspace();
+    const owesFable = await createTask(project.id, { status: "in_review", reviewsPassed: ["human", "opus"], position: 1000 });
+    const owesAll = await createTask(project.id, { status: "in_review", position: 2000 });
+    await createTask(project.id, { status: "in_review", reviewsPassed: ["human", "opus", "fable"] });
+    await createTask(project.id, { status: "in_progress" });
+    await createTask(project.id, { status: "to_deploy", reviewsPassed: ["human"] });
+
+    const ids = async (reviewOwed: NonNullable<(typeof EMPTY_FILTERS)["reviewOwed"]>) =>
+      (await listTasks({ projectId: project.id }, { ...EMPTY_FILTERS, reviewOwed })).map((t) => t.id);
+    expect(await ids(["fable"])).toEqual([owesFable.id, owesAll.id]);
+    expect(await ids(["opus"])).toEqual([owesAll.id]);
+    expect(await ids(["human", "fable"])).toEqual([owesFable.id, owesAll.id]);
+  });
+
   it("sorts by the whitelisted fields with due dates nulls-last", async () => {
     const { project } = await createWorkspace();
     const late = await createTask(project.id, { dueDate: "2030-01-02", priority: "low" });

@@ -6,6 +6,7 @@ import type { Task } from "@/db/schema";
 import type { ProjectWithRole } from "@/lib/data/projects";
 import { findTaskAcrossProjects, listTasks, type TaskScope } from "@/lib/data/tasks";
 import { isAgencyStaff } from "@/lib/permissions";
+import { REVIEW_STATUS, reviewsOwed } from "@/lib/reviews";
 import { findBySlug } from "@/lib/slugs";
 import { parseTaskFilters } from "@/lib/task-filters";
 import type { ChatContext } from "./context";
@@ -50,6 +51,7 @@ export function summarizeTask(ctx: ChatContext, task: Task) {
     assignedTo: task.assignedTo,
     reviewerId: task.reviewerId,
     dueDate: task.dueDate,
+    ...(task.status === REVIEW_STATUS ? { reviewsOwed: reviewsOwed(task) } : {}),
   };
 }
 
