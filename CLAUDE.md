@@ -61,6 +61,8 @@ Multi-tenant kanban boards for agencies. An account can belong to many agencies;
 ## Commits
 This repository is built with AI coding agents, and its history says so. Every commit has a gitmoji subject, a short body that explains what changed and why, and a `Co-Authored-By:` trailer that names the model that wrote it. This overrides any personal rule about subject-only commits.
 
+An agent may push `main` on its own judgment, without asking first (the owner's rule of 2026-12-31). A push deploys, so push only work that passes `typecheck`, `lint` and the tests, and say in the same message which gate (the owner's validation, a code review) is still open.
+
 ## Docs
 - Design: `docs/superpowers/specs/2026-04-11-multi-tenant-design.md`
 - Production migration: `docs/runbooks/2026-10-multi-tenant-migration.md`
