@@ -14,6 +14,7 @@ import { useTask } from "@/hooks/use-task";
 import { taskPageUrl } from "@/lib/api-paths";
 import { formatDate } from "@/lib/dates";
 import { canChangeStatus, canDeleteAttachment, canDeleteTask, canEditTask } from "@/lib/permissions";
+import { reviewsVisibleTo } from "@/lib/reviews";
 import type { UpdateTaskInput } from "@/lib/schemas/task";
 import { nextStatus, priorityLabels, statusColors, statusLabels, teamLabels } from "@/lib/task-config";
 import { taskPriorities, taskStatuses, taskTeams, type Task, type TaskPriority, type TaskStatus, type TaskTeam } from "@/lib/types";
@@ -22,7 +23,7 @@ import { DateField } from "./date-field";
 import { DeployNoteInput } from "./deploy-note-input";
 import { MemberPicker } from "./member-picker";
 import { useProject } from "./project-provider";
-import { ReviewToggles } from "./review-marks";
+import { ReviewChecks } from "./review-marks";
 import { TaskActivity } from "./task-activity";
 import { TaskAttachments } from "./task-attachments";
 
@@ -314,16 +315,18 @@ export function TaskDetailDialog({
                   <span id={`${id}-reviews`} className="text-[11px] font-medium text-muted-foreground">
                     Reviews
                   </span>
-                  <ReviewToggles
+                  <ReviewChecks
+                    size="dialog"
                     labelledBy={`${id}-reviews`}
+                    kinds={reviewsVisibleTo(role)}
                     passed={task.reviewsPassed}
                     disabled={saving}
-                    onToggle={canMove ? (kind, passed) => void save({ reviews: { [kind]: passed } }) : undefined}
+                    onToggleHuman={canMove ? (passed) => void save({ reviews: { human: passed } }) : undefined}
                   />
                   <p className="text-xs text-muted-foreground">
                     {canMove
-                      ? "Mark each review when it has passed. A review that is not marked stays owed, and the \"Review owed\" filter on the board finds it. Moving the task back to work clears all three."
-                      : "A review with a dashed outline is still owed."}
+                      ? "Click Human when you have checked the work yourself; the button on the card does the same. Opus and Fable are marked by the AI reviewers through MCP. A review with a dashed outline is still owed, and the \"Review owed\" filter on the board finds it. Moving the task back to work clears all three."
+                      : "A dashed outline means that the review is still owed."}
                   </p>
                 </div>
               ) : null}

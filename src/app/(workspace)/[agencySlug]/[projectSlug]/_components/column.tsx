@@ -14,11 +14,13 @@ function SortableCard({
   task,
   onOpen,
   onMoveNext,
+  onToggleHumanReview,
   draggable,
 }: {
   task: Task;
   onOpen: (taskId: string) => void;
   onMoveNext?: (taskId: string) => void;
+  onToggleHumanReview?: (taskId: string, passed: boolean) => void;
   draggable: boolean;
 }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
@@ -41,6 +43,7 @@ function SortableCard({
         task={task}
         onOpen={onOpen}
         onMoveNext={isDragging ? undefined : onMoveNext}
+        onToggleHumanReview={isDragging ? undefined : onToggleHumanReview}
         dragging={isDragging}
         handle={
           draggable ? (
@@ -69,6 +72,7 @@ export function Column({
   tasks,
   onOpen,
   onMoveNext,
+  onToggleHumanReview,
   draggable,
   highlighted = false,
   emptyLabel = "Nothing here yet.",
@@ -77,6 +81,7 @@ export function Column({
   tasks: Task[];
   onOpen: (taskId: string) => void;
   onMoveNext?: (taskId: string) => void;
+  onToggleHumanReview?: (taskId: string, passed: boolean) => void;
   draggable: boolean;
   highlighted?: boolean;
   emptyLabel?: string;
@@ -101,7 +106,14 @@ export function Column({
       >
         <SortableContext items={tasks.map((task) => task.id)} strategy={verticalListSortingStrategy}>
           {tasks.map((task) => (
-            <SortableCard key={task.id} task={task} onOpen={onOpen} onMoveNext={onMoveNext} draggable={draggable} />
+            <SortableCard
+              key={task.id}
+              task={task}
+              onOpen={onOpen}
+              onMoveNext={onMoveNext}
+              onToggleHumanReview={onToggleHumanReview}
+              draggable={draggable}
+            />
           ))}
         </SortableContext>
         {tasks.length === 0 ? <li className="px-2 py-3 text-xs text-muted-foreground">{emptyLabel}</li> : null}

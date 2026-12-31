@@ -272,7 +272,7 @@ test("Escape in the reason field takes back what was typed and keeps the task op
   await expect(dialog).toHaveCount(0);
 });
 
-test("a task in review shows which reviews it still owes, and the filter finds it", async ({ ownerPage }) => {
+test("the owner passes the human review with one click on the card, and the filter finds what is still owed", async ({ ownerPage, clientPage }) => {
   const title = `Needs three reviews ${stamp()}`;
   await quickAdd(ownerPage, title);
   await ownerPage.getByRole("button", { name: new RegExp(`^${title}`) }).click();
@@ -282,27 +282,44 @@ test("a task in review shows which reviews it still owes, and the filter finds i
   await ownerPage.getByRole("option", { name: "In Review" }).click();
 
   const reviews = dialog.getByRole("group", { name: "Reviews" });
-  for (const review of ["Human", "Opus"]) {
-    const saved = ownerPage.waitForResponse((response) => response.request().method() === "PATCH" && response.ok());
-    await reviews.getByRole("button", { name: review }).click();
-    await saved;
-    await expect(reviews.getByRole("button", { name: review })).toHaveAttribute("aria-pressed", "true");
-  }
-  await expect(reviews.getByRole("button", { name: "Fable" })).toHaveAttribute("aria-pressed", "false");
-  await expect(dialog.getByText("passed the Opus review")).toBeVisible();
+  await expect(reviews.getByRole("button", { name: "Human" })).toHaveAttribute("aria-pressed", "false");
+  await expect(reviews.getByText("Opus")).toBeVisible();
+  await expect(reviews.getByRole("button", { name: /Opus|Fable/ })).toHaveCount(0);
   await ownerPage.keyboard.press("Escape");
 
   const card = ownerPage.getByRole("region", { name: "In Review" }).getByRole("listitem").filter({ hasText: title });
-  await expect(card).toContainText("Waiting for review: Fable");
+  await expect(card).toContainText("Waiting for review: Human, Opus, Fable");
+  const human = card.getByRole("button", { name: `Human review of ${title}` });
+  const saved = ownerPage.waitForResponse((response) => response.request().method() === "PATCH");
+  await human.click();
+  await expect(human).toHaveAttribute("aria-pressed", "true");
+  expect((await saved).ok()).toBe(true);
+  await expect(card).toContainText("Waiting for review: Opus, Fable");
+
+  await ownerPage.reload();
+  await expect(human).toHaveAttribute("aria-pressed", "true");
+  await ownerPage.getByRole("button", { name: new RegExp(`^${title}`) }).click();
+  await expect(dialog.getByText("passed the Human review")).toBeVisible();
+  await ownerPage.keyboard.press("Escape");
 
   const filterBar = ownerPage.getByRole("group", { name: "Filter tasks" });
   await filterBar.getByRole("button", { name: /^Review owed/ }).click();
-  await ownerPage.getByRole("menuitemcheckbox", { name: "Opus" }).click();
-  await expect(ownerPage).toHaveURL(/reviewOwed=opus/);
+  await ownerPage.getByRole("menuitemcheckbox", { name: "Human" }).click();
+  await expect(ownerPage).toHaveURL(/reviewOwed=human/);
   await expect(card).toHaveCount(0);
-  await ownerPage.getByRole("menuitemcheckbox", { name: "Opus" }).click();
+  await ownerPage.getByRole("menuitemcheckbox", { name: "Human" }).click();
+  await expect(ownerPage).not.toHaveURL(/reviewOwed/);
   await ownerPage.getByRole("menuitemcheckbox", { name: "Fable" }).click();
   await expect(ownerPage).toHaveURL(/reviewOwed=fable/);
   await ownerPage.keyboard.press("Escape");
   await expect(card).toBeVisible();
+
+  await clientPage.goto("/acme/website-redesign");
+  const seenByClient = clientPage.getByRole("region", { name: "In Review" }).getByRole("listitem").filter({ hasText: title });
+  await expect(seenByClient).toContainText("All reviews passed");
+  await expect(seenByClient.getByText("Human")).toBeVisible();
+  await expect(seenByClient.getByText(/Opus|Fable/)).toHaveCount(0);
+  await expect(seenByClient.getByRole("button", { name: /Human review/ })).toHaveCount(0);
+  await clientPage.getByRole("group", { name: "Filter tasks" }).getByRole("button", { name: /^Review owed/ }).click();
+  await expect(clientPage.getByRole("menuitemcheckbox")).toHaveText(["Human"]);
 });

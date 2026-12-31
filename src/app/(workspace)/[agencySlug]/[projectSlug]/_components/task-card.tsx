@@ -8,7 +8,8 @@ import { nextStatus, priorityColors, priorityLabels, statusColors, statusLabels,
 import type { Task } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useProject } from "./project-provider";
-import { ReviewMarks } from "./review-marks";
+import { reviewsVisibleTo } from "@/lib/reviews";
+import { ReviewChecks } from "./review-marks";
 
 export function TaskCard({
   task,
@@ -16,6 +17,7 @@ export function TaskCard({
   dragging = false,
   handle,
   onMoveNext,
+  onToggleHumanReview,
 }: {
   task: Task;
   onOpen: (taskId: string) => void;
@@ -23,8 +25,10 @@ export function TaskCard({
   /** A drag handle rendered beside the title; it owns the keyboard path for moving the card. */
   handle?: ReactNode;
   onMoveNext?: (taskId: string) => void;
+  onToggleHumanReview?: (taskId: string, passed: boolean) => void;
 }) {
-  const { peopleById } = useProject();
+  const { peopleById, role } = useProject();
+  const inReview = task.status === "in_review";
   const assignee = task.assignedTo ? peopleById.get(task.assignedTo) : undefined;
   const due = formatDueDate(task.dueDate);
   const overdue = isOverdue(task.dueDate, task.status);
@@ -45,6 +49,7 @@ export function TaskCard({
         className={cn(
           "block w-full rounded-lg p-3 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
           handle && "pr-8",
+          inReview && "pb-2",
         )}
       >
         <p className="text-sm leading-snug">{task.title}</p>
@@ -66,7 +71,6 @@ export function TaskCard({
               {teamLabels.client}
             </span>
           ) : null}
-          {task.status === "in_review" ? <ReviewMarks passed={task.reviewsPassed} /> : null}
           <span className="flex-1" />
           <span
             className={cn(
@@ -84,6 +88,17 @@ export function TaskCard({
           </span>
         </div>
       </button>
+      {inReview ? (
+        <div className="px-3 pb-2.5">
+          <ReviewChecks
+            size="card"
+            kinds={reviewsVisibleTo(role)}
+            passed={task.reviewsPassed}
+            humanLabel={`Human review of ${task.title}`}
+            onToggleHuman={onToggleHumanReview ? (passed) => onToggleHumanReview(task.id, passed) : undefined}
+          />
+        </div>
+      ) : null}
       {handle}
       {next ? (
         <button
@@ -94,7 +109,10 @@ export function TaskCard({
             if (event.detail <= 1) onMoveNext?.(task.id);
           }}
           style={{ "--next-status": statusColors[next] } as CSSProperties}
-          className="absolute right-2 bottom-2 flex h-7 w-fit items-center gap-1.5 rounded-full border border-input bg-popover px-2.5 text-xs font-medium whitespace-nowrap opacity-0 outline-none transition-[opacity,background-color,border-color,color,scale] group-hover:opacity-100 hover:border-(--next-status) hover:bg-(--next-status) hover:text-background focus-visible:opacity-100 focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.96] motion-reduce:transition-none [@media(hover:none)]:static [@media(hover:none)]:mr-3 [@media(hover:none)]:mb-2.5 [@media(hover:none)]:ml-auto [@media(hover:none)]:opacity-100"
+          className={cn(
+            "absolute right-2 flex h-7 w-fit items-center gap-1.5 rounded-full border border-input bg-popover px-2.5 text-xs font-medium whitespace-nowrap opacity-0 outline-none transition-[opacity,background-color,border-color,color,scale] group-hover:opacity-100 hover:border-(--next-status) hover:bg-(--next-status) hover:text-background focus-visible:opacity-100 focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.96] motion-reduce:transition-none [@media(hover:none)]:static [@media(hover:none)]:mr-3 [@media(hover:none)]:mb-2.5 [@media(hover:none)]:ml-auto [@media(hover:none)]:opacity-100",
+            inReview ? "bottom-10.5" : "bottom-2",
+          )}
         >
           {statusLabels[next]}
           <ArrowRight aria-hidden className="size-3.5" />

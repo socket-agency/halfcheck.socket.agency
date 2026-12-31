@@ -21,7 +21,7 @@ import {
   toggleFilterValue,
   type TaskFilters,
 } from "@/lib/task-filters";
-import { reviewKinds, taskPriorities, taskStatuses, taskTeams } from "@/lib/types";
+import { reviewKinds, taskPriorities, taskStatuses, taskTeams, type ReviewKind } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 export interface FilterPerson {
@@ -37,6 +37,7 @@ interface Props {
   projects?: { id: string; name: string }[];
   /** Offer a status filter; a kanban board already shows status as columns. */
   showStatus?: boolean;
+  reviews?: readonly ReviewKind[];
 }
 
 const SEARCH_DELAY_MS = 250;
@@ -68,7 +69,7 @@ function FilterMenu({
   );
 }
 
-export function TaskFilterBar({ filters, onChange, people, projects, showStatus = false }: Props) {
+export function TaskFilterBar({ filters, onChange, people, projects, showStatus = false, reviews = reviewKinds }: Props) {
   const searchId = useId();
   const committed = filters.search ?? "";
   const [draft, setDraft] = useState(committed);
@@ -214,7 +215,7 @@ export function TaskFilterBar({ filters, onChange, people, projects, showStatus 
       <FilterMenu label="Review owed" count={filters.reviewOwed?.length ?? 0}>
         <DropdownMenuGroup>
           <DropdownMenuLabel>In review and still waiting for</DropdownMenuLabel>
-          {reviewKinds.map((kind) => (
+          {reviews.map((kind) => (
             <DropdownMenuCheckboxItem
               key={kind}
               checked={filters.reviewOwed?.includes(kind) ?? false}

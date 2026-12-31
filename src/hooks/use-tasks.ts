@@ -87,9 +87,31 @@ export function useTasks(scope: ProjectScope, initialTasks: Task[]) {
     [scope],
   );
 
+  const setHumanReview = useCallback(
+    async (taskId: string, passed: boolean) => {
+      let original: Task | undefined;
+      setTasks((prev) =>
+        prev.map((candidate) => {
+          if (candidate.id !== taskId) return candidate;
+          original = candidate;
+          const others = candidate.reviewsPassed.filter((kind) => kind !== "human");
+          return { ...candidate, reviewsPassed: passed ? ["human", ...others] : others };
+        }),
+      );
+      try {
+        const { task } = await apiFetch<{ task: Task }>(taskApi(scope, taskId), { method: "PATCH", json: { reviews: { human: passed } } });
+        setTasks((prev) => prev.map((candidate) => (candidate.id === task.id ? task : candidate)));
+      } catch (failure) {
+        setTasks((prev) => prev.map((candidate) => (original && candidate.id === taskId ? original : candidate)));
+        throw failure;
+      }
+    },
+    [scope],
+  );
+
   const removeTask = useCallback((taskId: string) => {
     setTasks((prev) => prev.filter((candidate) => candidate.id !== taskId));
   }, []);
 
-  return { tasks, error, refresh, createTask, moveTask, setTaskStatus, currentTasks, replaceTask, removeTask, setTasks };
+  return { tasks, error, refresh, createTask, moveTask, setTaskStatus, setHumanReview, currentTasks, replaceTask, removeTask, setTasks };
 }

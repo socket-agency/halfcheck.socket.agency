@@ -24,6 +24,7 @@ import { taskPageUrl } from "@/lib/api-paths";
 import { boardCollision } from "@/lib/board-collision";
 import { computeMove, moveBack, moveToNextColumn, wayBack, type WayBack } from "@/lib/board-move";
 import { canReorder } from "@/lib/permissions";
+import { reviewsVisibleTo } from "@/lib/reviews";
 import { statusLabels } from "@/lib/task-config";
 import {
   applyTaskFilters,
@@ -57,7 +58,7 @@ function targetOf(over: DragEndEvent["over"]): { status: TaskStatus; overTaskId:
 
 export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
   const { scope, project, role, people } = useProject();
-  const { tasks, error, refresh, createTask, moveTask, setTaskStatus, currentTasks, replaceTask, removeTask } = useTasks(scope, initialTasks);
+  const { tasks, error, refresh, createTask, moveTask, setTaskStatus, setHumanReview, currentTasks, replaceTask, removeTask } = useTasks(scope, initialTasks);
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -226,7 +227,7 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
       </header>
 
       <div className="border-b border-border px-4 py-2 sm:px-6">
-        <TaskFilterBar filters={filters} onChange={setFilters} people={people} />
+        <TaskFilterBar filters={filters} onChange={setFilters} people={people} reviews={reviewsVisibleTo(role)} />
       </div>
 
       {error ? (
@@ -260,6 +261,14 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
                 tasks={byStatus.get(status) ?? []}
                 onOpen={openTask}
                 onMoveNext={draggable ? (taskId) => void handleMoveNext(taskId) : undefined}
+                onToggleHumanReview={
+                  draggable
+                    ? (taskId, passed) =>
+                        void setHumanReview(taskId, passed).catch((failure: unknown) =>
+                          toast.error(failure instanceof Error ? failure.message : "Could not save the review"),
+                        )
+                    : undefined
+                }
                 draggable={draggable}
                 emptyLabel={filtered ? "No matches" : "Nothing here yet."}
                 highlighted={overStatus === status && activeTask?.status !== status}
