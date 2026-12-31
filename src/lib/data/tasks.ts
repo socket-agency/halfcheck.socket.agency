@@ -1,8 +1,19 @@
 import { and, asc, eq, ilike, inArray, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
 import { del } from "@vercel/blob";
 import { db, type Executor } from "@/db";
-import { agencies, attachments, notDeleted, projects, tasks, type Task, type TaskStatus } from "@/db/schema";
-import type { CreateTaskInput, MoveTaskInput, TaskFilters, UpdateTaskInput } from "@/lib/schemas/task";
+import {
+  agencies,
+  attachments,
+  notDeleted,
+  projects,
+  reviewKinds,
+  tasks,
+  taskStatuses,
+  type ReviewKind,
+  type Task,
+  type TaskStatus,
+} from "@/db/schema";
+import type { CreateTaskInput, MoveTaskInput, ReviewsInput, TaskFilters, UpdateTaskInput } from "@/lib/schemas/task";
 import { UNASSIGNED } from "@/lib/schemas/task";
 import { logTaskChanges, logTaskEvent } from "@/lib/task-events";
 import { resolveProjectAccess } from "./access";
@@ -94,6 +105,33 @@ async function lockTask(taskId: string, tx: Executor): Promise<void> {
 function assertDeployNoteFits(status: TaskStatus, deployNote: string | null | undefined): void {
   if (status !== "to_deploy" && deployNote) {
     throw new DataError("invalid", 'Only a task in "To Deploy" can say why it is not live yet');
+  }
+}
+
+const REVIEW_STATUS: TaskStatus = "in_review";
+
+function reviewsAfter(existing: Task, status: TaskStatus, reviews: ReviewsInput | undefined): ReviewKind[] {
+  const named = reviewKinds.some((kind) => reviews?.[kind] !== undefined);
+  if (named && status !== REVIEW_STATUS) {
+    throw new DataError("invalid", 'Only a task in "In Review" can pass or reopen a review');
+  }
+  if (taskStatuses.indexOf(status) < taskStatuses.indexOf(REVIEW_STATUS)) return [];
+  return reviewKinds.filter((kind) => reviews?.[kind] ?? existing.reviewsPassed.includes(kind));
+}
+
+async function logReviewChanges(
+  existing: Task,
+  reviews: ReviewsInput | undefined,
+  actorId: string,
+  executor: Executor,
+): Promise<void> {
+  for (const kind of reviewKinds) {
+    const passed = reviews?.[kind];
+    if (passed === undefined || passed === existing.reviewsPassed.includes(kind)) continue;
+    await logTaskEvent(
+      { taskId: existing.id, actorId, type: "review_changed", newValue: { review: kind, passed } },
+      executor,
+    );
   }
 }
 
@@ -197,6 +235,8 @@ export async function updateTask(
     if (waitsForDeploy && input.deployNote !== undefined) updates.deployNote = input.deployNote || null;
     else delete updates.deployNote;
     const dropsDeployNote = !waitsForDeploy && existing.deployNote !== null;
+    const reviewsPassed = reviewsAfter(existing, status, input.reviews);
+    delete (updates as { reviews?: ReviewsInput }).reviews;
     if (input.assignedTo !== undefined || input.reviewerId !== undefined) {
       const agencyId = (await agencyIdOfProject(projectId, tx))!;
       await assertProjectPerson(agencyId, projectId, input.assignedTo, tx);
@@ -208,10 +248,11 @@ export async function updateTask(
 
     const [task] = await tx
       .update(tasks)
-      .set({ ...updates, ...(dropsDeployNote ? { deployNote: null } : {}), updatedAt: new Date() })
+      .set({ ...updates, ...(dropsDeployNote ? { deployNote: null } : {}), reviewsPassed, updatedAt: new Date() })
       .where(eq(tasks.id, taskId))
       .returning();
     await logTaskChanges(existing, updates, actorId, tx);
+    await logReviewChanges(existing, input.reviews, actorId, tx);
     return task;
   });
 }
@@ -267,6 +308,7 @@ export async function moveTask(
     const existing = await getTask(projectId, taskId, tx);
     if (!existing) return null;
     assertDeployNoteFits(target.status, target.deployNote);
+    const reviewsPassed = reviewsAfter(existing, target.status, target.reviews);
     if (target.afterId === taskId) throw new DataError("invalid", "A task cannot be placed after itself");
 
     const others = (await columnOf(projectId, target.status, tx)).filter((t) => t.id !== taskId);
@@ -301,6 +343,7 @@ export async function moveTask(
         status: target.status,
         position,
         ...(target.status === "to_deploy" ? note : { deployNote: null }),
+        reviewsPassed,
         updatedAt: new Date(),
       })
       .where(eq(tasks.id, taskId))
@@ -312,6 +355,7 @@ export async function moveTask(
       );
     }
     if (target.status === "to_deploy") await logTaskChanges(existing, note, actorId, tx);
+    await logReviewChanges(existing, target.reviews, actorId, tx);
     return { task, column: await columnOf(projectId, target.status, tx) };
   });
 }

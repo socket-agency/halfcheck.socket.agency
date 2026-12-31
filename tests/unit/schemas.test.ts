@@ -74,6 +74,18 @@ describe("updateTaskSchema", () => {
     expect(updateTaskSchema.safeParse({ deployNote: "No access\nto the server" }).success).toBe(false);
   });
 
+  it("takes the reviews of a task one by one, and only the three known reviews", () => {
+    expect(updateTaskSchema.parse({ reviews: { fable: true } })).toEqual({ reviews: { fable: true } });
+    expect(updateTaskSchema.parse({ reviews: { human: true, opus: false } })).toEqual({
+      reviews: { human: true, opus: false },
+    });
+    expect(updateTaskSchema.safeParse({ reviews: { gemini: true } }).success).toBe(false);
+    expect(updateTaskSchema.safeParse({ reviews: { fable: "yes" } }).success).toBe(false);
+    expect(moveTaskSchema.parse({ status: "in_review", afterId: null, reviews: { opus: true } }).reviews).toEqual({
+      opus: true,
+    });
+  });
+
   it("makes every field optional but still validated", () => {
     expect(updateTaskSchema.parse({})).toEqual({});
     expect(updateTaskSchema.parse({ priority: "urgent" })).toEqual({ priority: "urgent" });

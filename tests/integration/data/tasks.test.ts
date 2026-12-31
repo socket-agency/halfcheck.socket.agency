@@ -220,6 +220,65 @@ describe("getTask / updateTask", () => {
     expect((await moveTask(project.id, staying.id, { status: "to_deploy", afterId: null }, owner.id))?.task.deployNote).toBe("No access");
   });
 
+  it("records each review that a task in review has passed, and logs it", async () => {
+    const { project, owner } = await createWorkspace();
+    const task = await createTask(project.id, { status: "in_review" });
+    expect(task.reviewsPassed).toEqual([]);
+
+    const afterFable = await updateTask(project.id, task.id, { reviews: { fable: true } }, owner.id);
+    expect(afterFable?.reviewsPassed).toEqual(["fable"]);
+    const afterHuman = await updateTask(project.id, task.id, { reviews: { human: true } }, owner.id);
+    expect(afterHuman?.reviewsPassed).toEqual(["human", "fable"]);
+    expect(await eventsFor(task.id)).toEqual([
+      expect.objectContaining({ type: "review_changed", newValue: { review: "fable", passed: true } }),
+      expect.objectContaining({ type: "review_changed", newValue: { review: "human", passed: true } }),
+    ]);
+  });
+
+  it("reopens a review, and logs nothing for a review that stays as it is", async () => {
+    const { project, owner } = await createWorkspace();
+    const task = await createTask(project.id, { status: "in_review", reviewsPassed: ["human", "opus"] });
+
+    const reopened = await updateTask(project.id, task.id, { reviews: { opus: false, human: true } }, owner.id);
+    expect(reopened?.reviewsPassed).toEqual(["human"]);
+    expect(await eventsFor(task.id)).toEqual([
+      expect.objectContaining({ type: "review_changed", newValue: { review: "opus", passed: false } }),
+    ]);
+  });
+
+  it("takes a review together with the move into review", async () => {
+    const { project, owner } = await createWorkspace();
+    const task = await createTask(project.id, { status: "in_progress" });
+    const moved = await updateTask(project.id, task.id, { status: "in_review", reviews: { human: true } }, owner.id);
+    expect(moved).toMatchObject({ status: "in_review", reviewsPassed: ["human"] });
+  });
+
+  it("refuses a review on a task that is not in review", async () => {
+    const { project, owner } = await createWorkspace();
+    const early = await createTask(project.id, { status: "in_progress" });
+    const inReview = await createTask(project.id, { status: "in_review" });
+    await expect(updateTask(project.id, early.id, { reviews: { fable: true } }, owner.id)).rejects.toMatchObject({
+      code: "invalid",
+    });
+    await expect(
+      updateTask(project.id, inReview.id, { status: "done", reviews: { fable: true } }, owner.id),
+    ).rejects.toMatchObject({ code: "invalid" });
+  });
+
+  it("forgets the reviews of a task that goes back to work, and keeps them on a task that moves on", async () => {
+    const { project, owner } = await createWorkspace();
+    const back = await createTask(project.id, { status: "in_review", reviewsPassed: ["human", "opus"] });
+    const backByMove = await createTask(project.id, { status: "in_review", reviewsPassed: ["human"] });
+    const onward = await createTask(project.id, { status: "in_review", reviewsPassed: ["human", "opus"] });
+    const onwardByMove = await createTask(project.id, { status: "in_review", reviewsPassed: ["fable"] });
+
+    expect((await updateTask(project.id, back.id, { status: "in_progress" }, owner.id))?.reviewsPassed).toEqual([]);
+    expect((await eventsFor(back.id)).map((event) => event.type)).toEqual(["status_changed"]);
+    expect((await moveTask(project.id, backByMove.id, { status: "todo", afterId: null }, owner.id))?.task.reviewsPassed).toEqual([]);
+    expect((await updateTask(project.id, onward.id, { status: "to_deploy" }, owner.id))?.reviewsPassed).toEqual(["human", "opus"]);
+    expect((await moveTask(project.id, onwardByMove.id, { status: "done", afterId: null }, owner.id))?.task.reviewsPassed).toEqual(["fable"]);
+  });
+
   it("returns null for a task outside the project and logs nothing", async () => {
     const ws = await createWorkspace();
     const other = await createProject(ws.agency.id);
@@ -267,6 +326,22 @@ describe("moveTask", () => {
     expect(moved?.task).toMatchObject({ status: "to_deploy", deployNote: "No access" });
     expect(moved?.column).toEqual([expect.objectContaining({ id: task.id, deployNote: "No access" })]);
     expect((await eventsFor(task.id)).map((event) => event.type).sort()).toEqual(["deploy_note_changed", "status_changed"]);
+  });
+
+  it("takes reviews along into review and logs them", async () => {
+    const { project, owner } = await createWorkspace();
+    const task = await createTask(project.id, { status: "in_progress" });
+    const moved = await moveTask(project.id, task.id, { status: "in_review", afterId: null, reviews: { human: true, opus: true } }, owner.id);
+    expect(moved?.task).toMatchObject({ status: "in_review", reviewsPassed: ["human", "opus"] });
+    expect((await eventsFor(task.id)).map((event) => event.type).sort()).toEqual(["review_changed", "review_changed", "status_changed"]);
+  });
+
+  it("refuses reviews on the way into any other column", async () => {
+    const { project, owner } = await createWorkspace();
+    const task = await createTask(project.id, { status: "in_review" });
+    await expect(
+      moveTask(project.id, task.id, { status: "done", afterId: null, reviews: { fable: true } }, owner.id),
+    ).rejects.toMatchObject({ code: "invalid" });
   });
 
   it("refuses a reason on the way into any other column", async () => {

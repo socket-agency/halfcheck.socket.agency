@@ -11,6 +11,7 @@ import {
   Paperclip,
   Pencil,
   Plus,
+  ScanEye,
   Trash2,
   User,
   UserCheck,
@@ -24,8 +25,23 @@ import { useComments } from "@/hooks/use-comments";
 import { useTaskEvents } from "@/hooks/use-task-events";
 import { isMigrationArchive, personRefText, resolvePersonRef } from "@/lib/activity-text";
 import { formatRelativeTime } from "@/lib/dates";
-import { priorityColors, priorityLabels, statusColors, statusLabels, teamColors, teamLabels } from "@/lib/task-config";
-import type { CommentWithAuthor, TaskEventType, TaskEventWithActor, TaskPriority, TaskStatus } from "@/lib/types";
+import {
+  priorityColors,
+  priorityLabels,
+  reviewNames,
+  statusColors,
+  statusLabels,
+  teamColors,
+  teamLabels,
+} from "@/lib/task-config";
+import type {
+  CommentWithAuthor,
+  ReviewKind,
+  TaskEventType,
+  TaskEventWithActor,
+  TaskPriority,
+  TaskStatus,
+} from "@/lib/types";
 import { useProject } from "./project-provider";
 
 type TimelineItem = { kind: "event"; data: TaskEventWithActor } | { kind: "comment"; data: CommentWithAuthor };
@@ -40,6 +56,7 @@ const EVENT_ICONS: Record<TaskEventType, typeof Plus> = {
   title_changed: Pencil,
   description_changed: FileText,
   deploy_note_changed: CloudOff,
+  review_changed: ScanEye,
   comment_added: Paperclip,
   attachment_added: Paperclip,
   attachment_removed: Trash2,
@@ -142,6 +159,15 @@ function EventDescription({ event }: { event: TaskEventWithActor }) {
         </>
       ) : (
         <>{actor} removed the note on why it is not live yet</>
+      );
+    }
+    case "review_changed": {
+      const change = event.newValue as { review: ReviewKind; passed: boolean };
+      return (
+        <>
+          {actor} {change.passed ? "passed" : "reopened"} the{" "}
+          <span className="font-medium text-foreground">{reviewNames[change.review]}</span> review
+        </>
       );
     }
     case "attachment_added":

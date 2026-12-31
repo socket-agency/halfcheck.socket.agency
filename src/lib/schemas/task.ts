@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { taskPriorities, taskStatuses, taskTeams } from "@/db/schema";
+import { reviewKinds, taskPriorities, taskStatuses, taskTeams } from "@/db/schema";
 import { csvList, dateOnlySchema, flagSchema, optionalText, uuidSchema } from "./common";
 
 export const taskTitleSchema = z.string().trim().min(1).max(500);
@@ -12,6 +12,17 @@ const deployNoteSchema = z
   .regex(/^[^\r\n]*$/, "Must be one line")
   .nullish()
   .describe("Why a task in the \"To Deploy\" column is not live yet, in one line; only accepted in that column");
+
+const reviewsSchema = z
+  .strictObject(Object.fromEntries(reviewKinds.map((kind) => [kind, z.boolean().optional()])) as Record<
+    (typeof reviewKinds)[number],
+    z.ZodOptional<z.ZodBoolean>
+  >)
+  .optional()
+  .describe(
+    'Which reviews a task in the "In Review" column has passed (true) or still owes (false); name only the reviews that change; only accepted in that column',
+  );
+export type ReviewsInput = NonNullable<z.infer<typeof reviewsSchema>>;
 
 /** Fields a task accepts from any caller (REST, AI tools, MCP). Position is server-owned. */
 export const createTaskSchema = z.object({
@@ -37,6 +48,7 @@ export const updateTaskSchema = z.object({
   team: z.enum(taskTeams).optional(),
   dueDate: dateOnlySchema.nullish(),
   deployNote: deployNoteSchema,
+  reviews: reviewsSchema,
 });
 export type UpdateTaskInput = z.infer<typeof updateTaskSchema>;
 
@@ -45,6 +57,7 @@ export const moveTaskSchema = z.object({
   status: z.enum(taskStatuses),
   afterId: uuidSchema.nullable(),
   deployNote: deployNoteSchema,
+  reviews: reviewsSchema,
 });
 export type MoveTaskInput = z.infer<typeof moveTaskSchema>;
 

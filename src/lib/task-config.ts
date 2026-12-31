@@ -1,4 +1,4 @@
-import { taskStatuses, type TaskStatus, type TaskPriority, type TaskTeam } from "@/lib/types";
+import { taskStatuses, type ReviewKind, type TaskStatus, type TaskPriority, type TaskTeam } from "@/lib/types";
 
 export const statusLabels: Record<TaskStatus, string> = {
   backlog: "Backlog",
@@ -16,6 +16,12 @@ export const statusColors: Record<TaskStatus, string> = {
   in_review: "#F0A868",
   to_deploy: "#A78BFA",
   done: "#34D399",
+};
+
+export const reviewNames: Record<ReviewKind, string> = {
+  human: "human",
+  opus: "Opus",
+  fable: "Fable",
 };
 
 export const priorityLabels: Record<TaskPriority, string> = {

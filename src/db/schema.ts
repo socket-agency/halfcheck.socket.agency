@@ -41,6 +41,9 @@ export const taskStatuses = [
 ] as const;
 export type TaskStatus = (typeof taskStatuses)[number];
 
+export const reviewKinds = ["human", "opus", "fable"] as const;
+export type ReviewKind = (typeof reviewKinds)[number];
+
 export const taskPriorities = ["low", "medium", "high", "urgent"] as const;
 export type TaskPriority = (typeof taskPriorities)[number];
 
@@ -63,6 +66,7 @@ export const taskEventTypes = [
   "title_changed",
   "description_changed",
   "deploy_note_changed",
+  "review_changed",
   "comment_added",
   "attachment_added",
   "attachment_removed",
@@ -237,6 +241,7 @@ export const tasks = pgTable(
     position: integer("position").notNull().default(0),
     dueDate: date("due_date"),
     deployNote: text("deploy_note"),
+    reviewsPassed: text("reviews_passed", { enum: reviewKinds }).array().notNull().default([]),
     createdBy: uuid("created_by").references(() => users.id),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
@@ -258,6 +263,10 @@ export const tasks = pgTable(
     enumCheck("tasks_status_check", "status", taskStatuses),
     enumCheck("tasks_priority_check", "priority", taskPriorities),
     enumCheck("tasks_team_check", "team", taskTeams),
+    check(
+      "tasks_reviews_passed_check",
+      sql.raw(`"reviews_passed" <@ ARRAY[${reviewKinds.map((kind) => `'${kind}'`).join(", ")}]::text[]`),
+    ),
   ],
 );
 
