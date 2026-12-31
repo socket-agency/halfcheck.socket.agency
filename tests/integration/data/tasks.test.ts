@@ -245,8 +245,8 @@ describe("getTask / updateTask", () => {
     const afterHuman = await updateTask(project.id, task.id, { reviews: { human: true } }, owner.id, { reviewsBy: "person" });
     expect(afterHuman?.reviewsPassed).toEqual(["human", "fable"]);
     expect(await eventsFor(task.id)).toEqual([
-      expect.objectContaining({ type: "review_changed", newValue: { review: "fable", passed: true } }),
-      expect.objectContaining({ type: "review_changed", newValue: { review: "human", passed: true } }),
+      expect.objectContaining({ type: "review_changed", newValue: { review: "fable", passed: true }, metadata: { via: "agent" } }),
+      expect.objectContaining({ type: "review_changed", newValue: { review: "human", passed: true }, metadata: { via: "person" } }),
     ]);
   });
 
