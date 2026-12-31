@@ -52,6 +52,14 @@ describe("getTools", () => {
   });
 });
 
+describe("the assistant's update tool", () => {
+  it("takes no reviews: a person marks the human review, and agents mark theirs through MCP", () => {
+    const { inputSchema } = getTools(contextFor("owner")).updateTask as unknown as { inputSchema: { shape: Record<string, unknown> } };
+    expect(Object.keys(inputSchema.shape)).toContain("status");
+    expect(Object.keys(inputSchema.shape)).not.toContain("reviews");
+  });
+});
+
 describe("getSystemPrompt", () => {
   it("names the agency and project and describes what the role may do", () => {
     const owner = getSystemPrompt(contextFor("owner"));

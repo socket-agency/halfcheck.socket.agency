@@ -58,4 +58,21 @@ describe("PATCH /api/[agencySlug]/[projectSlug]/tasks/[id]/move", () => {
     expect((await attempt("00000000-0000-4000-a000-000000000000", { status: "todo", afterId: null })).status).toBe(404);
     expect((await db.select().from(tasks).where(eq(tasks.id, task.id)))[0].position).toBe(task.position);
   });
+
+  it("takes the human review along from a person, and refuses the Opus and Fable reviews", async () => {
+    const ws = await createWorkspace();
+    const task = await createTask(ws.project.id, { status: "in_progress" });
+    const send = async (reviews: Record<string, boolean>) =>
+      move(
+        jsonRequest("/x", { method: "PATCH", cookie: await cookieFor(ws.owner), body: { status: "in_review", afterId: null, reviews } }),
+        params(ws, task.id),
+      );
+
+    expect((await send({ opus: true })).status).toBe(403);
+    expect((await send({ human: true, fable: true })).status).toBe(403);
+    expect((await db.select().from(tasks).where(eq(tasks.id, task.id)))[0]).toMatchObject({ status: "in_progress", reviewsPassed: [] });
+    const moved = await send({ human: true });
+    expect(moved.status).toBe(200);
+    expect((await moved.json()).task).toMatchObject({ status: "in_review", reviewsPassed: ["human"] });
+  });
 });
