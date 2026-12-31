@@ -27,6 +27,7 @@ import {
   canViewDashboard,
   isAgencyStaff,
 } from "@/lib/permissions";
+import { OwnProjectMark } from "@/components/own-project-mark";
 import { projectColor } from "@/lib/project-color";
 import { cn } from "@/lib/utils";
 import { AgencySwitcher } from "./agency-switcher";
@@ -70,9 +71,11 @@ function NavLink({
 function ProjectLink({
   agencySlug,
   project,
+  own = false,
 }: {
   agencySlug: string;
   project: WorkspaceProject;
+  own?: boolean;
 }) {
   const pathname = usePathname();
   const base = `/${agencySlug}/${project.slug}`;
@@ -87,11 +90,15 @@ function ProjectLink({
   return (
     <>
       <NavLink href={base} isActive={() => inside && !onSubPage}>
-        <span
-          aria-hidden
-          className="size-2 shrink-0 rounded-full"
-          style={{ backgroundColor: projectColor(project.slug) }}
-        />
+        {own ? (
+          <OwnProjectMark className="-mx-px size-2.5" />
+        ) : (
+          <span
+            aria-hidden
+            className="size-2 shrink-0 rounded-full"
+            style={{ backgroundColor: projectColor(project.slug) }}
+          />
+        )}
         <span
           className={cn(
             "truncate",
@@ -125,9 +132,11 @@ function ProjectLink({
 /** The agency navigation. Rendered in the fixed column on wide screens and inside a sheet on narrow ones. */
 export function Sidebar({ onHide, hideHint }: { onHide?: () => void; hideHint?: string }) {
   const user = useCurrentUser();
-  const { agency, role, projects } = useWorkspace();
+  const { agency, role, projects, ownProjectSlug } = useWorkspace();
   const staff = isAgencyStaff(role);
-  const active = projects.filter((project) => project.status === "active");
+  const everyActive = projects.filter((project) => project.status === "active");
+  const ownProject = everyActive.find((project) => project.slug === ownProjectSlug);
+  const active = everyActive.filter((project) => project !== ownProject);
   const archived = projects.filter((project) => project.status === "archived");
 
   return (
@@ -189,10 +198,26 @@ export function Sidebar({ onHide, hideHint }: { onHide?: () => void; hideHint?: 
           </div>
         ) : null}
 
+        {ownProject ? (
+          <div
+            role="group"
+            aria-labelledby="sidebar-own-project"
+            className={cn("space-y-0.5", canViewDashboard(role) && "mt-6")}
+          >
+            <p
+              id="sidebar-own-project"
+              className="px-2.5 pb-1 text-xs font-medium text-muted-foreground"
+            >
+              This app
+            </p>
+            <ProjectLink agencySlug={agency.slug} project={ownProject} own />
+          </div>
+        ) : null}
+
         <div
           role="group"
           aria-labelledby="sidebar-projects"
-          className={cn("space-y-0.5", canViewDashboard(role) && "mt-6")}
+          className={cn("space-y-0.5", (canViewDashboard(role) || ownProject) && "mt-6")}
         >
           <div className="flex items-center justify-between px-2.5 pb-1">
             <p

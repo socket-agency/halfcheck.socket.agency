@@ -31,6 +31,7 @@ export interface WorkspaceValue {
   agencyRole: AgencyRole | null;
   role: EffectiveRole;
   projects: WorkspaceProject[];
+  ownProjectSlug: string | null;
   agencies: SwitchableAgency[];
 }
 

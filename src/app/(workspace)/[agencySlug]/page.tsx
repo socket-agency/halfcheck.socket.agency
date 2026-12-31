@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { getBoardSummary } from "@/lib/data/summary";
+import { requestOwnProjectSlug } from "@/lib/own-project-request";
 import { canCreateProject, canViewDashboard, isAgencyStaff } from "@/lib/permissions";
 import { countByLevel, stalenessConfig, stalenessHealth, stalenessLevels } from "@/lib/staleness";
 import { priorityColors, priorityLabels, statusColors, statusLabels, teamColors, teamLabels } from "@/lib/task-config";
@@ -101,7 +102,11 @@ export default async function AgencyPage({ params }: { params: Promise<{ agencyS
             </div>
           </section>
 
-          <ProjectBreakdown agencySlug={ws.agency.slug} projects={summary.byProject ?? []} />
+          <ProjectBreakdown
+            agencySlug={ws.agency.slug}
+            projects={summary.byProject ?? []}
+            ownProjectSlug={await requestOwnProjectSlug()}
+          />
 
           <div className="grid gap-4 lg:grid-cols-3">
             <Distribution
