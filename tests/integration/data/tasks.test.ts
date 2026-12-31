@@ -305,7 +305,11 @@ describe("getTask / updateTask", () => {
     const onwardByMove = await createTask(project.id, { status: "in_review", reviewsPassed: ["fable"] });
 
     expect((await updateTask(project.id, back.id, { status: "in_progress" }, owner.id))?.reviewsPassed).toEqual([]);
-    expect((await eventsFor(back.id)).map((event) => event.type)).toEqual(["status_changed"]);
+    expect((await eventsFor(back.id)).map((event) => [event.type, event.newValue])).toEqual([
+      ["status_changed", "in_progress"],
+      ["review_changed", { review: "human", passed: false }],
+      ["review_changed", { review: "opus", passed: false }],
+    ]);
     expect((await moveTask(project.id, backByMove.id, { status: "todo", afterId: null }, owner.id))?.task.reviewsPassed).toEqual([]);
     expect((await updateTask(project.id, onward.id, { status: "to_deploy" }, owner.id))?.reviewsPassed).toEqual(["human", "opus"]);
     expect((await moveTask(project.id, onwardByMove.id, { status: "done", afterId: null }, owner.id))?.task.reviewsPassed).toEqual(["fable"]);

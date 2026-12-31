@@ -141,15 +141,17 @@ function reviewsAfter(
 async function logReviewChanges(
   existing: Task,
   reviews: ReviewsInput | undefined,
+  reviewsPassed: readonly ReviewKind[],
   actorId: string,
   setter: ReviewSetter | undefined,
   executor: Executor,
 ): Promise<void> {
   for (const kind of reviewKinds) {
-    const passed = reviews?.[kind];
-    if (passed === undefined || passed === existing.reviewsPassed.includes(kind)) continue;
+    const passed = reviewsPassed.includes(kind);
+    if (passed === existing.reviewsPassed.includes(kind)) continue;
+    const metadata = reviews?.[kind] === undefined ? { clearedByMove: true } : { via: setter };
     await logTaskEvent(
-      { taskId: existing.id, actorId, type: "review_changed", newValue: { review: kind, passed }, metadata: { via: setter } },
+      { taskId: existing.id, actorId, type: "review_changed", newValue: { review: kind, passed }, metadata },
       executor,
     );
   }
@@ -273,7 +275,7 @@ export async function updateTask(
       .where(eq(tasks.id, taskId))
       .returning();
     await logTaskChanges(existing, updates, actorId, tx);
-    await logReviewChanges(existing, input.reviews, actorId, options.reviewsBy, tx);
+    await logReviewChanges(existing, input.reviews, reviewsPassed, actorId, options.reviewsBy, tx);
     return task;
   });
 }
@@ -378,7 +380,7 @@ export async function moveTask(
       );
     }
     if (target.status === "to_deploy") await logTaskChanges(existing, note, actorId, tx);
-    await logReviewChanges(existing, target.reviews, actorId, options.reviewsBy, tx);
+    await logReviewChanges(existing, target.reviews, reviewsPassed, actorId, options.reviewsBy, tx);
     return { task, column: await columnOf(projectId, target.status, tx) };
   });
 }

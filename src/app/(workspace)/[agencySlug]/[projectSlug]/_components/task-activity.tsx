@@ -168,6 +168,7 @@ function EventDescription({ event }: { event: TaskEventWithActor }) {
           {actor} {change.passed ? "passed" : "reopened"} the{" "}
           <span className="font-medium text-foreground">{reviewLabels[change.review]}</span> review
           {change.review === "human" && meta?.via === "agent" ? " through an agent" : null}
+          {meta?.clearedByMove ? " by moving the task back to work" : null}
         </>
       );
     }
