@@ -34,8 +34,17 @@ export const priorityLabels: Record<TaskPriority, string> = {
 export const priorityColors: Record<TaskPriority, string> = {
   low: "#55555F",
   medium: "#9494A0",
-  high: "#D4453A",
+  high: "#FF8A1F",
   urgent: "#FF4444",
+};
+
+export type PriorityEmphasis = "quiet" | "tinted" | "solid";
+
+export const priorityEmphasis: Record<TaskPriority, PriorityEmphasis> = {
+  low: "quiet",
+  medium: "quiet",
+  high: "tinted",
+  urgent: "solid",
 };
 
 export const teamLabels: Record<TaskTeam, string> = {

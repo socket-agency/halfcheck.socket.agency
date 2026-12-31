@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useState } from "react";
 import { ChevronDown, Search, X } from "lucide-react";
+import { PriorityBadge } from "@/components/priority-badge";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -13,7 +14,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { priorityLabels, reviewLabels, statusLabels, teamLabels } from "@/lib/task-config";
+import { reviewLabels, statusLabels, teamLabels } from "@/lib/task-config";
 import {
   EMPTY_FILTERS,
   UNASSIGNED,
@@ -138,7 +139,7 @@ export function TaskFilterBar({ filters, onChange, people, projects, showStatus 
             checked={filters.priority?.includes(priority) ?? false}
             onCheckedChange={() => toggle("priority", priority)}
           >
-            {priorityLabels[priority]}
+            <PriorityBadge priority={priority} />
           </DropdownMenuCheckboxItem>
         ))}
       </FilterMenu>

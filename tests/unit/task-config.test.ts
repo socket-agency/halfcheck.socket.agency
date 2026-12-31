@@ -23,6 +23,22 @@ describe("task-config", () => {
   });
 });
 
+describe("priority marks", () => {
+  it("draws urgent and high with more weight than medium and low, and each in its own way", () => {
+    expect(Object.keys(config.priorityEmphasis).sort()).toEqual([...taskPriorities].sort());
+    expect(config.priorityEmphasis.low).toBe("quiet");
+    expect(config.priorityEmphasis.medium).toBe("quiet");
+    expect(config.priorityEmphasis.high).not.toBe("quiet");
+    expect(config.priorityEmphasis.urgent).not.toBe("quiet");
+    expect(config.priorityEmphasis.urgent).not.toBe(config.priorityEmphasis.high);
+  });
+
+  it("gives every priority its own color, and high a color that no team uses", () => {
+    expect(new Set(Object.values(config.priorityColors)).size).toBe(taskPriorities.length);
+    expect(Object.values(config.teamColors)).not.toContain(config.priorityColors.high);
+  });
+});
+
 describe("nextStatus", () => {
   it("names the column that follows each status on the board", () => {
     expect(taskStatuses.map((status) => config.nextStatus(status))).toEqual([...taskStatuses.slice(1), null]);

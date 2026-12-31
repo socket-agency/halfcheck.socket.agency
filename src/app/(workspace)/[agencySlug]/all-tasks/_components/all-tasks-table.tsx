@@ -11,12 +11,13 @@ import {
   type SortingState,
 } from "@tanstack/react-table";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
+import { PriorityBadge } from "@/components/priority-badge";
 import { TaskFilterBar } from "@/components/task-filter-bar";
 import { UserAvatar } from "@/components/user-avatar";
 import { formatDueDate, formatRelativeTime, isOverdue } from "@/lib/dates";
 import type { Person } from "@/lib/data/members";
 import { projectColor } from "@/lib/project-color";
-import { priorityColors, priorityLabels, statusColors, statusLabels } from "@/lib/task-config";
+import { statusColors, statusLabels } from "@/lib/task-config";
 import {
   applyTaskFilters,
   compareTasks,
@@ -115,14 +116,7 @@ export function AllTasksTable({ agencySlug, initialTasks, people, projects }: Pr
       columnHelper.accessor("priority", {
         id: "priority",
         header: "Priority",
-        cell: ({ getValue }) => (
-          <span
-            className="rounded px-1.5 py-0.5 text-[11px] font-medium"
-            style={{ color: priorityColors[getValue()], backgroundColor: `${priorityColors[getValue()]}1a` }}
-          >
-            {priorityLabels[getValue()]}
-          </span>
-        ),
+        cell: ({ getValue }) => <PriorityBadge priority={getValue()} />,
       }),
       columnHelper.accessor("assignedTo", {
         id: "assignee",
@@ -226,12 +220,7 @@ export function AllTasksTable({ agencySlug, initialTasks, people, projects }: Pr
                       <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: statusColors[task.status] }} />
                       {statusLabels[task.status]}
                     </span>
-                    <span
-                      className="rounded px-1.5 py-0.5 text-[11px] font-medium"
-                      style={{ color: priorityColors[task.priority], backgroundColor: `${priorityColors[task.priority]}1a` }}
-                    >
-                      {priorityLabels[task.priority]}
-                    </span>
+                    <PriorityBadge priority={task.priority} />
                     {project ? (
                       <span className="flex min-w-0 items-center gap-1.5">
                         <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: projectColor(project.slug) }} />

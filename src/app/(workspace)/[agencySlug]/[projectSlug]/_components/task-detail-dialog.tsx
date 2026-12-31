@@ -3,6 +3,7 @@
 import { useId, useRef, useState } from "react";
 import { ArrowRight, Calendar, Check, Link as LinkIcon, Loader2, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { PriorityBadge } from "@/components/priority-badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -16,7 +17,7 @@ import { formatDate } from "@/lib/dates";
 import { canChangeStatus, canDeleteAttachment, canDeleteTask, canEditTask } from "@/lib/permissions";
 import { reviewsVisibleTo } from "@/lib/reviews";
 import type { UpdateTaskInput } from "@/lib/schemas/task";
-import { nextStatus, priorityLabels, statusColors, statusLabels, teamLabels } from "@/lib/task-config";
+import { nextStatus, statusColors, statusLabels, teamLabels } from "@/lib/task-config";
 import { taskPriorities, taskStatuses, taskTeams, type Task, type TaskPriority, type TaskStatus, type TaskTeam } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { DateField } from "./date-field";
@@ -256,18 +257,18 @@ export function TaskDetailDialog({
                 {canEdit ? (
                   <Select value={task.priority} onValueChange={(value) => void save({ priority: value as TaskPriority })} disabled={saving}>
                     <SelectTrigger id={`${id}-priority`} size="sm">
-                      <SelectValue>{(value: TaskPriority) => priorityLabels[value]}</SelectValue>
+                      <SelectValue>{(value: TaskPriority) => <PriorityBadge priority={value} />}</SelectValue>
                     </SelectTrigger>
                     <SelectContent align="start">
                       {taskPriorities.map((priority) => (
                         <SelectItem key={priority} value={priority}>
-                          {priorityLabels[priority]}
+                          <PriorityBadge priority={priority} />
                         </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
                 ) : (
-                  <span id={`${id}-priority`} className="flex h-7 items-center text-sm">{priorityLabels[task.priority]}</span>
+                  <span id={`${id}-priority`} className="flex h-7 items-center"><PriorityBadge priority={task.priority} /></span>
                 )}
               </Field>
 
