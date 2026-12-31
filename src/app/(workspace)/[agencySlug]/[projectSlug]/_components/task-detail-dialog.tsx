@@ -201,14 +201,20 @@ export function TaskDetailDialog({
                 </DialogTitle>
               )}
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <DialogDescription className="flex items-center gap-1 text-xs text-muted-foreground">
+                <DialogDescription className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
                   Created {formatDate(task.createdAt)}
                   {task.createdVia ? (
-                    <>
-                      {" "}
-                      {creatorLabels[task.createdVia]}
+                    <span
+                      className={cn(
+                        "inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-medium",
+                        task.createdVia === "agent"
+                          ? "border-[#A78BFA]/40 bg-[#A78BFA]/10 text-[#C4B5FD]"
+                          : "border-border bg-accent text-foreground",
+                      )}
+                    >
                       <CreatorIcon aria-hidden className="size-3.5" />
-                    </>
+                      {creatorLabels[task.createdVia]}
+                    </span>
                   ) : null}
                 </DialogDescription>
                 <Button variant="ghost" size="xs" onClick={() => void copyLink()} className="text-muted-foreground">
