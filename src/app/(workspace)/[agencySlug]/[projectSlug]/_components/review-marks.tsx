@@ -13,7 +13,7 @@ const SIZES = {
   dialog: "h-7 gap-1.5 rounded-md px-2.5 text-sm",
 } as const;
 
-export function describeReviews(passed: readonly ReviewKind[], kinds: readonly ReviewKind[]): string {
+function describeReviews(passed: readonly ReviewKind[], kinds: readonly ReviewKind[]): string {
   const owed = kinds.filter((kind) => !passed.includes(kind));
   return owed.length === 0
     ? "All reviews passed"
@@ -60,7 +60,9 @@ export function ReviewChecks({
             aria-pressed={done}
             aria-label={humanLabel}
             disabled={disabled}
-            onClick={() => onToggleHuman(!done)}
+            onClick={(event) => {
+              if (event.detail <= 1) onToggleHuman(!done);
+            }}
             className={cn(
               look,
               "outline-none transition-[scale] hover:border-foreground/40 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.96] disabled:opacity-60 motion-reduce:transition-none",

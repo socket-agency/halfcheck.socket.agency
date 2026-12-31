@@ -13,6 +13,11 @@ export function reviewsOwed(task: ReviewedTask): ReviewKind[] {
   return reviewKinds.filter((kind) => !task.reviewsPassed.includes(kind));
 }
 
+export function withHumanReview<T extends { reviewsPassed: readonly ReviewKind[] }>(task: T, passed: boolean): T {
+  const others = task.reviewsPassed.filter((kind) => kind !== "human");
+  return { ...task, reviewsPassed: passed ? ["human", ...others] : others };
+}
+
 export type ReviewSetter = "person" | "agent";
 
 const REVIEWS_BY_SETTER: Record<ReviewSetter, readonly ReviewKind[]> = {

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiFetch } from "@/lib/api-client";
 import { projectApi, taskApi, type ProjectScope } from "@/lib/api-paths";
+import { withHumanReview } from "@/lib/reviews";
 import { applyMoveLocally, topOf, mergeColumn, restoreTask, type MoveTarget } from "@/lib/board-move";
 import type { CreateTaskInput } from "@/lib/schemas/task";
 import type { Task, TaskStatus } from "@/lib/types";
@@ -87,23 +88,24 @@ export function useTasks(scope: ProjectScope, initialTasks: Task[]) {
     [scope],
   );
 
+  const savingHumanReview = useRef(new Set<string>());
   const setHumanReview = useCallback(
     async (taskId: string, passed: boolean) => {
-      let original: Task | undefined;
-      setTasks((prev) =>
-        prev.map((candidate) => {
-          if (candidate.id !== taskId) return candidate;
-          original = candidate;
-          const others = candidate.reviewsPassed.filter((kind) => kind !== "human");
-          return { ...candidate, reviewsPassed: passed ? ["human", ...others] : others };
-        }),
-      );
+      if (savingHumanReview.current.has(taskId)) return;
+      savingHumanReview.current.add(taskId);
+      const setHuman = (value: boolean) =>
+        setTasks((prev) => prev.map((candidate) => (candidate.id === taskId ? withHumanReview(candidate, value) : candidate)));
+      setHuman(passed);
       try {
         const { task } = await apiFetch<{ task: Task }>(taskApi(scope, taskId), { method: "PATCH", json: { reviews: { human: passed } } });
-        setTasks((prev) => prev.map((candidate) => (candidate.id === task.id ? task : candidate)));
+        setTasks((prev) =>
+          prev.map((candidate) => (candidate.id === taskId ? { ...candidate, reviewsPassed: task.reviewsPassed } : candidate)),
+        );
       } catch (failure) {
-        setTasks((prev) => prev.map((candidate) => (original && candidate.id === taskId ? original : candidate)));
+        setHuman(!passed);
         throw failure;
+      } finally {
+        savingHumanReview.current.delete(taskId);
       }
     },
     [scope],

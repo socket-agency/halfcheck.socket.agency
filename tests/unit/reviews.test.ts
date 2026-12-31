@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { reviewsOwed, reviewsSetBy, reviewsVisibleTo, withVisibleReviews } from "@/lib/reviews";
+import { reviewsOwed, reviewsSetBy, withHumanReview, reviewsVisibleTo, withVisibleReviews } from "@/lib/reviews";
 
 describe("reviewsOwed", () => {
   it("lists the reviews that a task in review has not passed, in the order human, Opus, Fable", () => {
@@ -37,5 +37,14 @@ describe("withVisibleReviews", () => {
     const task = { id: "t", status: "in_review" as const, reviewsPassed: ["human", "fable"] as const };
     expect(withVisibleReviews("client", task)).toEqual({ id: "t", status: "in_review", reviewsPassed: ["human"] });
     expect(withVisibleReviews("member", task)).toBe(task);
+  });
+});
+
+describe("withHumanReview", () => {
+  it("changes the human review of a task and nothing else", () => {
+    const task = { id: "t", status: "to_deploy" as const, position: 500, reviewsPassed: ["opus"] as const };
+    expect(withHumanReview(task, true)).toEqual({ ...task, reviewsPassed: ["human", "opus"] });
+    expect(withHumanReview({ ...task, reviewsPassed: ["human", "opus"] as const }, true).reviewsPassed).toEqual(["human", "opus"]);
+    expect(withHumanReview({ ...task, reviewsPassed: ["human", "fable"] as const }, false)).toEqual({ ...task, reviewsPassed: ["fable"] });
   });
 });
