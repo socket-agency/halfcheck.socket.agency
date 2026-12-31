@@ -61,3 +61,12 @@ describe("the assistant and work that is approved but not live", () => {
     ]);
   });
 });
+
+describe("the assistant and who created a task", () => {
+  it("marks a task that it creates for a person in chat as created by that person", async () => {
+    const ws = await createWorkspace();
+    const tools = getTools(contextFor(ws, ws.owner, "owner"));
+    const result = (await run(tools.createTask, { title: "Asked for in chat" })) as { created: { id: string } };
+    expect(await run(tools.getTask, { taskId: result.created.id })).toMatchObject({ createdVia: "person" });
+  });
+});

@@ -82,7 +82,7 @@ function createTool(ctx: ChatContext) {
         const project = projectFor(ctx, projectSlug);
         if (isError(project)) return project;
         try {
-          const task = await createTaskRow(project.id, { ...input, status: allowedCreateStatus(project.role, input.status) }, ctx.userId);
+          const task = await createTaskRow(project.id, { ...input, status: allowedCreateStatus(project.role, input.status) }, ctx.userId, "person");
           return { created: { id: task.id, title: task.title, status: task.status, project: project.slug } };
         } catch (err) {
           if (isDataError(err)) return { error: err.message };

@@ -102,9 +102,9 @@ describe("createTask", () => {
     const other = await createProject(ws.agency.id);
     await createTask(other.id, { status: "todo", position: 9000 });
 
-    const first = await createTaskData(ws.project.id, { title: "One", status: "todo", priority: "medium" }, ws.owner.id);
-    const second = await createTaskData(ws.project.id, { title: "Two", status: "todo", priority: "medium" }, ws.owner.id);
-    const backlog = await createTaskData(ws.project.id, { title: "Three", status: "backlog", priority: "low" }, ws.owner.id);
+    const first = await createTaskData(ws.project.id, { title: "One", status: "todo", priority: "medium" }, ws.owner.id, "person");
+    const second = await createTaskData(ws.project.id, { title: "Two", status: "todo", priority: "medium" }, ws.owner.id, "person");
+    const backlog = await createTaskData(ws.project.id, { title: "Three", status: "backlog", priority: "low" }, ws.owner.id, "person");
     expect([first.position, second.position, backlog.position]).toEqual([1000, 0, 1000]);
     expect(first.createdBy).toBe(ws.owner.id);
 
@@ -120,7 +120,7 @@ describe("createTask", () => {
 
   it("derives the team from the assignee unless told otherwise", async () => {
     const { project, owner, member, client } = await createWorkspace();
-    const make = (input: Parameters<typeof createTaskData>[1]) => createTaskData(project.id, input, owner.id);
+    const make = (input: Parameters<typeof createTaskData>[1]) => createTaskData(project.id, input, owner.id, "person");
     expect((await make({ title: "a", status: "backlog", priority: "medium", assignedTo: member.id })).team).toBe("agency");
     expect((await make({ title: "b", status: "backlog", priority: "medium", assignedTo: client.id })).team).toBe("client");
     expect((await make({ title: "c", status: "backlog", priority: "medium" })).team).toBe("agency");
@@ -446,8 +446,8 @@ describe("assignee and reviewer validation", () => {
   it("rejects people who are not part of the project on create", async () => {
     const { project, owner, outsider } = await createWorkspace();
     const base = { title: "t", status: "backlog" as const, priority: "medium" as const };
-    await expect(createTaskData(project.id, { ...base, assignedTo: outsider.id }, owner.id)).rejects.toMatchObject({ code: "invalid" });
-    await expect(createTaskData(project.id, { ...base, reviewerId: outsider.id }, owner.id)).rejects.toMatchObject({ code: "invalid" });
+    await expect(createTaskData(project.id, { ...base, assignedTo: outsider.id }, owner.id, "person")).rejects.toMatchObject({ code: "invalid" });
+    await expect(createTaskData(project.id, { ...base, reviewerId: outsider.id }, owner.id, "person")).rejects.toMatchObject({ code: "invalid" });
     expect(await listTasks({ projectId: project.id }, EMPTY_FILTERS)).toEqual([]);
   });
 
@@ -464,7 +464,7 @@ describe("assignee and reviewer validation", () => {
   it("accepts agency staff who are not on the project and clearing a field", async () => {
     const ws = await createWorkspace();
     const second = await createProject(ws.agency.id);
-    const task = await createTaskData(second.id, { title: "t", status: "backlog", priority: "low", assignedTo: ws.member.id }, ws.owner.id);
+    const task = await createTaskData(second.id, { title: "t", status: "backlog", priority: "low", assignedTo: ws.member.id }, ws.owner.id, "person");
     expect(task.assignedTo).toBe(ws.member.id);
     expect((await updateTask(second.id, task.id, { assignedTo: null }, ws.owner.id))?.assignedTo).toBeNull();
   });
@@ -541,5 +541,25 @@ describe("listTasks with an explicit project list", () => {
     const listed = await listTasks({ projectIds: [ws.project.id] }, EMPTY_FILTERS);
     expect(listed.map((t) => t.id)).toEqual([mine.id]);
     await expect(listTasks({ projectIds: [] }, EMPTY_FILTERS)).resolves.toEqual([]);
+  });
+});
+
+describe("who created a task", () => {
+  it("records whether a person or an agent created the task", async () => {
+    const { project, owner } = await createWorkspace();
+    const input = { title: "New", status: "backlog", priority: "medium" } as const;
+    expect((await createTaskData(project.id, input, owner.id, "person")).createdVia).toBe("person");
+    expect((await createTaskData(project.id, input, owner.id, "agent")).createdVia).toBe("agent");
+  });
+
+  it("lists a person's task before an agent's task of the same priority, and a task of unknown origin between them", async () => {
+    const { project } = await createWorkspace();
+    const byAgent = await createTask(project.id, { priority: "high", createdVia: "agent", position: 1000 });
+    const unknown = await createTask(project.id, { priority: "high", position: 2000 });
+    const byPerson = await createTask(project.id, { priority: "high", createdVia: "person", position: 3000 });
+    const urgentByAgent = await createTask(project.id, { priority: "urgent", createdVia: "agent", position: 4000 });
+
+    const sorted = await listTasks({ projectId: project.id }, { ...EMPTY_FILTERS, sort: "priority", order: "desc" });
+    expect(sorted.map((task) => task.id)).toEqual([urgentByAgent.id, byPerson.id, unknown.id, byAgent.id]);
   });
 });

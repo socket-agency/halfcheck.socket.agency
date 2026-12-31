@@ -11,6 +11,7 @@ import {
   taskStatuses,
   type ReviewKind,
   type Task,
+  type TaskCreator,
   type TaskStatus,
 } from "@/db/schema";
 import type { CreateTaskInput, MoveTaskInput, ReviewsInput, TaskFilters, UpdateTaskInput } from "@/lib/schemas/task";
@@ -27,6 +28,7 @@ export type TaskScope = { projectId: string } | { agencyId: string } | { project
 const POSITION_GAP = 1000;
 
 const priorityWeight = sql<number>`case ${tasks.priority} when 'low' then 0 when 'medium' then 1 when 'high' then 2 when 'urgent' then 3 end`;
+const creatorRank = sql<number>`case ${tasks.createdVia} when 'person' then 0 when 'agent' then 2 else 1 end`;
 
 function escapeLike(term: string): string {
   return term.replace(/[\\%_]/g, (c) => `\\${c}`);
@@ -85,7 +87,14 @@ function orderClause(filters: TaskFilters): SQL[] {
     createdAt: tasks.createdAt,
     updatedAt: tasks.updatedAt,
   }[filters.sort];
-  return [sql`${column} ${direction} nulls last`, asc(tasks.position), asc(tasks.createdAt), asc(tasks.id)];
+  const samePriorityPersonFirst = filters.sort === "priority" ? [asc(creatorRank)] : [];
+  return [
+    sql`${column} ${direction} nulls last`,
+    ...samePriorityPersonFirst,
+    asc(tasks.position),
+    asc(tasks.createdAt),
+    asc(tasks.id),
+  ];
 }
 
 /** Live tasks of one project or of every project in an agency, filtered and sorted in SQL. */
@@ -179,7 +188,12 @@ async function assertProjectPerson(
 }
 
 /** Derives `team` from the assignee. */
-export async function createTask(projectId: string, input: CreateTaskInput, actorId: string): Promise<Task> {
+export async function createTask(
+  projectId: string,
+  input: CreateTaskInput,
+  actorId: string,
+  createdVia: TaskCreator,
+): Promise<Task> {
   const agencyId = await agencyIdOfProject(projectId);
   if (!agencyId) throw new DataError("not_found", "Project not found");
 
@@ -201,6 +215,7 @@ export async function createTask(projectId: string, input: CreateTaskInput, acto
         dueDate: input.dueDate ?? null,
         position: await topPosition(projectId, input.status, tx),
         createdBy: actorId,
+        createdVia,
       })
       .returning();
     await logTaskEvent(

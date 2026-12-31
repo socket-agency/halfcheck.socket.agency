@@ -2,7 +2,7 @@
  * What an assistant (AI chat or MCP) may reach on behalf of a user, derived
  * from their `ChatContext`. Shared so both surfaces enforce one rule set.
  */
-import type { Task } from "@/db/schema";
+import { reviewKinds, type Task } from "@/db/schema";
 import type { ProjectWithRole } from "@/lib/data/projects";
 import { findTaskAcrossProjects, listTasks, type TaskScope } from "@/lib/data/tasks";
 import { isAgencyStaff } from "@/lib/permissions";
@@ -54,6 +54,7 @@ export function summarizeTask(ctx: ChatContext, task: Task) {
     assignedTo: task.assignedTo,
     reviewerId: task.reviewerId,
     dueDate: task.dueDate,
+    createdVia: visible.length === reviewKinds.length ? task.createdVia : null,
     ...(task.status === REVIEW_STATUS ? { reviewsOwed: reviewsOwed(task).filter((kind) => visible.includes(kind)) } : {}),
     ...(task.status === "to_deploy" ? { deployNote: task.deployNote } : {}),
   };

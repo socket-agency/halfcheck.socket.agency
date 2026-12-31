@@ -39,8 +39,9 @@ export async function POST(request: Request, { params }: Context) {
       access.project.id,
       { ...parsed.data, status: allowedCreateStatus(access.role, parsed.data.status) },
       access.session.userId,
+      "person",
     );
-    return NextResponse.json({ task }, { status: 201 });
+    return NextResponse.json({ task: withVisibleReviews(access.role, task) }, { status: 201 });
   } catch (err) {
     if (isDataError(err)) return dataErrorResponse(err);
     throw err;

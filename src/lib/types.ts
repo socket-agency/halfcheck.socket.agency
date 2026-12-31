@@ -11,13 +11,14 @@ export type {
   ProjectStatus,
   ReviewKind,
   Task,
+  TaskCreator,
   TaskEventType,
   TaskPriority,
   TaskStatus,
   TaskTeam,
   User,
 } from "@/db/schema";
-export { reviewKinds, taskPriorities, taskStatuses, taskTeams } from "@/db/schema";
+export { reviewKinds, taskCreators, taskPriorities, taskStatuses, taskTeams } from "@/db/schema";
 export type { EffectiveRole } from "@/lib/permissions";
 export type { CommentWithAuthor } from "@/lib/data/comments";
 export type { TaskEventWithActor } from "@/lib/data/events";

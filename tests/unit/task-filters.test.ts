@@ -157,6 +157,25 @@ describe("applyTaskFilters", () => {
   });
 });
 
+describe("compareTasks and who created a task", () => {
+  const sameHigh = [
+    task({ id: "agent", priority: "high", createdVia: "agent", position: 1000 }),
+    task({ id: "unknown", priority: "high", createdVia: null, position: 2000 }),
+    task({ id: "person", priority: "high", createdVia: "person", position: 3000 }),
+    task({ id: "urgent-agent", priority: "urgent", createdVia: "agent", position: 4000 }),
+  ];
+
+  it("puts a person's task before an agent's task of the same priority, in both directions", () => {
+    const ids = (dir: "asc" | "desc") => [...sameHigh].sort(compareTasks("priority", dir)).map((t) => t.id);
+    expect(ids("desc")).toEqual(["urgent-agent", "person", "unknown", "agent"]);
+    expect(ids("asc")).toEqual(["person", "unknown", "agent", "urgent-agent"]);
+  });
+
+  it("leaves the other orders to the dragged position", () => {
+    expect([...sameHigh].sort(compareTasks("position", "asc")).map((t) => t.id)).toEqual(["agent", "unknown", "person", "urgent-agent"]);
+  });
+});
+
 describe("compareTasks", () => {
   const tasks = [
     task({ id: "a", priority: "low", dueDate: null, position: 3000, title: "b" }),

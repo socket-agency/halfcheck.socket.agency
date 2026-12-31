@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
-import { ArrowRight, Calendar, Check, Link as LinkIcon, Loader2, Pencil, Trash2 } from "lucide-react";
+import { ArrowRight, Bot, Calendar, Check, Link as LinkIcon, Loader2, Pencil, Trash2, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { PriorityBadge } from "@/components/priority-badge";
 import { Button } from "@/components/ui/button";
@@ -17,7 +17,7 @@ import { formatDate } from "@/lib/dates";
 import { canChangeStatus, canDeleteAttachment, canDeleteTask, canEditTask } from "@/lib/permissions";
 import { reviewsVisibleTo } from "@/lib/reviews";
 import type { UpdateTaskInput } from "@/lib/schemas/task";
-import { nextStatus, statusColors, statusLabels, teamLabels } from "@/lib/task-config";
+import { creatorLabels, nextStatus, statusColors, statusLabels, teamLabels } from "@/lib/task-config";
 import { taskPriorities, taskStatuses, taskTeams, type Task, type TaskPriority, type TaskStatus, type TaskTeam } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { DateField } from "./date-field";
@@ -126,6 +126,8 @@ export function TaskDetailDialog({
     }
   }
 
+  const CreatorIcon = task?.createdVia === "agent" ? Bot : UserRound;
+
   async function copyLink() {
     try {
       await navigator.clipboard.writeText(`${window.location.origin}${taskPageUrl(scope, taskId)}`);
@@ -199,8 +201,15 @@ export function TaskDetailDialog({
                 </DialogTitle>
               )}
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <DialogDescription className="text-xs text-muted-foreground">
+                <DialogDescription className="flex items-center gap-1 text-xs text-muted-foreground">
                   Created {formatDate(task.createdAt)}
+                  {task.createdVia ? (
+                    <>
+                      {" "}
+                      {creatorLabels[task.createdVia]}
+                      <CreatorIcon aria-hidden className="size-3.5" />
+                    </>
+                  ) : null}
                 </DialogDescription>
                 <Button variant="ghost" size="xs" onClick={() => void copyLink()} className="text-muted-foreground">
                   {copied ? <Check aria-hidden data-icon="inline-start" /> : <LinkIcon aria-hidden data-icon="inline-start" />}

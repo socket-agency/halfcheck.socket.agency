@@ -171,3 +171,27 @@ describe("review checks over the API", () => {
     });
   });
 });
+
+describe("who created a task, over the REST routes", () => {
+  it("marks a task that was created in the app as created by a person", async () => {
+    const ws = await createWorkspace();
+    const response = await createTask(
+      jsonRequest("/x", { method: "POST", cookie: await cookieFor(ws.member), body: { title: "By hand" } }),
+      listParams(ws),
+    );
+    expect((await response.json()).task.createdVia).toBe("person");
+  });
+
+  it("does not tell a client that an agent created a task", async () => {
+    const ws = await createWorkspace();
+    const byAgent = await seedTask(ws.project.id, { createdVia: "agent" });
+
+    const asClient = await getTask(jsonRequest("/x", { cookie: await cookieFor(ws.client) }), taskParams(ws, byAgent.id));
+    expect((await asClient.json()).task.createdVia).toBeNull();
+    const listed = await listTasks(jsonRequest("/x", { cookie: await cookieFor(ws.client) }), listParams(ws));
+    expect((await listed.json()).tasks.map((task: { createdVia: unknown }) => task.createdVia)).toEqual([null]);
+
+    const asMember = await getTask(jsonRequest("/x", { cookie: await cookieFor(ws.member) }), taskParams(ws, byAgent.id));
+    expect((await asMember.json()).task.createdVia).toBe("agent");
+  });
+});

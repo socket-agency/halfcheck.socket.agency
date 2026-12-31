@@ -123,7 +123,7 @@ describe("migration 0012 (multi-tenant) on a legacy database", () => {
     expect(columns).toEqual([]);
   });
 
-  it("ends with exactly the twelve value CHECK constraints", async () => {
+  it("ends with exactly the thirteen value CHECK constraints", async () => {
     const checks = await rows(
       db,
       sql`select conname from pg_constraint where contype = 'c' and connamespace = 'public'::regnamespace and conname like '%_check' order by conname`,
@@ -137,6 +137,7 @@ describe("migration 0012 (multi-tenant) on a legacy database", () => {
       "saved_views_scope_check",
       "sent_emails_type_check",
       "task_events_type_check",
+      "tasks_created_via_check",
       "tasks_priority_check",
       "tasks_reviews_passed_check",
       "tasks_status_check",

@@ -121,6 +121,17 @@ describe("MCP server", () => {
     expect((await db.select().from(tasks).where(eq(tasks.id, created.created.id)))[0].isDeleted).toBe(true);
   });
 
+  it("marks a task that was created through MCP as created by an agent, and says so in the list", async () => {
+    const ws = await createWorkspace();
+    const client = await clientFor(ws, ws.owner);
+    const created = json(await client.callTool({ name: "create_task", arguments: { title: "From an agent" } }));
+
+    expect(json(await client.callTool({ name: "get_task", arguments: { taskId: created.created.id } })).createdVia).toBe("agent");
+    expect(json(await client.callTool({ name: "list_tasks", arguments: {} }))).toEqual([
+      expect.objectContaining({ id: created.created.id, createdVia: "agent" }),
+    ]);
+  });
+
   it("keeps clients in the backlog and away from other projects", async () => {
     const ws = await createWorkspace();
     const hidden = await seedTask((await createProject(ws.agency.id)).id);

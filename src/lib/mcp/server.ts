@@ -131,7 +131,7 @@ function registerContributionTools(server: McpServer, ctx: McpContext) {
       const project = projectFor(ctx, projectSlug);
       if (isToolError(project)) return fail(project.error);
       return guarded(async () => {
-        const task = await createTask(project.id, { ...input, status: allowedCreateStatus(project.role, input.status) }, ctx.userId);
+        const task = await createTask(project.id, { ...input, status: allowedCreateStatus(project.role, input.status) }, ctx.userId, "agent");
         return ok({ created: { id: task.id, title: task.title, status: task.status, project: project.slug } });
       });
     },

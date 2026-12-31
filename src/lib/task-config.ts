@@ -1,4 +1,4 @@
-import { taskStatuses, type ReviewKind, type TaskStatus, type TaskPriority, type TaskTeam } from "@/lib/types";
+import { taskStatuses, type ReviewKind, type TaskCreator, type TaskStatus, type TaskPriority, type TaskTeam } from "@/lib/types";
 
 export const statusLabels: Record<TaskStatus, string> = {
   backlog: "Backlog",
@@ -22,6 +22,11 @@ export const reviewLabels: Record<ReviewKind, string> = {
   human: "Human",
   opus: "Opus",
   fable: "Fable",
+};
+
+export const creatorLabels: Record<TaskCreator, string> = {
+  person: "by a person",
+  agent: "by an AI agent",
 };
 
 export const priorityLabels: Record<TaskPriority, string> = {

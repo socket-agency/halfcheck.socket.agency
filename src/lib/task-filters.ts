@@ -4,7 +4,7 @@
  * serialization writes only what differs from the defaults so URLs stay short.
  */
 
-import type { ReviewKind, TaskPriority, TaskStatus, TaskTeam } from "@/db/schema";
+import type { ReviewKind, TaskCreator, TaskPriority, TaskStatus, TaskTeam } from "@/db/schema";
 import { reviewsOwed } from "@/lib/reviews";
 import {
   UNASSIGNED,
@@ -80,6 +80,7 @@ export interface FilterableTask {
   position: number;
   dueDate: string | null;
   reviewsPassed: readonly ReviewKind[];
+  createdVia?: TaskCreator | null;
   createdAt: string | Date;
   updatedAt: string | Date;
 }
@@ -122,6 +123,10 @@ export function applyTaskFilters<T extends FilterableTask>(
 
 const PRIORITY_WEIGHT: Record<TaskPriority, number> = { low: 0, medium: 1, high: 2, urgent: 3 };
 
+const CREATOR_RANK: Record<TaskCreator, number> = { person: 0, agent: 2 };
+const UNKNOWN_CREATOR_RANK = 1;
+const creatorRank = (task: FilterableTask) => (task.createdVia ? CREATOR_RANK[task.createdVia] : UNKNOWN_CREATOR_RANK);
+
 const time = (value: string | Date) => (value instanceof Date ? value : new Date(value)).getTime();
 
 /** Comparator for `Array.prototype.sort`; tasks without a due date always sort last. */
@@ -139,6 +144,10 @@ export function compareTasks(
         break;
       case "priority":
         result = PRIORITY_WEIGHT[a.priority] - PRIORITY_WEIGHT[b.priority];
+        if (result === 0) {
+          const byCreator = creatorRank(a) - creatorRank(b);
+          if (byCreator !== 0) return byCreator;
+        }
         break;
       case "title":
         result = a.title.localeCompare(b.title, undefined, { sensitivity: "base" });

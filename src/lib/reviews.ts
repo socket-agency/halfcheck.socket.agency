@@ -1,5 +1,5 @@
 import type { EffectiveRole } from "@/lib/permissions";
-import { reviewKinds, type ReviewKind, type TaskStatus } from "@/lib/types";
+import { reviewKinds, type ReviewKind, type TaskCreator, type TaskStatus } from "@/lib/types";
 
 export const REVIEW_STATUS: TaskStatus = "in_review";
 
@@ -33,13 +33,17 @@ export function reviewsVisibleTo(role: EffectiveRole | null | undefined): readon
   return role && role !== "client" ? reviewKinds : REVIEWS_BY_SETTER.person;
 }
 
-export function withVisibleReviews<T extends { reviewsPassed: readonly ReviewKind[] }>(
+export function withVisibleReviews<T extends { reviewsPassed: readonly ReviewKind[]; createdVia?: TaskCreator | null }>(
   role: EffectiveRole | null | undefined,
   task: T,
 ): T {
   const visible = reviewsVisibleTo(role);
   if (visible.length === reviewKinds.length) return task;
-  return { ...task, reviewsPassed: task.reviewsPassed.filter((kind) => visible.includes(kind)) };
+  return {
+    ...task,
+    reviewsPassed: task.reviewsPassed.filter((kind) => visible.includes(kind)),
+    ...("createdVia" in task ? { createdVia: null } : {}),
+  };
 }
 
 export function visibleReviewFilter(
