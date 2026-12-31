@@ -3,7 +3,7 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { put } from "@vercel/blob";
 import { z } from "zod";
 import { reviewKinds, taskPriorities, taskStatuses, taskTeams, type Task } from "@/db/schema";
-import { NOT_FOUND, collectTasks, isToolError, projectFor, reachableTask, roleOn, summarizeTask } from "@/lib/ai/scope";
+import { NOT_FOUND, collectTasks, isToolError, projectFor, reachableTask, roleOn, summarizeTask, visibleTask } from "@/lib/ai/scope";
 import { ALLOWED_CONTENT_TYPES, attachmentBlobPath } from "@/lib/attachments";
 import { getAttachment, listAttachments, readStoredFile, registerAttachment } from "@/lib/data/attachments";
 import { addComment, listComments } from "@/lib/data/comments";
@@ -14,7 +14,7 @@ import { getBoardSummary } from "@/lib/data/summary";
 import { createTask, deleteTask, updateTask } from "@/lib/data/tasks";
 import { allowedCreateStatus, canChangeStatus, canDeleteTask, canEditTask, filterClientUpdates, isAgencyStaff } from "@/lib/permissions";
 import { createCommentSchema } from "@/lib/schemas/comment";
-import { createTaskSchema, updateTaskSchema } from "@/lib/schemas/task";
+import { agentReviewsSchema, createTaskSchema, updateTaskSchema } from "@/lib/schemas/task";
 import { PRODUCT_ID } from "@/lib/brand";
 import { defineTool } from "./define-tool";
 import type { McpContext } from "./context";
@@ -72,7 +72,7 @@ function registerReadTools(server: McpServer, ctx: McpContext) {
     const task = await reachableTask(ctx, taskId);
     if (!task) return fail(NOT_FOUND.error);
     const [comments, files] = await Promise.all([listComments(taskId), listAttachments(taskId)]);
-    return ok({ ...task, commentCount: comments.length, attachmentCount: files.length });
+    return ok({ ...visibleTask(ctx, task), commentCount: comments.length, attachmentCount: files.length });
   });
 
   defineTool(server, "get_task_comments", "Comments on a task with author and team", { taskId: taskIdField }, async ({ taskId }) =>
@@ -176,7 +176,7 @@ function registerContributionTools(server: McpServer, ctx: McpContext) {
 }
 
 function registerWriteTools(server: McpServer, ctx: McpContext) {
-  defineTool(server, "update_task", "Update fields of a task", { taskId: taskIdField, ...updateTaskSchema.shape }, async ({ taskId, ...fields }) => {
+  defineTool(server, "update_task", "Update fields of a task", { taskId: taskIdField, ...updateTaskSchema.shape, reviews: agentReviewsSchema }, async ({ taskId, ...fields }) => {
     const task = await reachableTask(ctx, taskId);
     if (!task) return fail(NOT_FOUND.error);
     const role = roleOn(ctx, task.projectId);
@@ -184,7 +184,7 @@ function registerWriteTools(server: McpServer, ctx: McpContext) {
     const updates = definedEntries(fields);
     if (role === "client" && filterClientUpdates(updates) === null) return fail("Clients cannot change the status of a task");
     return guarded(async () => {
-      const updated = await updateTask(task.projectId, taskId, updates, ctx.userId, { guard: (row) => canEditTask(role, ctx.userId, row) });
+      const updated = await updateTask(task.projectId, taskId, updates, ctx.userId, { guard: (row) => canEditTask(role, ctx.userId, row), reviewsBy: "agent" });
       return updated ? ok({ updated: { id: updated.id, title: updated.title } }) : fail(NOT_FOUND.error);
     });
   });

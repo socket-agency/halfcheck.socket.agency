@@ -25,7 +25,7 @@ export async function PATCH(request: Request, { params }: Context) {
   if (!parsed.success) return jsonError(400, "Invalid move", parsed.error.flatten());
 
   try {
-    const result = await moveTask(access.project.id, id, parsed.data, access.session.userId);
+    const result = await moveTask(access.project.id, id, parsed.data, access.session.userId, { reviewsBy: "person" });
     if (!result) return jsonError(404, "Task not found");
     return NextResponse.json(result);
   } catch (err) {

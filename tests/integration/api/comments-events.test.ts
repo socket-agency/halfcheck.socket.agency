@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { GET as listComments, POST as postComment } from "@/app/api/[agencySlug]/[projectSlug]/tasks/[id]/comments/route";
 import { GET as listEvents } from "@/app/api/[agencySlug]/[projectSlug]/tasks/[id]/events/route";
 import { addComment } from "@/lib/data/comments";
+import { updateTask } from "@/lib/data/tasks";
 import { createProject, createTask as seedTask, createWorkspace } from "../../helpers/factories";
 import { jsonRequest } from "../../helpers/request";
 import { cookieFor } from "../../helpers/session";
@@ -80,6 +81,22 @@ describe("GET /api/[agencySlug]/[projectSlug]/tasks/[id]/events", () => {
     const { events } = await response.json();
     expect(events.map((e: { actorTeam: string }) => e.actorTeam)).toEqual(["agency", "client"]);
     expect(typeof events[0].createdAt).toBe("string");
+  });
+
+  it("keeps the Opus and Fable reviews out of the log that a client reads", async () => {
+    const ws = await createWorkspace();
+    const task = await seedTask(ws.project.id, { status: "in_review" });
+    await updateTask(ws.project.id, task.id, { reviews: { fable: true } }, ws.owner.id, { reviewsBy: "agent" });
+    await updateTask(ws.project.id, task.id, { reviews: { human: true } }, ws.owner.id, { reviewsBy: "person" });
+    const reviewsIn = async (user: typeof ws.owner) => {
+      const response = await listEvents(jsonRequest("/x", { cookie: await cookieFor(user) }), taskParams(ws, task.id));
+      return ((await response.json()).events as Array<{ type: string; newValue: { review: string } }>)
+        .filter((event) => event.type === "review_changed")
+        .map((event) => event.newValue.review);
+    };
+
+    expect(await reviewsIn(ws.client)).toEqual(["human"]);
+    expect(await reviewsIn(ws.member)).toEqual(["fable", "human"]);
   });
 
   it("is not available for deleted tasks or to strangers", async () => {

@@ -9,7 +9,7 @@ import { createTask as createTaskRow, deleteTask as deleteTaskRow, updateTask as
 import { allowedCreateStatus, canChangeStatus, canDeleteTask, canEditTask, filterClientUpdates, isAgencyStaff } from "@/lib/permissions";
 import { createTaskSchema, updateTaskSchema } from "@/lib/schemas/task";
 import type { ChatContext } from "./context";
-import { NOT_FOUND, collectTasks, isToolError as isError, projectFor, reachableTask, roleOn, summarizeTask, today } from "./scope";
+import { NOT_FOUND, collectTasks, isToolError as isError, projectFor, reachableTask, roleOn, summarizeTask, today, visibleTask } from "./scope";
 
 const projectSlugField = z.string().optional().describe("Project slug; defaults to the current project");
 
@@ -36,7 +36,10 @@ function readTools(ctx: ChatContext) {
     getTask: tool({
       description: "Get full details of one task by id",
       inputSchema: z.object({ taskId: z.string().uuid() }),
-      execute: async ({ taskId }) => (await reachableTask(ctx, taskId)) ?? NOT_FOUND,
+      execute: async ({ taskId }) => {
+        const task = await reachableTask(ctx, taskId);
+        return task ? visibleTask(ctx, task) : NOT_FOUND;
+      },
     }),
 
     getBoardSummary: tool({
@@ -94,7 +97,7 @@ function writeTools(ctx: ChatContext) {
   return {
     updateTask: tool({
       description: "Update fields of an existing task",
-      inputSchema: updateTaskSchema.extend({ taskId: z.string().uuid() }),
+      inputSchema: updateTaskSchema.omit({ reviews: true }).extend({ taskId: z.string().uuid() }),
       execute: async ({ taskId, ...fields }) => {
         const task = await reachableTask(ctx, taskId);
         if (!task) return NOT_FOUND;

@@ -5,6 +5,7 @@ import { definedEntries } from "@/lib/data/shared";
 import { deleteTask, updateTask } from "@/lib/data/tasks";
 import { dataErrorResponse, jsonError, parseJson } from "@/lib/http";
 import { canDeleteTask, canEditTask, filterClientUpdates } from "@/lib/permissions";
+import { withVisibleReviews } from "@/lib/reviews";
 import { updateTaskSchema } from "@/lib/schemas/task";
 
 type Context = { params: Promise<{ agencySlug: string; projectSlug: string; id: string }> };
@@ -13,7 +14,7 @@ export async function GET(request: Request, { params }: Context) {
   const { agencySlug, projectSlug, id } = await params;
   const access = await requireTaskAccess(request, agencySlug, projectSlug, id);
   if (access.error) return access.error;
-  return NextResponse.json({ task: access.task });
+  return NextResponse.json({ task: withVisibleReviews(access.role, access.task) });
 }
 
 /** Staff, managers and contributors edit anything; clients edit safe fields of their own backlog tasks. */
@@ -36,9 +37,10 @@ export async function PATCH(request: Request, { params }: Context) {
   try {
     const task = await updateTask(access.project.id, id, updates, access.session.userId, {
       guard: (row) => canEditTask(access.role, access.session.userId, row),
+      reviewsBy: "person",
     });
     if (!task) return jsonError(404, "Task not found");
-    return NextResponse.json({ task });
+    return NextResponse.json({ task: withVisibleReviews(access.role, task) });
   } catch (err) {
     if (isDataError(err)) return dataErrorResponse(err);
     throw err;

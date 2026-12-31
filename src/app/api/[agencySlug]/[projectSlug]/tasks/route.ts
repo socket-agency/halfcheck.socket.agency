@@ -4,6 +4,7 @@ import { isDataError } from "@/lib/data/errors";
 import { createTask, listTasks } from "@/lib/data/tasks";
 import { dataErrorResponse, jsonError, parseJson } from "@/lib/http";
 import { allowedCreateStatus } from "@/lib/permissions";
+import { visibleReviewFilter, withVisibleReviews } from "@/lib/reviews";
 import { createTaskSchema } from "@/lib/schemas/task";
 import { parseTaskFilters } from "@/lib/task-filters";
 
@@ -16,7 +17,10 @@ export async function GET(request: Request, { params }: Context) {
   if (access.error) return access.error;
 
   const filters = parseTaskFilters(new URL(request.url).searchParams);
-  return NextResponse.json({ tasks: await listTasks({ projectId: access.project.id }, filters) });
+  const { reviewOwed, matchesNothing } = visibleReviewFilter(access.role, filters.reviewOwed);
+  if (matchesNothing) return NextResponse.json({ tasks: [] });
+  const tasks = await listTasks({ projectId: access.project.id }, { ...filters, reviewOwed });
+  return NextResponse.json({ tasks: tasks.map((task) => withVisibleReviews(access.role, task)) });
 }
 
 /** Anyone on the project can add a task; clients always land in the backlog. */

@@ -20,7 +20,14 @@ const reviewsSchema = z
   >)
   .optional()
   .describe(
-    'Which reviews a task in the "In Review" column has passed (true) or still owes (false); name only the reviews that change; only accepted in that column',
+    'Which reviews a task in the "In Review" column has passed (true) or still owes (false); name only the reviews that change; only accepted in that column. A person in the app sets "human"; an AI reviewer sets "opus" and "fable" through MCP',
+  );
+
+export const agentReviewsSchema = z
+  .strictObject({ opus: z.boolean().optional(), fable: z.boolean().optional() })
+  .optional()
+  .describe(
+    'For an AI reviewer: set "opus" or "fable" to true when that model\'s review of a task in the "In Review" column has passed, or to false to reopen it; name only your own review. The human review is marked by a person in the app',
   );
 export type ReviewsInput = NonNullable<z.infer<typeof reviewsSchema>>;
 

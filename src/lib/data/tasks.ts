@@ -15,7 +15,7 @@ import {
 } from "@/db/schema";
 import type { CreateTaskInput, MoveTaskInput, ReviewsInput, TaskFilters, UpdateTaskInput } from "@/lib/schemas/task";
 import { UNASSIGNED } from "@/lib/schemas/task";
-import { REVIEW_STATUS } from "@/lib/reviews";
+import { REVIEW_STATUS, reviewsSetBy, type ReviewSetter } from "@/lib/reviews";
 import { logTaskChanges, logTaskEvent } from "@/lib/task-events";
 import { resolveProjectAccess } from "./access";
 import { DataError } from "./errors";
@@ -116,11 +116,24 @@ function assertDeployNoteFits(status: TaskStatus, deployNote: string | null | un
   }
 }
 
-function reviewsAfter(existing: Task, status: TaskStatus, reviews: ReviewsInput | undefined): ReviewKind[] {
-  const named = reviewKinds.some((kind) => reviews?.[kind] !== undefined);
-  if (named && status !== REVIEW_STATUS) {
+const REVIEW_SETTER_RULE: Record<ReviewKind, string> = {
+  human: "The human review can only be marked by a person in the app",
+  opus: "The Opus review can only be marked by an AI reviewer through MCP",
+  fable: "The Fable review can only be marked by an AI reviewer through MCP",
+};
+
+function reviewsAfter(
+  existing: Task,
+  status: TaskStatus,
+  reviews: ReviewsInput | undefined,
+  setter: ReviewSetter | undefined,
+): ReviewKind[] {
+  const named = reviewKinds.filter((kind) => reviews?.[kind] !== undefined);
+  if (named.length > 0 && status !== REVIEW_STATUS) {
     throw new DataError("invalid", 'Only a task in "In Review" can pass or reopen a review');
   }
+  const refused = named.find((kind) => !reviewsSetBy(setter).includes(kind));
+  if (refused) throw new DataError("forbidden", REVIEW_SETTER_RULE[refused]);
   if (taskStatuses.indexOf(status) < taskStatuses.indexOf(REVIEW_STATUS)) return [];
   return reviewKinds.filter((kind) => reviews?.[kind] ?? existing.reviewsPassed.includes(kind));
 }
@@ -210,6 +223,7 @@ export async function createTask(projectId: string, input: CreateTaskInput, acto
 export interface UpdateTaskOptions {
   /** Re-checked against the row as it is inside the transaction, so a concurrent change cannot widen a right. */
   guard?: (task: Task) => boolean;
+  reviewsBy?: ReviewSetter;
 }
 
 /** Applies the given fields, re-deriving `team` when the assignee moves, and logs each change. */
@@ -241,7 +255,7 @@ export async function updateTask(
     if (waitsForDeploy && input.deployNote !== undefined) updates.deployNote = input.deployNote || null;
     else delete updates.deployNote;
     const dropsDeployNote = !waitsForDeploy && existing.deployNote !== null;
-    const reviewsPassed = reviewsAfter(existing, status, input.reviews);
+    const reviewsPassed = reviewsAfter(existing, status, input.reviews, options.reviewsBy);
     delete (updates as { reviews?: ReviewsInput }).reviews;
     if (input.assignedTo !== undefined || input.reviewerId !== undefined) {
       const agencyId = (await agencyIdOfProject(projectId, tx))!;
@@ -309,13 +323,14 @@ export async function moveTask(
   taskId: string,
   target: MoveTaskInput,
   actorId: string,
+  options: Pick<UpdateTaskOptions, "reviewsBy"> = {},
 ): Promise<{ task: Task; column: Task[] } | null> {
   return db.transaction(async (tx) => {
     await lockTask(taskId, tx);
     const existing = await getTask(projectId, taskId, tx);
     if (!existing) return null;
     assertDeployNoteFits(target.status, target.deployNote);
-    const reviewsPassed = reviewsAfter(existing, target.status, target.reviews);
+    const reviewsPassed = reviewsAfter(existing, target.status, target.reviews, options.reviewsBy);
     if (target.afterId === taskId) throw new DataError("invalid", "A task cannot be placed after itself");
 
     const others = (await columnOf(projectId, target.status, tx)).filter((t) => t.id !== taskId);

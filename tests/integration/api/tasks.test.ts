@@ -131,3 +131,43 @@ describe("DELETE /api/[agencySlug]/[projectSlug]/tasks/[id]", () => {
     expect((await remove(ws.owner)).status).toBe(404);
   });
 });
+
+describe("review checks over the API", () => {
+  it("lets a person pass the human review, and leaves the Opus and Fable reviews to agents", async () => {
+    const ws = await createWorkspace();
+    const task = await seedTask(ws.project.id, { status: "in_review" });
+    const patch = async (reviews: Record<string, boolean>) =>
+      patchTask(jsonRequest("/x", { method: "PATCH", cookie: await cookieFor(ws.owner), body: { reviews } }), taskParams(ws, task.id));
+
+    const human = await patch({ human: true });
+    expect(human.status).toBe(200);
+    expect((await human.json()).task.reviewsPassed).toEqual(["human"]);
+    expect((await patch({ opus: true })).status).toBe(403);
+    expect((await patch({ fable: true })).status).toBe(403);
+    expect((await db.select().from(tasks).where(eq(tasks.id, task.id)))[0].reviewsPassed).toEqual(["human"]);
+  });
+
+  it("shows a client the human review only", async () => {
+    const ws = await createWorkspace();
+    const task = await seedTask(ws.project.id, { status: "in_review", reviewsPassed: ["human", "opus"] });
+    const waiting = await seedTask(ws.project.id, { status: "in_review", reviewsPassed: ["opus", "fable"] });
+    const client = await cookieFor(ws.client);
+    const passedOf = async (response: Response) =>
+      Object.fromEntries(((await response.json()).tasks as Array<{ id: string; reviewsPassed: string[] }>).map((t) => [t.id, t.reviewsPassed]));
+
+    expect(await passedOf(await listTasks(jsonRequest("/x", { cookie: client }), listParams(ws)))).toEqual({
+      [task.id]: ["human"],
+      [waiting.id]: [],
+    });
+    expect((await (await getTask(jsonRequest("/x", { cookie: client }), taskParams(ws, task.id))).json()).task.reviewsPassed).toEqual(["human"]);
+    expect(await passedOf(await listTasks(jsonRequest("/x?reviewOwed=fable", { cookie: client }), listParams(ws)))).toEqual({});
+    expect(await passedOf(await listTasks(jsonRequest("/x?reviewOwed=human,fable", { cookie: client }), listParams(ws)))).toEqual({
+      [waiting.id]: [],
+    });
+
+    const member = await cookieFor(ws.member);
+    expect(await passedOf(await listTasks(jsonRequest("/x?reviewOwed=fable", { cookie: member }), listParams(ws)))).toEqual({
+      [task.id]: ["human", "opus"],
+    });
+  });
+});

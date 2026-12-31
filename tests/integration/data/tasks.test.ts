@@ -240,9 +240,9 @@ describe("getTask / updateTask", () => {
     const task = await createTask(project.id, { status: "in_review" });
     expect(task.reviewsPassed).toEqual([]);
 
-    const afterFable = await updateTask(project.id, task.id, { reviews: { fable: true } }, owner.id);
+    const afterFable = await updateTask(project.id, task.id, { reviews: { fable: true } }, owner.id, { reviewsBy: "agent" });
     expect(afterFable?.reviewsPassed).toEqual(["fable"]);
-    const afterHuman = await updateTask(project.id, task.id, { reviews: { human: true } }, owner.id);
+    const afterHuman = await updateTask(project.id, task.id, { reviews: { human: true } }, owner.id, { reviewsBy: "person" });
     expect(afterHuman?.reviewsPassed).toEqual(["human", "fable"]);
     expect(await eventsFor(task.id)).toEqual([
       expect.objectContaining({ type: "review_changed", newValue: { review: "fable", passed: true } }),
@@ -254,7 +254,7 @@ describe("getTask / updateTask", () => {
     const { project, owner } = await createWorkspace();
     const task = await createTask(project.id, { status: "in_review", reviewsPassed: ["human", "opus"] });
 
-    const reopened = await updateTask(project.id, task.id, { reviews: { opus: false, human: true } }, owner.id);
+    const reopened = await updateTask(project.id, task.id, { reviews: { opus: false, fable: false } }, owner.id, { reviewsBy: "agent" });
     expect(reopened?.reviewsPassed).toEqual(["human"]);
     expect(await eventsFor(task.id)).toEqual([
       expect.objectContaining({ type: "review_changed", newValue: { review: "opus", passed: false } }),
@@ -264,7 +264,7 @@ describe("getTask / updateTask", () => {
   it("takes a review together with the move into review", async () => {
     const { project, owner } = await createWorkspace();
     const task = await createTask(project.id, { status: "in_progress" });
-    const moved = await updateTask(project.id, task.id, { status: "in_review", reviews: { human: true } }, owner.id);
+    const moved = await updateTask(project.id, task.id, { status: "in_review", reviews: { human: true } }, owner.id, { reviewsBy: "person" });
     expect(moved).toMatchObject({ status: "in_review", reviewsPassed: ["human"] });
   });
 
@@ -272,12 +272,27 @@ describe("getTask / updateTask", () => {
     const { project, owner } = await createWorkspace();
     const early = await createTask(project.id, { status: "in_progress" });
     const inReview = await createTask(project.id, { status: "in_review" });
-    await expect(updateTask(project.id, early.id, { reviews: { fable: true } }, owner.id)).rejects.toMatchObject({
+    await expect(updateTask(project.id, early.id, { reviews: { fable: true } }, owner.id, { reviewsBy: "agent" })).rejects.toMatchObject({
       code: "invalid",
     });
     await expect(
-      updateTask(project.id, inReview.id, { status: "done", reviews: { fable: true } }, owner.id),
+      updateTask(project.id, inReview.id, { status: "done", reviews: { fable: true } }, owner.id, { reviewsBy: "agent" }),
     ).rejects.toMatchObject({ code: "invalid" });
+  });
+
+  it("takes the human review only from a person, and the Opus and Fable reviews only from an agent", async () => {
+    const { project, owner } = await createWorkspace();
+    const task = await createTask(project.id, { status: "in_review" });
+    const refused = { code: "forbidden" };
+
+    await expect(updateTask(project.id, task.id, { reviews: { opus: true } }, owner.id, { reviewsBy: "person" })).rejects.toMatchObject(refused);
+    await expect(updateTask(project.id, task.id, { reviews: { human: true } }, owner.id, { reviewsBy: "agent" })).rejects.toMatchObject(refused);
+    await expect(updateTask(project.id, task.id, { reviews: { human: true } }, owner.id)).rejects.toMatchObject(refused);
+    await expect(
+      moveTask(project.id, task.id, { status: "in_review", afterId: null, reviews: { fable: true } }, owner.id, { reviewsBy: "person" }),
+    ).rejects.toMatchObject(refused);
+    expect((await getTask(project.id, task.id))?.reviewsPassed).toEqual([]);
+    expect(await eventsFor(task.id)).toEqual([]);
   });
 
   it("forgets the reviews of a task that goes back to work, and keeps them on a task that moves on", async () => {
@@ -346,8 +361,10 @@ describe("moveTask", () => {
   it("takes reviews along into review and logs them", async () => {
     const { project, owner } = await createWorkspace();
     const task = await createTask(project.id, { status: "in_progress" });
-    const moved = await moveTask(project.id, task.id, { status: "in_review", afterId: null, reviews: { human: true, opus: true } }, owner.id);
-    expect(moved?.task).toMatchObject({ status: "in_review", reviewsPassed: ["human", "opus"] });
+    const moved = await moveTask(project.id, task.id, { status: "in_review", afterId: null, reviews: { opus: true, fable: true } }, owner.id, {
+      reviewsBy: "agent",
+    });
+    expect(moved?.task).toMatchObject({ status: "in_review", reviewsPassed: ["opus", "fable"] });
     expect((await eventsFor(task.id)).map((event) => event.type).sort()).toEqual(["review_changed", "review_changed", "status_changed"]);
   });
 
@@ -355,7 +372,7 @@ describe("moveTask", () => {
     const { project, owner } = await createWorkspace();
     const task = await createTask(project.id, { status: "in_review" });
     await expect(
-      moveTask(project.id, task.id, { status: "done", afterId: null, reviews: { fable: true } }, owner.id),
+      moveTask(project.id, task.id, { status: "done", afterId: null, reviews: { fable: true } }, owner.id, { reviewsBy: "agent" }),
     ).rejects.toMatchObject({ code: "invalid" });
   });
 
