@@ -77,7 +77,7 @@ function filterConditions(scope: TaskScope, filters: TaskFilters): SQL[] {
   return conditions;
 }
 
-function orderClause(filters: TaskFilters): SQL[] {
+function orderClause(filters: TaskFilters, personFirst: boolean): SQL[] {
   const direction = filters.order === "desc" ? sql`desc` : sql`asc`;
   const column = {
     position: tasks.position,
@@ -87,7 +87,7 @@ function orderClause(filters: TaskFilters): SQL[] {
     createdAt: tasks.createdAt,
     updatedAt: tasks.updatedAt,
   }[filters.sort];
-  const samePriorityPersonFirst = filters.sort === "priority" ? [asc(creatorRank)] : [];
+  const samePriorityPersonFirst = personFirst && filters.sort === "priority" ? [asc(creatorRank)] : [];
   return [
     sql`${column} ${direction} nulls last`,
     ...samePriorityPersonFirst,
@@ -98,12 +98,16 @@ function orderClause(filters: TaskFilters): SQL[] {
 }
 
 /** Live tasks of one project or of every project in an agency, filtered and sorted in SQL. */
-export async function listTasks(scope: TaskScope, filters: TaskFilters): Promise<Task[]> {
+export async function listTasks(
+  scope: TaskScope,
+  filters: TaskFilters,
+  { personFirst }: { personFirst: boolean } = { personFirst: false },
+): Promise<Task[]> {
   return db
     .select()
     .from(tasks)
     .where(and(scopeCondition(scope), notDeleted, ...filterConditions(scope, filters)))
-    .orderBy(...orderClause(filters));
+    .orderBy(...orderClause(filters, personFirst));
 }
 
 export async function getTask(projectId: string, taskId: string, executor: Executor = db): Promise<Task | null> {

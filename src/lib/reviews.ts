@@ -33,6 +33,10 @@ export function reviewsVisibleTo(role: EffectiveRole | null | undefined): readon
   return role && role !== "client" ? reviewKinds : REVIEWS_BY_SETTER.person;
 }
 
+export function seesTaskCreator(role: EffectiveRole | null | undefined): boolean {
+  return reviewsVisibleTo(role).length === reviewKinds.length;
+}
+
 export function withVisibleReviews<T extends { reviewsPassed: readonly ReviewKind[]; createdVia?: TaskCreator | null }>(
   role: EffectiveRole | null | undefined,
   task: T,

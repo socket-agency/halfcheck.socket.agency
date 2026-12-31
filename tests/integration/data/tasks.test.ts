@@ -559,7 +559,8 @@ describe("who created a task", () => {
     const byPerson = await createTask(project.id, { priority: "high", createdVia: "person", position: 3000 });
     const urgentByAgent = await createTask(project.id, { priority: "urgent", createdVia: "agent", position: 4000 });
 
-    const sorted = await listTasks({ projectId: project.id }, { ...EMPTY_FILTERS, sort: "priority", order: "desc" });
+    const filters = { ...EMPTY_FILTERS, sort: "priority", order: "desc" } as const;
+    const sorted = await listTasks({ projectId: project.id }, filters, { personFirst: true });
     expect(sorted.map((task) => task.id)).toEqual([urgentByAgent.id, byPerson.id, unknown.id, byAgent.id]);
   });
 });

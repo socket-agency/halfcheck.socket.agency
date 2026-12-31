@@ -4,7 +4,7 @@ import { isDataError } from "@/lib/data/errors";
 import { createTask, listTasks } from "@/lib/data/tasks";
 import { dataErrorResponse, jsonError, parseJson } from "@/lib/http";
 import { allowedCreateStatus } from "@/lib/permissions";
-import { visibleReviewFilter, withVisibleReviews } from "@/lib/reviews";
+import { seesTaskCreator, visibleReviewFilter, withVisibleReviews } from "@/lib/reviews";
 import { createTaskSchema } from "@/lib/schemas/task";
 import { parseTaskFilters } from "@/lib/task-filters";
 
@@ -19,7 +19,11 @@ export async function GET(request: Request, { params }: Context) {
   const filters = parseTaskFilters(new URL(request.url).searchParams);
   const { reviewOwed, matchesNothing } = visibleReviewFilter(access.role, filters.reviewOwed);
   if (matchesNothing) return NextResponse.json({ tasks: [] });
-  const tasks = await listTasks({ projectId: access.project.id }, { ...filters, reviewOwed });
+  const tasks = await listTasks(
+    { projectId: access.project.id },
+    { ...filters, reviewOwed },
+    { personFirst: seesTaskCreator(access.role) },
+  );
   return NextResponse.json({ tasks: tasks.map((task) => withVisibleReviews(access.role, task)) });
 }
 

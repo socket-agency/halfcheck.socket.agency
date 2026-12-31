@@ -16,7 +16,7 @@ export async function GET(request: Request, { params }: Context) {
 
   const filters = parseTaskFilters(new URL(request.url).searchParams);
   const [tasks, projectRows] = await Promise.all([
-    listTasks({ agencyId: access.agency.id }, filters),
+    listTasks({ agencyId: access.agency.id }, filters, { personFirst: true }),
     db
       .select({ id: projects.id, name: projects.name, slug: projects.slug, status: projects.status })
       .from(projects)

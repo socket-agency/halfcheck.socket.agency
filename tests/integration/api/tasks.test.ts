@@ -194,4 +194,17 @@ describe("who created a task, over the REST routes", () => {
     const asMember = await getTask(jsonRequest("/x", { cookie: await cookieFor(ws.member) }), taskParams(ws, byAgent.id));
     expect((await asMember.json()).task.createdVia).toBe("agent");
   });
+
+  it("orders a client's list by priority without the creator, so that the order tells nothing about it", async () => {
+    const ws = await createWorkspace();
+    const byAgent = await seedTask(ws.project.id, { priority: "high", createdVia: "agent", position: 1000 });
+    const byPerson = await seedTask(ws.project.id, { priority: "high", createdVia: "person", position: 2000 });
+    const ids = async (user: Workspace["owner"]) => {
+      const response = await listTasks(jsonRequest("/x?sort=priority&order=desc", { cookie: await cookieFor(user) }), listParams(ws));
+      return (await response.json()).tasks.map((task: { id: string }) => task.id);
+    };
+
+    expect(await ids(ws.client)).toEqual([byAgent.id, byPerson.id]);
+    expect(await ids(ws.member)).toEqual([byPerson.id, byAgent.id]);
+  });
 });
