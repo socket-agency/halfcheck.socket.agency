@@ -1,8 +1,10 @@
+import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { after } from "next/server";
 import { UserProvider } from "@/components/user-provider";
 import { getCurrentUser } from "@/lib/auth";
 import { setLastActiveAgency } from "@/lib/data/agencies";
+import { isSidebarHidden, SIDEBAR_COOKIE } from "@/lib/sidebar-preference";
 import { getWorkspace } from "@/lib/workspace";
 import { WorkspaceProvider, type WorkspaceValue } from "./_components/workspace-provider";
 import { WorkspaceShell } from "./_components/workspace-shell";
@@ -14,7 +16,7 @@ export default async function AgencyLayout({
   children: React.ReactNode;
   params: Promise<{ agencySlug: string }>;
 }) {
-  const [user, { agencySlug }] = await Promise.all([getCurrentUser(), params]);
+  const [user, { agencySlug }, cookieStore] = await Promise.all([getCurrentUser(), params, cookies()]);
   if (!user) redirect("/login");
   const ws = await getWorkspace(user.id, agencySlug);
   if (!ws) notFound();
@@ -39,7 +41,9 @@ export default async function AgencyLayout({
   return (
     <UserProvider user={user}>
       <WorkspaceProvider value={value}>
-        <WorkspaceShell>{children}</WorkspaceShell>
+        <WorkspaceShell initialSidebarHidden={isSidebarHidden(cookieStore.get(SIDEBAR_COOKIE)?.value)}>
+          {children}
+        </WorkspaceShell>
       </WorkspaceProvider>
     </UserProvider>
   );

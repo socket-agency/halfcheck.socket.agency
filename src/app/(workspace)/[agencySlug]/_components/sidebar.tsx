@@ -6,12 +6,14 @@ import {
   BarChart3,
   KeyRound,
   ListChecks,
+  PanelLeftClose,
   Plus,
   Settings,
   Users,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { SignOutButton } from "@/components/sign-out-button";
 import { UserAvatar } from "@/components/user-avatar";
 import { useCurrentUser } from "@/components/user-provider";
@@ -121,7 +123,7 @@ function ProjectLink({
 }
 
 /** The agency navigation. Rendered in the fixed column on wide screens and inside a sheet on narrow ones. */
-export function Sidebar() {
+export function Sidebar({ onHide, hideHint }: { onHide?: () => void; hideHint?: string }) {
   const user = useCurrentUser();
   const { agency, role, projects } = useWorkspace();
   const staff = isAgencyStaff(role);
@@ -131,12 +133,24 @@ export function Sidebar() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="space-y-3 px-3 pt-4">
-        <Link
-          href="/"
-          className="inline-block rounded-md px-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-        >
-          <Wordmark className="text-base" />
-        </Link>
+        <div className="flex items-center justify-between gap-2">
+          <Link
+            href="/"
+            className="inline-block rounded-md px-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          >
+            <Wordmark className="text-base" />
+          </Link>
+          {onHide ? (
+            <Tooltip>
+              <TooltipTrigger
+                render={<Button variant="ghost" size="icon-sm" aria-label="Hide sidebar" onClick={onHide} />}
+              >
+                <PanelLeftClose />
+              </TooltipTrigger>
+              <TooltipContent side="right">{hideHint}</TooltipContent>
+            </Tooltip>
+          ) : null}
+        </div>
         <AgencySwitcher />
       </div>
 

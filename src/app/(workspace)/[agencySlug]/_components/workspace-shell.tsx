@@ -1,25 +1,65 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
-import { Menu, Sparkles } from "lucide-react";
+import { Menu, PanelLeftOpen, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Wordmark } from "@/components/wordmark";
+import { isSidebarShortcut, sidebarCookie } from "@/lib/sidebar-preference";
 import { ChatPanel } from "./chat/chat-panel";
 import { Sidebar } from "./sidebar";
 
+const SIDEBAR_SHORTCUT_LABEL = "Cmd/Ctrl+B";
+
 /** Fixed sidebar from `lg` up; a top bar with a slide-in sheet below that. */
-export function WorkspaceShell({ children }: { children: React.ReactNode }) {
+export function WorkspaceShell({
+  children,
+  initialSidebarHidden,
+}: {
+  children: React.ReactNode;
+  initialSidebarHidden: boolean;
+}) {
   // Keyed by path so the sheet remounts closed after every navigation.
   const pathname = usePathname();
   const [chatOpen, setChatOpen] = useState(false);
+  const [sidebarHidden, setSidebarHidden] = useState(initialSidebarHidden);
+
+  const toggleSidebar = useCallback(() => setSidebarHidden((hidden) => !hidden), []);
+
+  useEffect(() => {
+    document.cookie = sidebarCookie(sidebarHidden);
+  }, [sidebarHidden]);
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (!isSidebarShortcut(event)) return;
+      event.preventDefault();
+      toggleSidebar();
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [toggleSidebar]);
 
   return (
     <div className="flex h-dvh overflow-hidden">
-      <aside className="hidden w-60 shrink-0 border-r border-border bg-card lg:block">
-        <Sidebar />
-      </aside>
+      {sidebarHidden ? (
+        <div className="hidden w-11 shrink-0 justify-center border-r border-border bg-card pt-3 lg:flex">
+          <Tooltip>
+            <TooltipTrigger
+              render={<Button variant="ghost" size="icon-sm" aria-label="Show sidebar" onClick={toggleSidebar} />}
+            >
+              <PanelLeftOpen />
+            </TooltipTrigger>
+            <TooltipContent side="right">Show sidebar ({SIDEBAR_SHORTCUT_LABEL})</TooltipContent>
+          </Tooltip>
+        </div>
+      ) : (
+        <aside className="hidden w-60 shrink-0 border-r border-border bg-card lg:block">
+          <Sidebar onHide={toggleSidebar} hideHint={`Hide sidebar (${SIDEBAR_SHORTCUT_LABEL})`} />
+        </aside>
+      )}
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border bg-card px-3 lg:hidden">
