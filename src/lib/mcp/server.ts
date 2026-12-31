@@ -11,7 +11,7 @@ import { isDataError } from "@/lib/data/errors";
 import { listProjectPeople } from "@/lib/data/members";
 import { definedEntries } from "@/lib/data/shared";
 import { getBoardSummary } from "@/lib/data/summary";
-import { createTask, deleteTask, updateTask } from "@/lib/data/tasks";
+import { createTask, createTasks, deleteTask, updateTask } from "@/lib/data/tasks";
 import { allowedCreateStatus, canChangeStatus, canDeleteTask, canEditTask, filterClientUpdates, isAgencyStaff } from "@/lib/permissions";
 import { createCommentSchema } from "@/lib/schemas/comment";
 import { agentReviewsSchema, createTaskSchema, updateTaskSchema } from "@/lib/schemas/task";
@@ -22,6 +22,7 @@ import type { McpContext } from "./context";
 /** Files bigger than this are described rather than returned inline. */
 const MAX_INLINE_BYTES = 5 * 1024 * 1024;
 const MAX_UPLOAD_MEGABYTES_IN_ONE_REQUEST = 3;
+const MAX_TASKS_IN_ONE_CALL = 20;
 const MAX_UPLOAD_BYTES = MAX_UPLOAD_MEGABYTES_IN_ONE_REQUEST * 1024 * 1024;
 
 const ok = (data: unknown): CallToolResult => ({ content: [{ type: "text", text: JSON.stringify(data, null, 2) }] });
@@ -51,7 +52,7 @@ function registerReadTools(server: McpServer, ctx: McpContext) {
   defineTool(
     server,
     "list_tasks",
-    "List tasks, optionally filtered by project, status, priority, team, assignee, overdue, an owed review or text. A task in \"In Review\" lists the reviews that it still owes (human, opus, fable) as reviewsOwed",
+    "List tasks, optionally filtered by project, status, priority, team, assignee, overdue, an owed review or text. A task in \"In Review\" lists the reviews that it still owes (human, opus, fable) as reviewsOwed. createdVia says whether a person or an agent created the task (null when unknown); in a sort by priority a person's task comes before an agent's task of the same priority",
     {
       projectSlug: projectSlugField,
       status: z.enum(taskStatuses).optional(),
@@ -137,6 +138,27 @@ function registerContributionTools(server: McpServer, ctx: McpContext) {
     },
   );
 
+  defineTool(
+    server,
+    "create_tasks",
+    `Create up to ${MAX_TASKS_IN_ONE_CALL} tasks in one project in one call. Either all of them are created or none. They appear in the order given, the first task on top of its column` +
+      (ctx.role === "client" ? "; they go to the Backlog for the agency to review" : ""),
+    { projectSlug: projectSlugField, tasks: z.array(createTaskSchema).min(1).max(MAX_TASKS_IN_ONE_CALL) },
+    async ({ projectSlug, tasks: inputs }) => {
+      const project = projectFor(ctx, projectSlug);
+      if (isToolError(project)) return fail(project.error);
+      return guarded(async () => {
+        const created = await createTasks(
+          project.id,
+          inputs.map((input) => ({ ...input, status: allowedCreateStatus(project.role, input.status) })),
+          ctx.userId,
+          "agent",
+        );
+        return ok({ created: created.map((task) => ({ id: task.id, title: task.title, status: task.status, project: project.slug })) });
+      });
+    },
+  );
+
   defineTool(server, "add_comment", "Comment on a task", { taskId: taskIdField, ...createCommentSchema.shape }, async ({ taskId, body }) => {
     if (!(await reachableTask(ctx, taskId))) return fail(NOT_FOUND.error);
     const comment = await addComment(taskId, ctx.userId, body);
@@ -208,6 +230,7 @@ export function createMcpServer(ctx: McpContext): McpServer {
       instructions:
         `Task management for the agency "${ctx.agency.name}". ` +
         "Use list_projects to see projects and your role on each, list_tasks and get_task for tasks, " +
+        "create_task for one new task and create_tasks for several at once, " +
         "get_task_comments and get_task_attachments for related data, get_attachment_file to view an image inline. " +
         "Pass projectSlug when you belong to several projects.",
     },

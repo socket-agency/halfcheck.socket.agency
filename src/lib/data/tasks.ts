@@ -198,48 +198,73 @@ export async function createTask(
   actorId: string,
   createdVia: TaskCreator,
 ): Promise<Task> {
+  const [task] = await createTasks(projectId, [input], actorId, createdVia);
+  return task;
+}
+
+/** All or nothing. The tasks end up in the order given, the first task on top of its column. */
+export async function createTasks(
+  projectId: string,
+  inputs: readonly CreateTaskInput[],
+  actorId: string,
+  createdVia: TaskCreator,
+): Promise<Task[]> {
   const agencyId = await agencyIdOfProject(projectId);
   if (!agencyId) throw new DataError("not_found", "Project not found");
 
   return db.transaction(async (tx) => {
-    await assertProjectPerson(agencyId, projectId, input.assignedTo, tx);
-    await assertProjectPerson(agencyId, projectId, input.reviewerId, tx);
-    const team = input.team ?? (await deriveTeam(agencyId, projectId, input.assignedTo, tx));
-    const [task] = await tx
-      .insert(tasks)
-      .values({
-        projectId,
-        title: input.title,
-        description: input.description ?? null,
-        status: input.status,
-        priority: input.priority,
-        assignedTo: input.assignedTo ?? null,
-        reviewerId: input.reviewerId ?? null,
-        team,
-        dueDate: input.dueDate ?? null,
-        position: await topPosition(projectId, input.status, tx),
-        createdBy: actorId,
-        createdVia,
-      })
-      .returning();
-    await logTaskEvent(
-      {
-        taskId: task.id,
-        actorId,
-        type: "task_created",
-        newValue: {
-          title: task.title,
-          status: task.status,
-          priority: task.priority,
-          assignedTo: task.assignedTo,
-          team: task.team,
-          dueDate: task.dueDate,
-        },
-      },
-      tx,
-    );
-    return task;
+    const lastFirst = [...inputs].reverse();
+    const created: Task[] = [];
+    for (const input of lastFirst) created.push(await insertTask(agencyId, projectId, input, actorId, createdVia, tx));
+    return created.reverse();
   });
+}
+
+async function insertTask(
+  agencyId: string,
+  projectId: string,
+  input: CreateTaskInput,
+  actorId: string,
+  createdVia: TaskCreator,
+  tx: Executor,
+): Promise<Task> {
+  await assertProjectPerson(agencyId, projectId, input.assignedTo, tx);
+  await assertProjectPerson(agencyId, projectId, input.reviewerId, tx);
+  const team = input.team ?? (await deriveTeam(agencyId, projectId, input.assignedTo, tx));
+  const [task] = await tx
+    .insert(tasks)
+    .values({
+      projectId,
+      title: input.title,
+      description: input.description ?? null,
+      status: input.status,
+      priority: input.priority,
+      assignedTo: input.assignedTo ?? null,
+      reviewerId: input.reviewerId ?? null,
+      team,
+      dueDate: input.dueDate ?? null,
+      position: await topPosition(projectId, input.status, tx),
+      createdBy: actorId,
+      createdVia,
+    })
+    .returning();
+  await logTaskEvent(
+    {
+      taskId: task.id,
+      actorId,
+      type: "task_created",
+      newValue: {
+        title: task.title,
+        status: task.status,
+        priority: task.priority,
+        assignedTo: task.assignedTo,
+        team: task.team,
+        dueDate: task.dueDate,
+      },
+    },
+    tx,
+  );
+  return task;
 }
 
 export interface UpdateTaskOptions {

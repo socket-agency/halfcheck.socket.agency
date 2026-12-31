@@ -255,9 +255,10 @@ A key acts as the person who created it, with their current memberships; it stop
 | Tool | Description |
 |------|-------------|
 | `list_projects` | Projects you can see, with your role on each |
-| `list_tasks` | Tasks across your projects, filterable by project, status, priority, team, assignee, overdue or text |
+| `list_tasks` | Tasks across your projects, filterable by project, status, priority, team, assignee, overdue, an owed review or text; each task says whether a person or an agent created it (`createdVia`) |
 | `get_task` | Full task details with comment and attachment counts |
 | `create_task` | Create a task (clients: backlog only) |
+| `create_tasks` | Create up to 20 tasks in one project in one call: all of them or none, in the order given |
 | `update_task` | Update task fields within your role |
 | `delete_task` | Delete a task (staff and managers) |
 | `get_task_comments` / `add_comment` | Read and write comments |

@@ -74,7 +74,7 @@ describe("MCP server", () => {
     const owner = await names(ws.owner);
     expect(owner).toEqual(
       [
-        "list_projects", "list_members", "list_tasks", "get_task", "create_task", "update_task", "delete_task",
+        "list_projects", "list_members", "list_tasks", "get_task", "create_task", "create_tasks", "update_task", "delete_task",
         "get_task_comments", "add_comment", "get_task_attachments", "add_attachment", "get_attachment_file", "get_board_summary",
       ].sort(),
     );
@@ -130,6 +130,52 @@ describe("MCP server", () => {
     expect(json(await client.callTool({ name: "list_tasks", arguments: {} }))).toEqual([
       expect.objectContaining({ id: created.created.id, createdVia: "agent" }),
     ]);
+  });
+
+  it("creates several tasks in one call, in the order given, the first task on top", async () => {
+    const ws = await createWorkspace();
+    const client = await clientFor(ws, ws.owner);
+    const result = json(
+      await client.callTool({
+        name: "create_tasks",
+        arguments: { tasks: [{ title: "First", status: "todo" }, { title: "Second", status: "todo", priority: "high" }, { title: "Third", status: "todo" }] },
+      }),
+    );
+    expect(result.created.map((task: { title: string }) => task.title)).toEqual(["First", "Second", "Third"]);
+    expect(result.created[1]).toMatchObject({ status: "todo", project: ws.project.slug });
+
+    const listed = json(await client.callTool({ name: "list_tasks", arguments: { status: "todo" } }));
+    expect(listed.map((task: { title: string }) => task.title)).toEqual(["First", "Second", "Third"]);
+    expect(listed.every((task: { createdVia: string }) => task.createdVia === "agent")).toBe(true);
+  });
+
+  it("creates none of the tasks when one of them cannot be created", async () => {
+    const ws = await createWorkspace();
+    const client = await clientFor(ws, ws.owner);
+    const result = await client.callTool({
+      name: "create_tasks",
+      arguments: { tasks: [{ title: "Fine" }, { title: "Assigned to a stranger", assignedTo: ws.outsider.id }] },
+    });
+    expect(result.isError).toBe(true);
+    expect(json(await client.callTool({ name: "list_tasks", arguments: {} }))).toEqual([]);
+  });
+
+  it("refuses an empty list and more than twenty tasks in one call", async () => {
+    const ws = await createWorkspace();
+    const client = await clientFor(ws, ws.owner);
+    const tooMany = Array.from({ length: 21 }, (_, index) => ({ title: `Task ${index}` }));
+    expect((await client.callTool({ name: "create_tasks", arguments: { tasks: tooMany } })).isError).toBe(true);
+    expect((await client.callTool({ name: "create_tasks", arguments: { tasks: [] } })).isError).toBe(true);
+    expect(json(await client.callTool({ name: "list_tasks", arguments: {} }))).toEqual([]);
+  });
+
+  it("puts every task that a client creates in one call into the backlog", async () => {
+    const ws = await createWorkspace();
+    const client = await clientFor(ws, ws.client);
+    const result = json(
+      await client.callTool({ name: "create_tasks", arguments: { tasks: [{ title: "One", status: "done" }, { title: "Two", status: "todo" }] } }),
+    );
+    expect(result.created.map((task: { status: string }) => task.status)).toEqual(["backlog", "backlog"]);
   });
 
   it("keeps clients in the backlog and away from other projects", async () => {
