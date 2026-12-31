@@ -34,6 +34,8 @@ import {
   type TaskFilters,
 } from "@/lib/task-filters";
 import { taskStatuses, type Task, type TaskStatus } from "@/lib/types";
+import { useColumnSorts } from "@/hooks/use-column-sorts";
+import { sortColumn } from "@/lib/column-sort";
 import { Column } from "./column";
 import { useProject } from "./project-provider";
 import { TaskCard } from "./task-card";
@@ -74,6 +76,7 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [overStatus, setOverStatus] = useState<TaskStatus | null>(null);
   const draggable = canReorder(role);
+  const { sorts, setSort } = useColumnSorts(project.id);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -83,9 +86,9 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
   const byStatus = useMemo(() => {
     const groups = new Map<TaskStatus, Task[]>(taskStatuses.map((status) => [status, []]));
     for (const task of visibleTasks) groups.get(task.status)?.push(task);
-    for (const list of groups.values()) list.sort((a, b) => a.position - b.position);
+    for (const status of taskStatuses) groups.set(status, sortColumn(groups.get(status) ?? [], sorts[status] ?? "manual"));
     return groups;
-  }, [visibleTasks]);
+  }, [visibleTasks, sorts]);
 
   /** Filters live in the URL so they survive reloads and can be shared. */
   function setFilters(next: TaskFilters) {
@@ -114,6 +117,11 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
     const task = tasks.find((candidate) => candidate.id === taskId);
     const target = targetOf(event.over);
     if (!task || !target) return;
+
+    if (sorts[target.status]) {
+      if (task.status !== target.status) await setTaskStatus(taskId, target.status).catch(reportMoveFailure);
+      return;
+    }
 
     const move = computeMove({
       taskId,
@@ -259,6 +267,8 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
                 key={status}
                 status={status}
                 tasks={byStatus.get(status) ?? []}
+                sort={sorts[status] ?? "manual"}
+                onSortChange={(sort) => setSort(status, sort)}
                 onOpen={openTask}
                 onMoveNext={draggable ? (taskId) => void handleMoveNext(taskId) : undefined}
                 onToggleHumanReview={

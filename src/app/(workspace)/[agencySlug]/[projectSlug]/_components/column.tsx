@@ -3,8 +3,18 @@
 import { useDroppable } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { GripVertical } from "lucide-react";
+import { ArrowDownWideNarrow, ChevronDown, GripVertical } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { usePrefersReducedMotion } from "@/hooks/use-prefers-reduced-motion";
+import { columnSortLabels, columnSorts, type ColumnSort } from "@/lib/column-sort";
 import { statusColors, statusLabels } from "@/lib/task-config";
 import type { Task, TaskStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -70,6 +80,8 @@ function SortableCard({
 export function Column({
   status,
   tasks,
+  sort,
+  onSortChange,
   onOpen,
   onMoveNext,
   onToggleHumanReview,
@@ -79,6 +91,8 @@ export function Column({
 }: {
   status: TaskStatus;
   tasks: Task[];
+  sort: ColumnSort;
+  onSortChange: (sort: ColumnSort) => void;
   onOpen: (taskId: string) => void;
   onMoveNext?: (taskId: string) => void;
   onToggleHumanReview?: (taskId: string, passed: boolean) => void;
@@ -90,13 +104,52 @@ export function Column({
   const headingId = `column-${status}`;
   return (
     <section aria-labelledby={headingId} className="flex w-72 shrink-0 flex-col">
-      <h2 id={headingId} className="mb-3 flex items-center gap-2 rounded-lg bg-card px-3 py-2 text-sm font-medium">
-        <span aria-hidden className="size-2 rounded-full" style={{ backgroundColor: statusColors[status] }} />
-        {statusLabels[status]}
+      <div className="mb-3 flex items-center gap-2 rounded-lg bg-card py-1 pr-3 pl-1 text-sm font-medium">
+        <DropdownMenu>
+          <h2 className="min-w-0">
+            <DropdownMenuTrigger
+              aria-label={`${statusLabels[status]}: order of the cards, ${columnSortLabels[sort]}`}
+              className="group/sort flex min-w-0 items-center gap-2 rounded-md px-2 py-1 outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:bg-accent"
+            >
+              <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: statusColors[status] }} />
+              <span id={headingId} className="truncate">
+                {statusLabels[status]}
+              </span>
+              {sort === "manual" ? (
+                <ChevronDown
+                  aria-hidden
+                  className="size-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover/sort:opacity-100 group-focus-visible/sort:opacity-100 group-data-popup-open/sort:opacity-100 [@media(hover:none)]:opacity-100"
+                />
+              ) : (
+                <span className="flex shrink-0 items-center gap-1 text-xs font-normal text-muted-foreground">
+                  <ArrowDownWideNarrow aria-hidden className="size-3.5" />
+                  {columnSortLabels[sort]}
+                </span>
+              )}
+            </DropdownMenuTrigger>
+          </h2>
+          <DropdownMenuContent align="start" className="min-w-52">
+            <DropdownMenuGroup>
+              <DropdownMenuLabel>Order of the cards</DropdownMenuLabel>
+              <DropdownMenuRadioGroup value={sort} onValueChange={(value) => onSortChange(value as ColumnSort)}>
+                {columnSorts.map((option) => (
+                  <DropdownMenuRadioItem key={option} value={option}>
+                    {columnSortLabels[option]}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuGroup>
+            <p className="max-w-52 px-2 pt-1 pb-1.5 text-xs text-muted-foreground">
+              {sort === "manual"
+                ? "Drag cards to arrange them. Another order only changes what you see in this browser."
+                : "A card dropped here takes its place by this order. Choose Manual order to arrange cards by hand."}
+            </p>
+          </DropdownMenuContent>
+        </DropdownMenu>
         <span className="ml-auto rounded-full bg-accent px-2 py-0.5 text-xs tabular-nums text-muted-foreground">
           {tasks.length}
         </span>
-      </h2>
+      </div>
       <ul
         ref={setNodeRef}
         className={cn(
