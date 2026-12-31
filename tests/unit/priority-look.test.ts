@@ -9,15 +9,17 @@ import type { TaskPriority } from "@/lib/types";
 const badge = (priority: TaskPriority) => renderToStaticMarkup(createElement(PriorityBadge, { priority }));
 
 describe("priorityCardClasses", () => {
-  it("gives an urgent card a wash and a border in the priority color", () => {
+  it("gives an urgent card a wash and a border in the priority color, stronger on hover", () => {
     const classes = priorityCardClasses("urgent").split(" ");
     expect(classes).toContain("border-(--priority)/55");
+    expect(classes).toContain("hover:border-(--priority)/80");
     expect(classes).toContain("bg-[color-mix(in_srgb,var(--priority)_9%,var(--card))]");
   });
 
-  it("gives a high card a fainter border in the priority color and no wash", () => {
+  it("gives a high card a fainter border in the priority color, stronger on hover, and no wash", () => {
     const classes = priorityCardClasses("high").split(" ");
     expect(classes).toContain("border-(--priority)/40");
+    expect(classes).toContain("hover:border-(--priority)/65");
     expect(classes.some((name) => name.startsWith("bg-"))).toBe(false);
   });
 
@@ -29,7 +31,7 @@ describe("priorityCardClasses", () => {
 
   it("draws every card with an even border, never a thicker edge on one side", () => {
     for (const priority of ["urgent", "high", "medium", "low"] as const) {
-      expect(priorityCardClasses(priority)).not.toMatch(/border-[trbl]-/);
+      expect(priorityCardClasses(priority)).not.toMatch(/border-[trblxyse](-|\s|$)/);
     }
   });
 });
