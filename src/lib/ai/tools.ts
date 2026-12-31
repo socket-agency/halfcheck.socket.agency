@@ -118,7 +118,7 @@ function writeTools(ctx: ChatContext) {
     }),
 
     generateReport: tool({
-      description: "A progress report: done, in progress, overdue and upcoming tasks",
+      description: "A progress report: done, approved but not live yet (To Deploy), in progress, overdue and upcoming tasks",
       inputSchema: z.object({ projectSlug: projectSlugField, format: z.enum(["brief", "detailed"]).default("brief") }),
       execute: async ({ projectSlug, format }) => {
         const all = await collectTasks(ctx, projectSlug, {});
@@ -126,14 +126,15 @@ function writeTools(ctx: ChatContext) {
         const day = today();
         const done = all.filter((t) => t.status === "done");
         const inProgress = all.filter((t) => t.status === "in_progress" || t.status === "in_review");
+        const toDeploy = all.filter((t) => t.status === "to_deploy");
         const overdue = all.filter((t) => t.dueDate !== null && t.dueDate < day && t.status !== "done");
         const upcoming = all.filter((t) => t.dueDate !== null && t.dueDate >= day && t.status !== "done");
         const completionRate = all.length ? `${Math.round((done.length / all.length) * 100)}%` : "0%";
         if (format === "brief") {
-          return { total: all.length, completed: done.length, inProgress: inProgress.length, overdue: overdue.length, completionRate };
+          return { total: all.length, completed: done.length, toDeploy: toDeploy.length, inProgress: inProgress.length, overdue: overdue.length, completionRate };
         }
         const brief = (list: Task[]) => list.map((t) => summarizeTask(ctx, t));
-        return { total: all.length, completionRate, completed: brief(done), inProgress: brief(inProgress), overdue: brief(overdue), upcoming: brief(upcoming) };
+        return { total: all.length, completionRate, completed: brief(done), toDeploy: brief(toDeploy), inProgress: brief(inProgress), overdue: brief(overdue), upcoming: brief(upcoming) };
       },
     }),
   };

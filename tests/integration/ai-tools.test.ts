@@ -36,3 +36,28 @@ describe("the assistant and the review checks", () => {
     expect(await run(asMember.listTasks, { reviewOwed: "fable" })).toEqual([expect.objectContaining({ id: task.id, reviewsOwed: ["fable"] })]);
   });
 });
+
+describe("the assistant and work that is approved but not live", () => {
+  it("counts and lists tasks in To Deploy in the progress report, each with its reason", async () => {
+    const ws = await createWorkspace();
+    await createTask(ws.project.id, { status: "done" });
+    await createTask(ws.project.id, { status: "in_progress" });
+    const waiting = await createTask(ws.project.id, { status: "to_deploy", deployNote: "Ships with the next release" });
+
+    const tools = getTools(contextFor(ws, ws.owner, "owner"));
+    expect(await run(tools.generateReport, { format: "brief" })).toMatchObject({ total: 3, completed: 1, inProgress: 1, toDeploy: 1 });
+    expect(await run(tools.generateReport, { format: "detailed" })).toMatchObject({
+      toDeploy: [expect.objectContaining({ id: waiting.id, deployNote: "Ships with the next release" })],
+    });
+  });
+
+  it("gives the reason with each task in To Deploy that it lists", async () => {
+    const ws = await createWorkspace();
+    const waiting = await createTask(ws.project.id, { status: "to_deploy", deployNote: "Ships with the next release" });
+
+    const tools = getTools(contextFor(ws, ws.owner, "owner"));
+    expect(await run(tools.listTasks, { status: "to_deploy" })).toEqual([
+      expect.objectContaining({ id: waiting.id, deployNote: "Ships with the next release" }),
+    ]);
+  });
+});

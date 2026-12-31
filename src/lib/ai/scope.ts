@@ -55,6 +55,7 @@ export function summarizeTask(ctx: ChatContext, task: Task) {
     reviewerId: task.reviewerId,
     dueDate: task.dueDate,
     ...(task.status === REVIEW_STATUS ? { reviewsOwed: reviewsOwed(task).filter((kind) => visible.includes(kind)) } : {}),
+    ...(task.status === "to_deploy" ? { deployNote: task.deployNote } : {}),
   };
 }
 
