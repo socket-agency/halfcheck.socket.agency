@@ -60,3 +60,17 @@ export function isReviewEventVisibleTo(
   const review = (event.newValue as { review?: ReviewKind } | null)?.review;
   return review !== undefined && reviewsVisibleTo(role).includes(review);
 }
+
+export function reviewEventsVisibleTo<E extends { type: string; newValue: unknown; metadata: unknown }>(
+  role: EffectiveRole | null | undefined,
+  events: E[],
+): E[] {
+  const seesChannel = reviewsVisibleTo(role).length === reviewKinds.length;
+  return events
+    .filter((event) => isReviewEventVisibleTo(role, event))
+    .map((event) => {
+      if (seesChannel || event.type !== "review_changed" || !event.metadata) return event;
+      const rest = Object.entries(event.metadata as Record<string, unknown>).filter(([key]) => key !== "via");
+      return { ...event, metadata: rest.length ? Object.fromEntries(rest) : null };
+    });
+}

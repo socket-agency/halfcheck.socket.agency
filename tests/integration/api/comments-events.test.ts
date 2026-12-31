@@ -99,6 +99,19 @@ describe("GET /api/[agencySlug]/[projectSlug]/tasks/[id]/events", () => {
     expect(await reviewsIn(ws.member)).toEqual(["fable", "human"]);
   });
 
+  it("does not tell a client that a human review was marked through an agent", async () => {
+    const ws = await createWorkspace();
+    const task = await seedTask(ws.project.id, { status: "in_review" });
+    await updateTask(ws.project.id, task.id, { reviews: { human: true } }, ws.owner.id, { reviewsBy: "agent" });
+    const humanReviewFor = async (user: typeof ws.owner) => {
+      const response = await listEvents(jsonRequest("/x", { cookie: await cookieFor(user) }), taskParams(ws, task.id));
+      return ((await response.json()).events as Array<{ type: string; metadata: unknown }>).find((event) => event.type === "review_changed");
+    };
+
+    expect((await humanReviewFor(ws.client))?.metadata).toBeNull();
+    expect((await humanReviewFor(ws.member))?.metadata).toEqual({ via: "agent" });
+  });
+
   it("is not available for deleted tasks or to strangers", async () => {
     const ws = await createWorkspace();
     const gone = await seedTask(ws.project.id, { isDeleted: true });
