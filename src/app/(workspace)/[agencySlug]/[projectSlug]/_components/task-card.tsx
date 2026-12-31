@@ -4,11 +4,11 @@ import type { CSSProperties, ReactNode } from "react";
 import { ArrowRight } from "lucide-react";
 import { UserAvatar } from "@/components/user-avatar";
 import { formatDueDate, isOverdue } from "@/lib/dates";
+import { reviewsVisibleTo } from "@/lib/reviews";
 import { nextStatus, priorityColors, priorityLabels, statusColors, statusLabels, teamColors, teamLabels } from "@/lib/task-config";
 import type { Task } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useProject } from "./project-provider";
-import { reviewsVisibleTo } from "@/lib/reviews";
 import { ReviewChecks } from "./review-marks";
 
 export function TaskCard({
@@ -37,7 +37,7 @@ export function TaskCard({
   return (
     <div
       className={cn(
-        "group relative rounded-lg border border-border bg-card transition-colors hover:border-foreground/15 has-[button:focus-visible]:border-ring/60",
+        "group relative rounded-lg border border-border bg-card transition-colors hover:border-foreground/15 has-[button:focus-visible]:border-ring/60 has-[[data-open-task]:focus-visible]:ring-3 has-[[data-open-task]:focus-visible]:ring-ring/50",
         task.status === "done" && "opacity-60",
         dragging && "opacity-50 shadow-lg shadow-black/40",
       )}
@@ -45,9 +45,10 @@ export function TaskCard({
     >
       <button
         type="button"
+        data-open-task
         onClick={() => onOpen(task.id)}
         className={cn(
-          "block w-full rounded-lg p-3 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+          "block w-full rounded-lg p-3 text-left outline-none",
           handle && "pr-8",
           inReview && "pb-2",
         )}
