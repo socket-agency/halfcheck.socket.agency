@@ -5,8 +5,9 @@ import { ArrowRight } from "lucide-react";
 import { PriorityBadge } from "@/components/priority-badge";
 import { UserAvatar } from "@/components/user-avatar";
 import { formatDueDate, isOverdue } from "@/lib/dates";
+import { priorityCardClasses } from "@/lib/priority-card";
 import { reviewsVisibleTo } from "@/lib/reviews";
-import { nextStatus, priorityColors, priorityEmphasis, statusColors, statusLabels, teamColors, teamLabels } from "@/lib/task-config";
+import { nextStatus, priorityColors, statusColors, statusLabels, teamColors, teamLabels } from "@/lib/task-config";
 import type { Task } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useProject } from "./project-provider";
@@ -34,18 +35,12 @@ export function TaskCard({
   const due = formatDueDate(task.dueDate);
   const overdue = isOverdue(task.dueDate, task.status);
   const next = onMoveNext ? nextStatus(task.status) : null;
-  const emphasis = priorityEmphasis[task.priority];
 
   return (
     <div
       className={cn(
         "group relative rounded-lg border border-border bg-card transition-colors hover:border-foreground/15 has-[button:focus-visible]:border-ring/60 has-[[data-open-task]:focus-visible]:ring-3 has-[[data-open-task]:focus-visible]:ring-ring/50",
-        emphasis === "quiet" && "border-l-3",
-        emphasis !== "quiet" &&
-          "border-l-(--priority) hover:border-l-(--priority) has-[button:focus-visible]:border-l-(--priority)",
-        emphasis === "tinted" && "border-l-5",
-        emphasis === "solid" &&
-          "border-l-3 border-(--priority)/55 bg-[color-mix(in_srgb,var(--priority)_9%,var(--card))] hover:border-(--priority)/80",
+        priorityCardClasses(task.priority),
         task.status === "done" && "opacity-60",
         dragging && "opacity-50 shadow-lg shadow-black/40",
       )}

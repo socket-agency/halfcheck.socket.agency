@@ -20,20 +20,21 @@ export function PriorityBadge({ priority, className }: { priority: TaskPriority;
 
   return (
     <span
-      data-priority={priority}
       className={cn(
         "inline-flex shrink-0 items-center gap-0.5 rounded px-1.5 py-0.5 text-[11px] font-medium",
         Icon && "pl-1",
-        solid && "font-semibold text-background",
+        solid && "font-semibold",
         className,
       )}
       style={
         solid
-          ? { backgroundColor: color }
-          : { color, backgroundColor: `${color}${emphasis === "tinted" ? RAISED_TINT_ALPHA : TINT_ALPHA}` }
+          ? { color: "var(--background)", backgroundColor: color }
+          : emphasis === "tinted"
+            ? { color, backgroundColor: `${color}${RAISED_TINT_ALPHA}` }
+            : { color: "var(--muted-foreground)", backgroundColor: `${color}${TINT_ALPHA}` }
       }
     >
-      {Icon ? <Icon aria-hidden className="size-3" strokeWidth={2.5} /> : null}
+      {Icon ? <Icon aria-hidden className="size-3" strokeWidth={2.5} style={{ color: "inherit" }} /> : null}
       {priorityLabels[priority]}
     </span>
   );
