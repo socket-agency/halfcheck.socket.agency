@@ -512,17 +512,22 @@ describe("MCP server", () => {
       expect(json(refused).error).toMatch(/^Only an agency owner or a manager of the project can add a /);
     });
 
-    it("refuses a contributor and a client", async () => {
+    it("is offered only to a person who manages at least one project", async () => {
       const ws = await createWorkspace();
       const contributor = await createUser({ name: "Contributor" });
       await addProjectMember(ws.project.id, contributor.id, "contributor");
-      for (const user of [contributor, ws.client]) {
+      const managed = await createProject(ws.agency.id);
+      const manager = await createUser({ name: "Manager of one project" });
+      await addProjectMember(ws.project.id, manager.id, "client");
+      await addProjectMember(managed.id, manager.id, "manager");
+      const offers = async (user: Workspace["owner"]) => {
         const client = await clientFor(ws, user);
-        const refused = await client.callTool({ name: tool, arguments: { name } });
-        expect(refused.isError).toBe(true);
-        expect(json(refused).error).toMatch(/^Only an agency owner or a manager of the project can add a /);
-        expect(json(await client.callTool({ name: lister, arguments: {} }))).toEqual([]);
-      }
+        const names = (await client.listTools()).tools.map((candidate) => candidate.name);
+        expect(names).toContain(lister);
+        return { listed: names.includes(tool), mentioned: client.getInstructions()?.includes(tool) };
+      };
+      for (const user of [ws.member, contributor, ws.client]) expect(await offers(user)).toEqual({ listed: false, mentioned: false });
+      for (const user of [ws.owner, manager]) expect(await offers(user)).toEqual({ listed: true, mentioned: true });
     });
 
     it("finds the only project by default, a renamed project by its former slug, and no project of another agency", async () => {

@@ -233,7 +233,7 @@ function registerContributionTools(server: McpServer, ctx: McpContext) {
   });
 }
 
-function registerStructureTools(server: McpServer, ctx: McpContext) {
+function registerRepositoryTool(server: McpServer, ctx: McpContext) {
   defineTool(
     server,
     "create_repository",
@@ -251,7 +251,9 @@ function registerStructureTools(server: McpServer, ctx: McpContext) {
       });
     },
   );
+}
 
+function registerFeatureTool(server: McpServer, ctx: McpContext) {
   defineTool(
     server,
     "create_feature",
@@ -298,6 +300,8 @@ function registerDeleteTool(server: McpServer, ctx: McpContext) {
 
 /** One server per request, bound to the caller: tools are offered by role and re-check rights per project. */
 export function createMcpServer(ctx: McpContext): McpServer {
+  const addsRepositories = ctx.projects.some(({ role }) => canManageRepositories(role));
+  const addsFeatures = ctx.projects.some(({ role }) => canManageFeatures(role));
   const server = new McpServer(
     { name: PRODUCT_ID, version: "2.0.0" },
     {
@@ -305,15 +309,18 @@ export function createMcpServer(ctx: McpContext): McpServer {
         `Task management for the agency "${ctx.agency.name}". ` +
         "Use list_projects to see projects and your role on each, list_tasks and get_task for tasks, " +
         "create_task for one new task and create_tasks for several at once, " +
-        "list_repositories for the git repositories of a project (set repositoryId on a task that is about one of them), create_repository to add a repository that the list does not have, " +
-        "list_features for the features of a project, which group tasks across its repositories (set featureId on a task that is part of one of them), create_feature to add a feature when none of them names the work, " +
+        "list_repositories for the git repositories of a project (set repositoryId on a task that is about one of them), " +
+        (addsRepositories ? "create_repository to add a repository that the list does not have, " : "") +
+        "list_features for the features of a project, which group tasks across its repositories (set featureId on a task that is part of one of them), " +
+        (addsFeatures ? "create_feature to add a feature when none of them names the work, " : "") +
         "get_task_comments and get_task_attachments for related data, get_attachment_file to view an image inline. " +
         "Pass projectSlug when you belong to several projects.",
     },
   );
   registerReadTools(server, ctx);
   registerContributionTools(server, ctx);
-  registerStructureTools(server, ctx);
+  if (addsRepositories) registerRepositoryTool(server, ctx);
+  if (addsFeatures) registerFeatureTool(server, ctx);
   if (canChangeStatus(ctx.role)) registerWriteTools(server, ctx);
   if (canDeleteTask(ctx.role)) registerDeleteTool(server, ctx);
   return server;
