@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createRedisFeed } from "@/lib/change-feed/redis";
 
-const change = { projectId: "p1", userId: null };
+const change = { kind: "task" as const, projectId: "p1", userId: null };
 
 describe("the change feed over the REST protocol of the store", () => {
   let server: Server;

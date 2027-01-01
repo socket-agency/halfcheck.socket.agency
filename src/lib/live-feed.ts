@@ -1,4 +1,7 @@
-export type LiveSignal = "connected" | "disconnected" | { changedProjectId: string | null };
+import type { Change } from "@/lib/change-feed";
+
+export type LiveChange = Pick<Change, "kind" | "projectId">;
+export type LiveSignal = "connected" | "disconnected" | LiveChange;
 
 export function createLiveFeed() {
   let connected = false;
@@ -19,8 +22,8 @@ export function createLiveFeed() {
       connected = false;
       tell("disconnected");
     },
-    changed(projectId: string | null) {
-      tell({ changedProjectId: projectId });
+    changed(change: LiveChange) {
+      tell(change);
     },
     listen(listener: (signal: LiveSignal) => void): () => void {
       listeners.add(listener);

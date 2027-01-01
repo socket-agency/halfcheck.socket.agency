@@ -1,4 +1,4 @@
-import type { LiveFeed } from "@/lib/live-feed";
+import type { LiveChange, LiveFeed } from "@/lib/live-feed";
 import { ACTION_EVENTS, LISTEN_BEFORE_THE_PAGE, STOP_AFTER_MS } from "@/lib/live-refresh";
 
 export const RETRY_REFUSED_MS = 60_000;
@@ -36,8 +36,7 @@ export function startLiveConnection(
     for (const name of ["open", "ping", "changed"]) opened.addEventListener(name, () => (heardAt = Date.now()));
     opened.addEventListener("open", () => feed.connected());
     opened.addEventListener("changed", (event) => {
-      const { projectId } = JSON.parse((event as MessageEvent<string>).data) as { projectId: string | null };
-      feed.changed(projectId);
+      feed.changed(JSON.parse((event as MessageEvent<string>).data) as LiveChange);
     });
     opened.addEventListener("error", () => {
       feed.disconnected();

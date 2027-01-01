@@ -3,7 +3,7 @@ import { createMemoryFeed } from "./memory";
 import { createRedisFeed } from "./redis";
 import type { ChangeFeed } from "./types";
 
-export type { Change, ChangeFeed } from "./types";
+export type { Change, ChangeFeed, ChangeKind } from "./types";
 
 const sharedByAllRoutes = globalThis as typeof globalThis & { halfcheckMemoryFeed?: ChangeFeed };
 

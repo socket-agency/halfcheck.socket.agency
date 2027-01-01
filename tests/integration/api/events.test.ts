@@ -4,6 +4,7 @@ import { changeFeed } from "@/lib/change-feed";
 import { HEARTBEAT_MS, STREAM_LIFETIME_MS } from "@/lib/change-stream";
 import { SILENCE_MS } from "@/lib/live-connection";
 import { addProjectMember, removeProjectMember } from "@/lib/data/members";
+import { updateProject } from "@/lib/data/projects";
 import { createTasks } from "@/lib/data/tasks";
 import type { User } from "@/db/schema";
 import { createTaskSchema } from "@/lib/schemas/task";
@@ -14,7 +15,7 @@ import { cookieFor } from "../../helpers/session";
 type Workspace = Awaited<ReturnType<typeof createWorkspace>>;
 
 const params = (ws: Workspace) => ({ params: Promise.resolve({ agencySlug: ws.agency.slug }) });
-const everyone = { projectId: null, userId: null };
+const everyone = { kind: "structure" as const, projectId: null, userId: null };
 const open: AbortController[] = [];
 
 async function connect(ws: Workspace, user: User) {
@@ -49,7 +50,7 @@ describe("GET /api/[agencySlug]/events", () => {
     expect(response.headers.get("cache-control")).toContain("no-transform");
     await addTask(other.id, ws.owner.id);
     await vi.waitFor(() => expect(ticks()).toEqual([other.id]));
-    expect(seen.text).toContain(`event: changed\ndata: {"projectId":"${other.id}"}\n\n`);
+    expect(seen.text).toContain(`event: changed\ndata: {"kind":"task","projectId":"${other.id}"}\n\n`);
   });
 
   it("never names a project that the caller may not see", async () => {
@@ -61,6 +62,13 @@ describe("GET /api/[agencySlug]/events", () => {
     await addTask(ws.project.id, ws.owner.id);
     await vi.waitFor(() => expect(ticks()).toEqual([ws.project.id]));
     expect(seen.text).not.toContain(hidden.id);
+  });
+
+  it("says whether a task or the structure of the agency changed", async () => {
+    const ws = await createWorkspace();
+    const { seen } = await connect(ws, ws.client);
+    await updateProject(ws.project.id, { name: "Renamed" });
+    await vi.waitFor(() => expect(seen.text).toContain(`data: {"kind":"structure","projectId":"${ws.project.id}"}\n\n`));
   });
 
   it("does not hear about another agency", async () => {
@@ -105,7 +113,7 @@ describe("GET /api/[agencySlug]/events", () => {
   it("does not miss a change that arrives while the access is being read", async () => {
     const ws = await createWorkspace();
     vi.mocked(changeFeed.subscribe).mockImplementationOnce(async (_, onChange) => {
-      onChange({ projectId: ws.project.id, userId: null });
+      onChange({ kind: "task", projectId: ws.project.id, userId: null });
       return () => undefined;
     });
     const { ticks } = await connect(ws, ws.client);

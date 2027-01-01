@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RETRY_REFUSED_MS, SILENCE_MS, startLiveConnection } from "@/lib/live-connection";
-import { createLiveFeed, type LiveSignal } from "@/lib/live-feed";
+import { createLiveFeed, type LiveChange, type LiveSignal } from "@/lib/live-feed";
 import { STOP_AFTER_MS } from "@/lib/live-refresh";
 
 const MINUTE = 60_000;
+const taskChanged: LiveChange = { kind: "task", projectId: "p1" };
+const agencyChanged: LiveChange = { kind: "structure", projectId: null };
 const [CONNECTING, OPEN, CLOSED] = [0, 1, 2];
 
 class FakeDocument extends EventTarget {
@@ -33,8 +35,8 @@ class FakeSource extends EventTarget {
   ping() {
     this.dispatchEvent(new MessageEvent("ping", { data: "{}" }));
   }
-  tick(projectId: string | null) {
-    this.dispatchEvent(new MessageEvent("changed", { data: JSON.stringify({ projectId }) }));
+  tick(change: LiveChange) {
+    this.dispatchEvent(new MessageEvent("changed", { data: JSON.stringify(change) }));
   }
 }
 
@@ -69,9 +71,9 @@ describe("startLiveConnection", () => {
     expect(latest().url).toBe("/events");
     expect(signals).toEqual([]);
     latest().answer();
-    latest().tick("p1");
-    latest().tick(null);
-    expect(signals).toEqual(["connected", { changedProjectId: "p1" }, { changedProjectId: null }]);
+    latest().tick(taskChanged);
+    latest().tick(agencyChanged);
+    expect(signals).toEqual(["connected", taskChanged, agencyChanged]);
   });
 
   it("leaves it to the browser to connect again after a stream that ended", () => {
@@ -144,7 +146,7 @@ describe("startLiveConnection", () => {
 
   it.each<[string, (source: FakeSource) => void]>([
     ["a ping", (source) => source.ping()],
-    ["a change", (source) => source.tick("p1")],
+    ["a change", (source) => source.tick(taskChanged)],
   ])("keeps a connection that brings %s now and then", (_, bring) => {
     latest().answer();
     for (let times = 0; times < 5; times += 1) {

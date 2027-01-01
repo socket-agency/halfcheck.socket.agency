@@ -46,11 +46,11 @@ export function changeStream(viewer: Viewer, { signal, onClose }: { signal: Abor
     cancel: release,
   });
 
-  function receive({ projectId, userId }: Change) {
+  function receive({ kind, projectId, userId }: Change) {
     if (userId === viewer.userId) return end();
     const concernsEveryone = projectId === null && userId === null;
     if (concernsEveryone || (projectId !== null && viewer.seesProject(projectId))) {
-      send(`event: changed\ndata: ${JSON.stringify({ projectId })}\n\n`);
+      send(`event: changed\ndata: ${JSON.stringify({ kind, projectId })}\n\n`);
     }
   }
 

@@ -81,7 +81,7 @@ export async function createRepository(projectId: string, input: CreateRepositor
       .returning();
     return repository;
   });
-  announceProject(projectId);
+  announceProject(projectId, "structure");
   return created;
 }
 
@@ -100,7 +100,7 @@ export async function updateRepository(
     if (!repository) throw notFound();
     return repository;
   });
-  announceProject(projectId);
+  announceProject(projectId, "structure");
   return updated;
 }
 
@@ -110,7 +110,7 @@ export async function deleteRepository(projectId: string, repositoryId: string):
     .where(inProject(projectId, repositoryId))
     .returning({ id: repositories.id });
   if (!deleted) throw notFound();
-  announceProject(projectId);
+  announceProject(projectId, "structure");
 }
 
 export async function assertProjectRepository(

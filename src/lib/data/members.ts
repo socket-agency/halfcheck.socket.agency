@@ -76,7 +76,7 @@ export async function addAgencyMember(agencyId: string, input: AddAgencyMemberIn
       await retirePendingInvites({ email: user.email, agencyId, projectId: null }, tx);
       return { userId: user.id, role: input.role };
     });
-    if (added) announceChange({ agencyId, userId: added.userId });
+    if (added) announceChange({ agencyId, kind: "structure", userId: added.userId });
     return added;
   } catch (err) {
     if (isUniqueViolation(err)) throw new DataError("conflict", `${input.email} is already a member of this agency`);
@@ -118,7 +118,7 @@ export async function updateAgencyMemberRole(agencyId: string, userId: string, r
       .returning({ id: agencyMembers.id });
     if (!updated) throw new DataError("not_found", "Not a member of this agency");
   });
-  announceChange({ agencyId, userId });
+  announceChange({ agencyId, kind: "structure", userId });
 }
 
 /** Leaving the agency also leaves every project in it, so "Remove" means no access at all. */
@@ -140,7 +140,7 @@ export async function removeAgencyMember(agencyId: string, userId: string): Prom
     if (person) await cancelInvitesFor({ email: person.email, agencyId }, tx);
     return true;
   });
-  if (left) announceChange({ agencyId, userId });
+  if (left) announceChange({ agencyId, kind: "structure", userId });
   return left;
 }
 

@@ -237,7 +237,7 @@ export async function createTasks(
     }
     return inserted.reverse();
   });
-  announceChange({ agencyId, projectId });
+  announceChange({ agencyId, kind: "task", projectId });
   return created;
 }
 
@@ -350,7 +350,7 @@ export async function updateTask(
     await logReviewChanges(existing, input.reviews, reviewsPassed, actorId, options.reviewsBy, tx);
     return task;
   });
-  if (updated) announceProject(projectId);
+  if (updated) announceProject(projectId, "task");
   return updated;
 }
 
@@ -374,7 +374,7 @@ export async function deleteTask(projectId: string, taskId: string, actorId: str
     return { task, urls: blobs.map((b) => b.url) };
   });
   if (!result) return null;
-  announceProject(projectId);
+  announceProject(projectId, "task");
 
   if (result.urls.length > 0) {
     await del(result.urls).catch((err: unknown) => {
@@ -459,7 +459,7 @@ export async function moveTask(
     await logReviewChanges(existing, target.reviews, reviewsPassed, actorId, options.reviewsBy, tx);
     return { task, column: await columnOf(projectId, target.status, tx) };
   });
-  if (moved) announceProject(projectId);
+  if (moved) announceProject(projectId, "task");
   return moved;
 }
 

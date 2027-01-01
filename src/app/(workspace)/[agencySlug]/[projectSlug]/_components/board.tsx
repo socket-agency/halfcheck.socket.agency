@@ -92,7 +92,7 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
 
   const announcements = useMemo(() => dragAnnouncements(tasks), [tasks]);
 
-  useLiveRefresh(follow, { shows: (projectId) => projectId === project.id });
+  useLiveRefresh(follow, { shows: ({ projectId }) => projectId === project.id });
   useTasksChanged(() => void refresh());
 
   const byStatus = useMemo(() => {

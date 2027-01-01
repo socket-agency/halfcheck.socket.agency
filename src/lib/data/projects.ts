@@ -92,7 +92,7 @@ export async function createProject(
       await tx.insert(projectMembers).values({ projectId: project.id, userId: creatorId, role: "manager" });
       return project;
     });
-    announceChange({ agencyId, projectId: created.id, userId: creatorId });
+    announceChange({ agencyId, kind: "structure", projectId: created.id, userId: creatorId });
     return created;
   } catch (err) {
     if (isUniqueViolation(err)) throw slugUnavailable(input.slug);
@@ -137,7 +137,7 @@ export async function updateProject(projectId: string, input: UpdateProjectInput
         .returning();
       return project ?? null;
     });
-    if (updated) announceChange({ agencyId: updated.agencyId, projectId });
+    if (updated) announceChange({ agencyId: updated.agencyId, kind: "structure", projectId });
     return updated;
   } catch (err) {
     if (slug !== undefined && isUniqueViolation(err)) throw slugUnavailable(slug);
@@ -155,7 +155,7 @@ export async function deleteProject(projectId: string): Promise<boolean> {
 
   const [deleted] = await db.delete(projects).where(eq(projects.id, projectId)).returning({ agencyId: projects.agencyId });
   if (!deleted) return false;
-  announceChange({ agencyId: deleted.agencyId, projectId });
+  announceChange({ agencyId: deleted.agencyId, kind: "structure", projectId });
 
   if (blobs.length > 0) {
     await del(blobs.map((b) => b.url)).catch(() => undefined);

@@ -53,7 +53,7 @@ export function AllTasksTable({ agencySlug, initialTasks, people }: Props) {
     failureText: "Could not load tasks",
     initial: initialTasks,
   });
-  useLiveRefresh(follow, { shows: (projectId) => projectId !== null });
+  useLiveRefresh(follow, { shows: ({ projectId }) => projectId !== null });
   useTasksChanged(() => void refresh());
   const { filters, setFilters } = useUrlFilters();
   const filtered = hasActiveFilters(filters);

@@ -24,7 +24,7 @@ const published = () => vi.mocked(changeFeed.publish).mock.calls;
 const blob = { url: "https://x.private.blob.vercel-storage.com/a.png", pathname: "a.png", filename: "a.png", contentType: "image/png", size: 1 };
 const newTask = (title: string) => ({ ...createTaskSchema.parse({ title }), place: "top" as const });
 
-const projectWrites: Record<string, (ws: Workspace) => Promise<() => Promise<unknown>>> = {
+const taskWrites: Record<string, (ws: Workspace) => Promise<() => Promise<unknown>>> = {
   "creating tasks": async (ws) => () => createTasks(ws.project.id, [newTask("A"), newTask("B")], ws.owner.id, "agent"),
   "updating a task": async (ws) => {
     const task = await rows.createTask(ws.project.id);
@@ -53,6 +53,9 @@ const projectWrites: Record<string, (ws: Workspace) => Promise<() => Promise<unk
     vi.mocked(changeFeed.publish).mockClear();
     return () => removeAttachment(task.id, attachment.id, ws.owner.id);
   },
+};
+
+const structureWrites: typeof taskWrites = {
   "adding a repository": async (ws) => () => createRepository(ws.project.id, { name: "Web" }),
   "renaming a repository": async (ws) => {
     const repository = await rows.createRepository(ws.project.id);
@@ -67,23 +70,26 @@ const projectWrites: Record<string, (ws: Workspace) => Promise<() => Promise<unk
 };
 
 describe("a write that a board, a task, the dashboard or the sidebar shows", () => {
-  it.each(Object.entries(projectWrites))("%s announces its project to the agency once, by id only", async (_, prepare) => {
+  it.each([
+    ...Object.entries(taskWrites).map(([name, prepare]) => [name, "task", prepare] as const),
+    ...Object.entries(structureWrites).map(([name, prepare]) => [name, "structure", prepare] as const),
+  ])("%s announces its project to the agency once, by id only, as a change of kind %s", async (_, kind, prepare) => {
     const ws = await rows.createWorkspace();
     const write = await prepare(ws);
     await write();
-    await vi.waitFor(() => expect(published()).toEqual([[ws.agency.id, { projectId: ws.project.id, userId: null }]]));
+    await vi.waitFor(() => expect(published()).toEqual([[ws.agency.id, { kind, projectId: ws.project.id, userId: null }]]));
   });
 
   it("creating a project announces the project and its creator, whose access it changes", async () => {
     const ws = await rows.createWorkspace();
     const project = await createProject(ws.agency.id, { name: "Fresh", slug: "fresh" }, ws.owner.id);
-    await vi.waitFor(() => expect(published()).toEqual([[ws.agency.id, { projectId: project.id, userId: ws.owner.id }]]));
+    await vi.waitFor(() => expect(published()).toEqual([[ws.agency.id, { kind: "structure", projectId: project.id, userId: ws.owner.id }]]));
   });
 
   it("renaming the agency announces a change without a project", async () => {
     const ws = await rows.createWorkspace();
     await updateAgency(ws.agency.id, { name: "Renamed" });
-    await vi.waitFor(() => expect(published()).toEqual([[ws.agency.id, { projectId: null, userId: null }]]));
+    await vi.waitFor(() => expect(published()).toEqual([[ws.agency.id, { kind: "structure", projectId: null, userId: null }]]));
   });
 
   it("the assistant's change is announced like any other", async () => {
@@ -98,7 +104,7 @@ describe("a write that a board, a task, the dashboard or the sidebar shows", () 
     });
     const task = await rows.createTask(ws.project.id);
     await tools.updateTask?.execute?.({ taskId: task.id, title: "New" }, { toolCallId: "t", messages: [] });
-    await vi.waitFor(() => expect(published()).toEqual([[ws.agency.id, { projectId: ws.project.id, userId: null }]]));
+    await vi.waitFor(() => expect(published()).toEqual([[ws.agency.id, { kind: "task", projectId: ws.project.id, userId: null }]]));
   });
 });
 
@@ -122,7 +128,7 @@ describe("a change of what a person may see", () => {
     const ws = await rows.createWorkspace();
     const { userId, write } = await prepare(ws);
     await write();
-    await vi.waitFor(() => expect(published()).toEqual([[ws.agency.id, { projectId: null, userId }]]));
+    await vi.waitFor(() => expect(published()).toEqual([[ws.agency.id, { kind: "structure", projectId: null, userId }]]));
   });
 });
 

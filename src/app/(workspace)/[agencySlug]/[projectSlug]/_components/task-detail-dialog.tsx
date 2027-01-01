@@ -73,7 +73,7 @@ export function TaskDetailDialog({
       if (answers.includes("missed")) return "missed";
       return answers.includes("changed") ? "changed" : "unchanged";
     },
-    { shows: (projectId) => projectId === project.id },
+    { shows: ({ projectId }) => projectId === project.id },
   );
   const id = useId();
   const contentRef = useRef<HTMLDivElement>(null);

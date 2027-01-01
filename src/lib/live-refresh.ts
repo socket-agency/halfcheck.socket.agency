@@ -1,4 +1,4 @@
-import type { LiveFeed, LiveSignal } from "@/lib/live-feed";
+import type { LiveChange, LiveFeed, LiveSignal } from "@/lib/live-feed";
 
 const SECOND_MS = 1000;
 const MINUTE_MS = 60 * SECOND_MS;
@@ -27,16 +27,26 @@ export function refreshDelay(quietForMs: number): number {
 
 export interface Pace {
   settleMs: number;
+  delayWithPushMs: number | null;
   delayWithoutPush: (quietForMs: number) => number;
 }
 
-const LIST_PACE: Pace = { settleMs: TICK_SETTLE_MS, delayWithoutPush: refreshDelay };
-export const OVERVIEW_PACE: Pace = { settleMs: SECOND_MS, delayWithoutPush: () => CONNECTED_DELAY_MS };
+const LIST_PACE: Pace = { settleMs: TICK_SETTLE_MS, delayWithPushMs: CONNECTED_DELAY_MS, delayWithoutPush: refreshDelay };
+export const OVERVIEW_PACE: Pace = {
+  settleMs: SECOND_MS,
+  delayWithPushMs: CONNECTED_DELAY_MS,
+  delayWithoutPush: () => MINUTE_MS,
+};
 
 export interface LiveRefreshOptions {
-  shows?: (projectId: string | null) => boolean;
+  shows?: (change: LiveChange) => boolean;
   pace?: Pace;
 }
+
+export const STRUCTURE_ONLY: LiveRefreshOptions = {
+  shows: ({ kind }) => kind !== "task",
+  pace: { ...OVERVIEW_PACE, delayWithPushMs: null },
+};
 
 interface Page {
   window: EventTarget;
@@ -62,7 +72,7 @@ export function startLiveRefresh(
 
   function nextDelay() {
     if (!feed.isConnected()) return pace.delayWithoutPush(Date.now() - quietSince);
-    return missed ? BUSY_DELAY_MS : CONNECTED_DELAY_MS;
+    return missed ? BUSY_DELAY_MS : pace.delayWithPushMs;
   }
 
   function schedule() {
@@ -70,7 +80,9 @@ export function startLiveRefresh(
     if (ended || document.hidden) return;
     asleep = Date.now() - touchedAt >= STOP_AFTER_MS;
     if (asleep) return;
-    delay = nextDelay();
+    const next = nextDelay();
+    if (next === null) return;
+    delay = next;
     timer = setTimeout(() => void fetchNow(), delay);
   }
 
@@ -106,7 +118,7 @@ export function startLiveRefresh(
   function onPush(signal: LiveSignal) {
     if (signal === "connected") askSoon();
     else if (signal !== "disconnected") {
-      if (shows(signal.changedProjectId)) askSoon();
+      if (shows(signal)) askSoon();
       return;
     }
     if (!underWay) schedule();

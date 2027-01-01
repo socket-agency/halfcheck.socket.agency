@@ -282,6 +282,23 @@ test("a project made elsewhere is pushed to the sidebar, and a half-typed projec
   await expect(projectName).toBeFocused();
 });
 
+test("a change of a task does not make the sidebar ask for the workspace again, a new project does", async ({ ownerPage }) => {
+  await openAndUpToDate(ownerPage, BOARD, isAnswerOf(ownerPage, "/api/acme/workspace"));
+  let asked = 0;
+  ownerPage.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/acme/workspace") asked += 1;
+  });
+  const title = `Not in the sidebar ${stamp()}`;
+  const taskId = await createElsewhere(ownerPage, title);
+  await expect(cardIn(ownerPage, "Backlog", title)).toBeVisible({ timeout: PUSHED_WITHIN_MS });
+  await changeElsewhere(ownerPage, taskId, { status: "done" });
+  await expect(cardIn(ownerPage, "Done", title)).toBeVisible({ timeout: PUSHED_WITHIN_MS });
+  await ownerPage.waitForTimeout(PUSHED_WITHIN_MS);
+  expect(asked).toBe(0);
+  await createProjectElsewhere(ownerPage);
+  await expect.poll(() => asked).toBeGreaterThan(0);
+});
+
 test("new names made elsewhere are pushed to the board and to the list of all tasks", async ({ ownerPage }) => {
   const slug = `named-${stamp()}`;
   const { project } = await (await ownerPage.request.post("/api/acme/projects", { data: { name: `Old project ${slug}`, slug } })).json();

@@ -1,4 +1,7 @@
+export type ChangeKind = "task" | "structure";
+
 export interface Change {
+  kind: ChangeKind;
   projectId: string | null;
   userId: string | null;
 }

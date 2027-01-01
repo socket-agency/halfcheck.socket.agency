@@ -62,7 +62,7 @@ export async function updateAgency(agencyId: string, input: UpdateAgencyInput): 
     .set(changes)
     .where(eq(agencies.id, agencyId))
     .returning(safeAgencyColumns);
-  if (agency) announceChange({ agencyId });
+  if (agency) announceChange({ agencyId, kind: "structure" });
   return agency ?? null;
 }
 

@@ -20,7 +20,7 @@ export function WorkspaceProvider({
   ownProjectSlug: string | null;
   children: React.ReactNode;
 }) {
-  const followed = useFollowedValue(workspaceApi(workspace.agency.slug), workspace);
+  const followed = useFollowedValue(workspaceApi(workspace.agency.slug), workspace, "structure");
   const value = useMemo(() => ({ ...followed, ownProjectSlug }), [followed, ownProjectSlug]);
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
 }

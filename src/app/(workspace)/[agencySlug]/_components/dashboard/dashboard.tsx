@@ -16,7 +16,7 @@ import { Stat } from "./stat";
 import { RecentlyCompleted, StaleTasks } from "./task-lists";
 
 export function Dashboard({ agencySlug, rendered }: { agencySlug: string; rendered: BoardSummary }) {
-  const summary = useFollowedValue(dashboardApi(agencySlug), rendered);
+  const summary = useFollowedValue(dashboardApi(agencySlug), rendered, "everything");
   const { agency, role, projects, ownProjectSlug } = useWorkspace();
   const slugById = new Map(projects.map((project) => [project.id, project.slug]));
   const hrefFor = (task: { id: string; projectId: string }) => {
