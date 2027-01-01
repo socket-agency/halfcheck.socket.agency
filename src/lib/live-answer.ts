@@ -1,6 +1,9 @@
 export const FAILURES_BEFORE_ERROR = 3;
 export const ANSWER_TIMEOUT_MS = 20_000;
 
+export const answerDeadline = (signal?: AbortSignal): AbortSignal =>
+  AbortSignal.any([AbortSignal.timeout(ANSWER_TIMEOUT_MS), ...(signal ? [signal] : [])]);
+
 export type FollowAnswer = "changed" | "unchanged" | "missed" | "ended";
 
 export function createAnswerGuard() {

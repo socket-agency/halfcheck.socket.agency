@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiFetch, endedAccess } from "@/lib/api-client";
-import { ANSWER_TIMEOUT_MS, FAILURES_BEFORE_ERROR, createAnswerGuard, keepUnchanged, type FollowAnswer } from "@/lib/live-answer";
+import { FAILURES_BEFORE_ERROR, answerDeadline, createAnswerGuard, keepUnchanged, type FollowAnswer } from "@/lib/live-answer";
 
 const REFRESH_ATTEMPTS = 3;
 
@@ -36,9 +36,9 @@ export function useFollowedList<T extends { id: string }>({ url, field, failureT
     [guard],
   );
 
-  const ask = useCallback(async (): Promise<FollowAnswer> => {
+  const ask = useCallback(async (signal?: AbortSignal): Promise<FollowAnswer> => {
     const request = guard.startRequest();
-    const answer = await apiFetch<Record<string, T[]>>(url, { signal: AbortSignal.timeout(ANSWER_TIMEOUT_MS) });
+    const answer = await apiFetch<Record<string, T[]>>(url, { signal: answerDeadline(signal) });
     failuresInARow.current = 0;
     setError(null);
     if (!request.accept()) return "missed";
@@ -63,10 +63,11 @@ export function useFollowedList<T extends { id: string }>({ url, field, failureT
     }
   }, [ask, describe]);
 
-  const follow = useCallback(async (): Promise<FollowAnswer> => {
+  const follow = useCallback(async (signal?: AbortSignal): Promise<FollowAnswer> => {
     try {
-      return await ask();
+      return await ask(signal);
     } catch (failure) {
+      if (signal?.aborted) return "missed";
       const ended = endedAccess(failure);
       if (ended) {
         setError(ended);

@@ -18,11 +18,11 @@ export function useTaskHistory(scope: ProjectScope, taskId: string) {
   const { follow: followComments } = comments;
   const { follow: followFiles } = files;
 
-  const follow = useCallback(async (): Promise<FollowAnswer> => {
-    const answer = await followEvents();
+  const follow = useCallback(async (signal?: AbortSignal): Promise<FollowAnswer> => {
+    const answer = await followEvents(signal);
     const seen = currentEvents();
     if (seen !== eventsMatchedByCommentsAndFiles.current) {
-      const answers = await Promise.all([followComments(), followFiles()]);
+      const answers = await Promise.all([followComments(signal), followFiles(signal)]);
       if (!answers.includes("missed")) eventsMatchedByCommentsAndFiles.current = seen;
     }
     return answer;

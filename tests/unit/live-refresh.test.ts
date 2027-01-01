@@ -28,7 +28,7 @@ describe("refreshDelay", () => {
 describe("startLiveRefresh", () => {
   let page: { window: EventTarget; document: FakeDocument };
   let stop: () => void;
-  const refetch = vi.fn<() => Promise<boolean | "ended">>();
+  const refetch = vi.fn<(signal: AbortSignal) => Promise<boolean | "ended">>();
 
   beforeEach(() => {
     vi.useFakeTimers();
@@ -133,6 +133,39 @@ describe("startLiveRefresh", () => {
     expect(refetch).toHaveBeenCalledTimes(1);
     answer(false);
     expect(await callsDuring(BUSY_DELAY_MS)).toBe(1);
+  });
+
+  const leaveHanging = () => {
+    let answer: (changed: boolean | "ended") => void = () => {};
+    refetch.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    return (value: boolean | "ended") => answer(value);
+  };
+  const lastSignal = () => refetch.mock.lastCall?.[0];
+
+  it.each(["focus", "online"])("gives up a request that is stuck and asks again on %s", async (name) => {
+    leaveHanging();
+    await callsDuring(BUSY_DELAY_MS + 2 * SECOND);
+    const stuck = lastSignal();
+    page.window.dispatchEvent(new Event(name));
+    expect(stuck?.aborted).toBe(true);
+    expect(refetch).toHaveBeenCalledTimes(2);
+    expect(lastSignal()?.aborted).toBe(false);
+  });
+
+  it("ignores the answer to a request that it gave up", async () => {
+    const answerTooLate = leaveHanging();
+    await callsDuring(BUSY_DELAY_MS + 2 * SECOND);
+    page.window.dispatchEvent(new Event("focus"));
+    answerTooLate("ended");
+    expect(await callsDuring(2 * BUSY_DELAY_MS)).toBe(2);
+  });
+
+  it("cancels the request that is under way when it stops", async () => {
+    leaveHanging();
+    await callsDuring(BUSY_DELAY_MS);
+    expect(lastSignal()?.aborted).toBe(false);
+    stop();
+    expect(lastSignal()?.aborted).toBe(true);
   });
 
   it("keeps going after a fetch that throws", async () => {

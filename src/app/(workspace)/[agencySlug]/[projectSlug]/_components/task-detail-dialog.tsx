@@ -67,8 +67,8 @@ export function TaskDetailDialog({
   const { scope, role, repositories } = useProject();
   const { task, error, follow: followTask, update, remove } = useTask(scope, taskId, initialTask, onChanged);
   const history = useTaskHistory(scope, taskId);
-  useLiveRefresh(async () => {
-    const answers = await Promise.all([followTask(), history.follow()]);
+  useLiveRefresh(async (signal) => {
+    const answers = await Promise.all([followTask(signal), history.follow(signal)]);
     return answers.includes("changed") ? "changed" : "unchanged";
   });
   const id = useId();

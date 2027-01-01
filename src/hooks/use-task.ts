@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { ApiError, apiFetch, endedAccess } from "@/lib/api-client";
 import { taskApi, type ProjectScope } from "@/lib/api-paths";
-import { ANSWER_TIMEOUT_MS, FAILURES_BEFORE_ERROR, createAnswerGuard, sameContent, type FollowAnswer } from "@/lib/live-answer";
+import { FAILURES_BEFORE_ERROR, answerDeadline, createAnswerGuard, sameContent, type FollowAnswer } from "@/lib/live-answer";
 import type { UpdateTaskInput } from "@/lib/schemas/task";
 import type { Task } from "@/lib/types";
 
@@ -30,10 +30,10 @@ export function useTask(scope: ProjectScope, taskId: string, initial: Task | nul
     setTask(next);
   }, []);
 
-  const follow = useCallback(async (): Promise<FollowAnswer> => {
+  const follow = useCallback(async (signal?: AbortSignal): Promise<FollowAnswer> => {
     const request = guard.startRequest();
     try {
-      const { task: fresh } = await apiFetch<{ task: Task }>(url, { signal: AbortSignal.timeout(ANSWER_TIMEOUT_MS) });
+      const { task: fresh } = await apiFetch<{ task: Task }>(url, { signal: answerDeadline(signal) });
       failuresInARow.current = 0;
       if (!request.accept()) return "missed";
       setError(null);
@@ -41,6 +41,7 @@ export function useTask(scope: ProjectScope, taskId: string, initial: Task | nul
       show(fresh);
       return "changed";
     } catch (failure) {
+      if (signal?.aborted) return "missed";
       failuresInARow.current += 1;
       const certain = endedAccess(failure) !== null || failuresInARow.current >= FAILURES_BEFORE_ERROR;
       if (certain && request.isCurrent()) setError(describeFailure(failure));
