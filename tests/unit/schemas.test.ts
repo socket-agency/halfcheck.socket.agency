@@ -289,6 +289,18 @@ describe("repository schemas", () => {
     }
   });
 
+  it("read an emptied remote field as no remote", () => {
+    expect(createRepositorySchema.parse({ name: "API", remote: "  " })).toEqual({ name: "API", remote: null });
+    expect(updateRepositorySchema.parse({ remote: "" })).toEqual({ remote: null });
+  });
+
+  it("refuse the name of the built-in entry for tasks without a repository", () => {
+    for (const name of ["General", " general ", "GENERAL"]) {
+      expect(createRepositorySchema.safeParse({ name }).success).toBe(false);
+      expect(updateRepositorySchema.safeParse({ name }).success).toBe(false);
+    }
+  });
+
   it("let an update name only what changes, and clear the remote", () => {
     expect(updateRepositorySchema.parse({ remote: null })).toEqual({ remote: null });
     expect(updateRepositorySchema.parse({ name: "API" })).toEqual({ name: "API" });
