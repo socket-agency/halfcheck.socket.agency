@@ -77,6 +77,8 @@ function SortableCard({
   );
 }
 
+const keepCardsInPlace = () => null;
+
 export function Column({
   status,
   tasks,
@@ -102,36 +104,40 @@ export function Column({
 }) {
   const { setNodeRef } = useDroppable({ id: status, disabled: !draggable });
   const headingId = `column-${status}`;
+  const sortHintId = `column-${status}-sort-hint`;
   return (
     <section aria-labelledby={headingId} className="flex w-72 shrink-0 flex-col">
       <div className="mb-3 flex items-center gap-2 rounded-lg bg-card py-1 pr-3 pl-1 text-sm font-medium">
         <DropdownMenu>
-          <h2 className="min-w-0">
+          <div className="group/sort relative flex max-w-full min-w-0 items-center gap-2 rounded-md px-2 py-1 hover:bg-accent has-[button:focus-visible]:ring-3 has-[button:focus-visible]:ring-ring/50 has-data-popup-open:bg-accent">
+            <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: statusColors[status] }} />
+            <h2 id={headingId} className="truncate">
+              {statusLabels[status]}
+            </h2>
+            {sort === "manual" ? (
+              <ChevronDown
+                aria-hidden
+                className="size-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover/sort:opacity-100 group-has-[button:focus-visible]/sort:opacity-100 group-has-data-popup-open/sort:opacity-100 [@media(hover:none)]:opacity-100"
+              />
+            ) : (
+              <span className="flex min-w-0 items-center gap-1 text-xs font-normal text-muted-foreground">
+                <ArrowDownWideNarrow aria-hidden className="size-3.5 shrink-0" />
+                <span className="truncate">{columnSortLabels[sort]}</span>
+              </span>
+            )}
             <DropdownMenuTrigger
               aria-label={`${statusLabels[status]}: order of the cards, ${columnSortLabels[sort]}`}
-              className="group/sort flex min-w-0 items-center gap-2 rounded-md px-2 py-1 outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:bg-accent"
-            >
-              <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: statusColors[status] }} />
-              <span id={headingId} className="truncate">
-                {statusLabels[status]}
-              </span>
-              {sort === "manual" ? (
-                <ChevronDown
-                  aria-hidden
-                  className="size-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover/sort:opacity-100 group-focus-visible/sort:opacity-100 group-data-popup-open/sort:opacity-100 [@media(hover:none)]:opacity-100"
-                />
-              ) : (
-                <span className="flex shrink-0 items-center gap-1 text-xs font-normal text-muted-foreground">
-                  <ArrowDownWideNarrow aria-hidden className="size-3.5" />
-                  {columnSortLabels[sort]}
-                </span>
-              )}
-            </DropdownMenuTrigger>
-          </h2>
+              className="absolute inset-0 rounded-md outline-none"
+            />
+          </div>
           <DropdownMenuContent align="start" className="min-w-52">
             <DropdownMenuGroup>
               <DropdownMenuLabel>Order of the cards</DropdownMenuLabel>
-              <DropdownMenuRadioGroup value={sort} onValueChange={(value) => onSortChange(value as ColumnSort)}>
+              <DropdownMenuRadioGroup
+                value={sort}
+                onValueChange={(value) => onSortChange(value as ColumnSort)}
+                aria-describedby={sortHintId}
+              >
                 {columnSorts.map((option) => (
                   <DropdownMenuRadioItem key={option} value={option}>
                     {columnSortLabels[option]}
@@ -139,7 +145,7 @@ export function Column({
                 ))}
               </DropdownMenuRadioGroup>
             </DropdownMenuGroup>
-            <p className="max-w-52 px-2 pt-1 pb-1.5 text-xs text-muted-foreground">
+            <p id={sortHintId} className="max-w-52 px-2 pt-1 pb-1.5 text-xs text-muted-foreground">
               {sort === "manual"
                 ? "Drag cards to arrange them. Another order only changes what you see in this browser."
                 : "A card dropped here takes its place by this order. Choose Manual order to arrange cards by hand."}
@@ -157,7 +163,10 @@ export function Column({
           highlighted && "bg-primary/5",
         )}
       >
-        <SortableContext items={tasks.map((task) => task.id)} strategy={verticalListSortingStrategy}>
+        <SortableContext
+          items={tasks.map((task) => task.id)}
+          strategy={sort === "manual" ? verticalListSortingStrategy : keepCardsInPlace}
+        >
           {tasks.map((task) => (
             <SortableCard
               key={task.id}

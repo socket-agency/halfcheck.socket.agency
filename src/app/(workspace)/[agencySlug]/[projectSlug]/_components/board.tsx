@@ -35,7 +35,7 @@ import {
 } from "@/lib/task-filters";
 import { taskStatuses, type Task, type TaskStatus } from "@/lib/types";
 import { useColumnSorts } from "@/hooks/use-column-sorts";
-import { sortColumn } from "@/lib/column-sort";
+import { columnSortLabels, sortColumn } from "@/lib/column-sort";
 import { Column } from "./column";
 import { useProject } from "./project-provider";
 import { TaskCard } from "./task-card";
@@ -118,8 +118,14 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
     const target = targetOf(event.over);
     if (!task || !target) return;
 
-    if (sorts[target.status]) {
+    const targetSort = sorts[target.status];
+    if (targetSort) {
       if (task.status !== target.status) await setTaskStatus(taskId, target.status).catch(reportMoveFailure);
+      else if (target.overTaskId !== null && target.overTaskId !== taskId) {
+        toast.info(`This column is in "${columnSortLabels[targetSort]}" order`, {
+          description: "Choose Manual order in the column's header to arrange cards by hand.",
+        });
+      }
       return;
     }
 

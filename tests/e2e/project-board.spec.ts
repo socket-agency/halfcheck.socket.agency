@@ -323,3 +323,35 @@ test("the owner passes the human review with one click on the card, and the filt
   await clientPage.getByRole("group", { name: "Filter tasks" }).getByRole("button", { name: /^Review owed/ }).click();
   await expect(clientPage.getByRole("menuitemcheckbox")).toHaveText(["Human"]);
 });
+
+const PRIORITY_RANK: Record<string, number> = { Urgent: 3, High: 2, Medium: 1, Low: 0 };
+
+async function priorityRanks(column: ReturnType<Page["getByRole"]>): Promise<number[]> {
+  const texts = await column.getByRole("listitem").allTextContents();
+  return texts.map((text) => PRIORITY_RANK[text.match(/Urgent|High|Medium|Low/g)?.at(-1) ?? "Low"]);
+}
+
+const isMostPressingFirst = (ranks: number[]) => ranks.every((rank, index) => index === 0 || ranks[index - 1] >= rank);
+
+test("a column ordered by priority from its header stays so after a reload, and goes back to the dragged order", async ({ ownerPage }) => {
+  await ownerPage.goto(BOARD);
+  const backlog = ownerPage.getByRole("region", { name: "Backlog" });
+  await expect(backlog.getByRole("listitem").first()).toBeVisible();
+  const dragged = await backlog.getByRole("listitem").allTextContents();
+  expect(isMostPressingFirst(await priorityRanks(backlog))).toBe(false);
+
+  await ownerPage.getByRole("button", { name: "Backlog: order of the cards, Manual order" }).click();
+  await ownerPage.getByRole("menuitemradio", { name: "Priority" }).click();
+  await ownerPage.keyboard.press("Escape");
+  await expect(ownerPage.getByRole("button", { name: "Backlog: order of the cards, Priority" })).toBeVisible();
+  await expect.poll(async () => isMostPressingFirst(await priorityRanks(backlog))).toBe(true);
+
+  await ownerPage.reload();
+  await expect(ownerPage.getByRole("button", { name: "Backlog: order of the cards, Priority" })).toBeVisible();
+  expect(isMostPressingFirst(await priorityRanks(backlog))).toBe(true);
+
+  await ownerPage.getByRole("button", { name: "Backlog: order of the cards, Priority" }).click();
+  await ownerPage.getByRole("menuitemradio", { name: "Manual order" }).click();
+  await ownerPage.keyboard.press("Escape");
+  await expect.poll(() => backlog.getByRole("listitem").allTextContents()).toEqual(dragged);
+});
