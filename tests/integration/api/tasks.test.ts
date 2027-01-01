@@ -114,6 +114,10 @@ describe("PATCH /api/[agencySlug]/[projectSlug]/tasks/[id]", () => {
     const patch = (id: string, body: unknown) => patchTask(jsonRequest("/x", { method: "PATCH", cookie, body }), taskParams(ws, id));
 
     expect((await patch(own.id, { title: "Edited", priority: "high" })).status).toBe(200);
+    const repository = await createRepository(ws.project.id);
+    const moved = await patch(own.id, { repositoryId: repository.id });
+    expect(moved.status).toBe(200);
+    expect((await moved.json()).task).toMatchObject({ repositoryId: repository.id });
     expect((await patch(own.id, { status: "todo" })).status).toBe(403);
     expect((await patch(theirs.id, { title: "Nope" })).status).toBe(403);
     await db.update(tasks).set({ status: "todo" }).where(eq(tasks.id, own.id));

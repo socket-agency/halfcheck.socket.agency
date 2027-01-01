@@ -15,7 +15,7 @@ import { useTask } from "@/hooks/use-task";
 import { followServer, isUntouched, startDraft, type Draft } from "@/lib/draft";
 import { taskPageUrl } from "@/lib/api-paths";
 import { formatDate } from "@/lib/dates";
-import { canChangeStatus, canDeleteAttachment, canDeleteTask, canEditTask, canSetTaskRepository } from "@/lib/permissions";
+import { canChangeStatus, canDeleteAttachment, canDeleteTask, canEditTask } from "@/lib/permissions";
 import { reviewsVisibleTo } from "@/lib/reviews";
 import type { UpdateTaskInput } from "@/lib/schemas/task";
 import { creatorLabels, nextStatus, statusColors, statusLabels, teamLabels } from "@/lib/task-config";
@@ -337,7 +337,7 @@ export function TaskDetailDialog({
                     id={`${id}-repository`}
                     value={task.repositoryId}
                     onChange={(repositoryId) => void save({ repositoryId })}
-                    disabled={!canEdit || !canSetTaskRepository(role) || saving}
+                    disabled={!canEdit || saving}
                   />
                 </Field>
               ) : null}
