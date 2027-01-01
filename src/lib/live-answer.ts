@@ -1,7 +1,7 @@
 export const FAILURES_BEFORE_ERROR = 3;
 export const ANSWER_TIMEOUT_MS = 20_000;
 
-export type FollowAnswer = "changed" | "unchanged" | "missed";
+export type FollowAnswer = "changed" | "unchanged" | "missed" | "ended";
 
 export function createAnswerGuard() {
   let localChanges = 0;

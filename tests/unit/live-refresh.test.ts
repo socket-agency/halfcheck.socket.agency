@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BUSY_DELAY_MS, IDLE_DELAY_MS, QUIET_DELAY_MS, refreshDelay, startLiveRefresh } from "@/lib/live-refresh";
+import { BUSY_DELAY_MS, IDLE_DELAY_MS, QUIET_DELAY_MS, STOP_AFTER_MS, refreshDelay, startLiveRefresh } from "@/lib/live-refresh";
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -28,7 +28,7 @@ describe("refreshDelay", () => {
 describe("startLiveRefresh", () => {
   let page: { window: EventTarget; document: FakeDocument };
   let stop: () => void;
-  const refetch = vi.fn<() => Promise<boolean>>();
+  const refetch = vi.fn<() => Promise<boolean | "ended">>();
 
   beforeEach(() => {
     vi.useFakeTimers();
@@ -98,6 +98,30 @@ describe("startLiveRefresh", () => {
       await vi.advanceTimersByTimeAsync(SECOND);
     }
     expect(refetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("stops asking when nobody has touched the page for a long time, and asks at once on the next action", async () => {
+    await callsDuring(STOP_AFTER_MS);
+    expect(await callsDuring(10 * MINUTE)).toBe(0);
+    page.window.dispatchEvent(new Event("pointerdown"));
+    expect(refetch).toHaveBeenCalledTimes(1);
+    expect(await callsDuring(2 * BUSY_DELAY_MS)).toBe(2);
+  });
+
+  it("stops on an untouched page even while changes keep coming", async () => {
+    refetch.mockResolvedValue(true);
+    await callsDuring(STOP_AFTER_MS);
+    expect(await callsDuring(MINUTE)).toBe(0);
+  });
+
+  it("stops asking when the answer says that access has ended, and tries once on return", async () => {
+    refetch.mockResolvedValueOnce("ended");
+    await callsDuring(BUSY_DELAY_MS);
+    expect(await callsDuring(10 * MINUTE)).toBe(0);
+    page.window.dispatchEvent(new Event("keydown"));
+    expect(await callsDuring(MINUTE)).toBe(0);
+    page.window.dispatchEvent(new Event("focus"));
+    expect(refetch).toHaveBeenCalledTimes(1);
   });
 
   it("never has two fetches under way", async () => {

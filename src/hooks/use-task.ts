@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
-import { ApiError, apiFetch } from "@/lib/api-client";
+import { ApiError, apiFetch, endedAccess } from "@/lib/api-client";
 import { taskApi, type ProjectScope } from "@/lib/api-paths";
 import { ANSWER_TIMEOUT_MS, FAILURES_BEFORE_ERROR, createAnswerGuard, sameContent, type FollowAnswer } from "@/lib/live-answer";
 import type { UpdateTaskInput } from "@/lib/schemas/task";
@@ -12,9 +12,7 @@ const isGone = (failure: unknown) => failure instanceof ApiError && failure.stat
 const describeFailure = (failure: unknown): string =>
   isGone(failure)
     ? "This task no longer exists."
-    : failure instanceof Error
-      ? failure.message
-      : "Could not load the task";
+    : (endedAccess(failure) ?? (failure instanceof Error ? failure.message : "Could not load the task"));
 
 /** One task for the detail dialog. `initial` (from the board) avoids a loading flash. */
 export function useTask(scope: ProjectScope, taskId: string, initial: Task | null, onLoaded?: (task: Task) => void) {
@@ -44,9 +42,9 @@ export function useTask(scope: ProjectScope, taskId: string, initial: Task | nul
       return "changed";
     } catch (failure) {
       failuresInARow.current += 1;
-      const certain = isGone(failure) || failuresInARow.current >= FAILURES_BEFORE_ERROR;
+      const certain = endedAccess(failure) !== null || failuresInARow.current >= FAILURES_BEFORE_ERROR;
       if (certain && request.isCurrent()) setError(describeFailure(failure));
-      return "missed";
+      return endedAccess(failure) ? "ended" : "missed";
     }
   }, [url, guard, show]);
 

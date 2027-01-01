@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { apiFetch } from "@/lib/api-client";
+import { apiFetch, endedAccess } from "@/lib/api-client";
 import { ANSWER_TIMEOUT_MS, FAILURES_BEFORE_ERROR, createAnswerGuard, keepUnchanged, type FollowAnswer } from "@/lib/live-answer";
 
 const REFRESH_ATTEMPTS = 3;
@@ -67,6 +67,11 @@ export function useFollowedList<T extends { id: string }>({ url, field, failureT
     try {
       return await ask();
     } catch (failure) {
+      const ended = endedAccess(failure);
+      if (ended) {
+        setError(ended);
+        return "ended";
+      }
       failuresInARow.current += 1;
       if (failuresInARow.current >= FAILURES_BEFORE_ERROR) setError(describe(failure));
       return "missed";

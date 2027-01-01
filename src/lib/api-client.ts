@@ -11,6 +11,16 @@ export class ApiError extends Error {
   }
 }
 
+const ENDED_ACCESS: Record<number, string> = {
+  401: "Your session ended. Sign in again to see updates.",
+  403: "You no longer have access to this.",
+  404: "This is no longer here.",
+};
+
+export function endedAccess(failure: unknown): string | null {
+  return failure instanceof ApiError ? (ENDED_ACCESS[failure.status] ?? null) : null;
+}
+
 type ApiInit = Omit<RequestInit, "body"> & {
   /** Serialized as the JSON body; the method defaults to POST when given. */
   json?: unknown;

@@ -6,6 +6,9 @@ export const QUIET_DELAY_MS = 15 * SECOND_MS;
 export const IDLE_DELAY_MS = 30 * SECOND_MS;
 export const QUIET_AFTER_MS = MINUTE_MS;
 export const IDLE_AFTER_MS = 5 * MINUTE_MS;
+export const STOP_AFTER_MS = 30 * MINUTE_MS;
+
+export type Refetched = boolean | "ended";
 
 const RETURN_EVENTS = ["focus", "online"] as const;
 const ACTION_EVENTS = ["pointerdown", "keydown"] as const;
@@ -22,16 +25,21 @@ interface Page {
   document: EventTarget & { readonly hidden: boolean };
 }
 
-export function startLiveRefresh(refetch: () => Promise<boolean>, { window, document }: Page): () => void {
+export function startLiveRefresh(refetch: () => Promise<Refetched>, { window, document }: Page): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let delay = BUSY_DELAY_MS;
   let quietSince = Date.now();
+  let touchedAt = Date.now();
+  let asleep = false;
+  let ended = false;
   let fetching = false;
   let stopped = false;
 
   function schedule() {
     clearTimeout(timer);
-    if (stopped || document.hidden) return;
+    if (stopped || ended || document.hidden) return;
+    asleep = Date.now() - touchedAt >= STOP_AFTER_MS;
+    if (asleep) return;
     delay = refreshDelay(Date.now() - quietSince);
     timer = setTimeout(() => void fetchNow(), delay);
   }
@@ -40,9 +48,10 @@ export function startLiveRefresh(refetch: () => Promise<boolean>, { window, docu
     if (fetching) return;
     clearTimeout(timer);
     fetching = true;
-    const changed = await refetch().catch(() => false);
+    const answer = await refetch().catch(() => false);
     fetching = false;
-    if (changed) quietSince = Date.now();
+    ended = answer === "ended";
+    if (answer === true) quietSince = Date.now();
     schedule();
   }
 
@@ -52,12 +61,17 @@ export function startLiveRefresh(refetch: () => Promise<boolean>, { window, docu
       return;
     }
     quietSince = Date.now();
+    touchedAt = Date.now();
+    ended = false;
     void fetchNow();
   }
 
   function onAction() {
     quietSince = Date.now();
-    if (!fetching && delay > BUSY_DELAY_MS) schedule();
+    touchedAt = Date.now();
+    if (ended) return;
+    if (asleep) void fetchNow();
+    else if (!fetching && delay > BUSY_DELAY_MS) schedule();
   }
 
   document.addEventListener("visibilitychange", onReturn);
