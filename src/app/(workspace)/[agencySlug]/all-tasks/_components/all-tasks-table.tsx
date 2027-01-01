@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   createColumnHelper,
   flexRender,
@@ -24,6 +25,7 @@ import {
   type TaskSortField,
 } from "@/lib/task-filters";
 import { useUrlFilters } from "@/hooks/use-url-filters";
+import { TASKS_CHANGED_EVENT } from "@/lib/chat-changes";
 import type { Task } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -46,7 +48,14 @@ const columnHelper = createColumnHelper<Task>();
 const SORTABLE: ReadonlySet<string> = new Set<TaskSortField>(["title", "priority", "dueDate", "updatedAt"]);
 
 export function AllTasksTable({ agencySlug, initialTasks, people, projects }: Props) {
+  const router = useRouter();
   const { filters, setFilters } = useUrlFilters();
+
+  useEffect(() => {
+    const reload = () => router.refresh();
+    window.addEventListener(TASKS_CHANGED_EVENT, reload);
+    return () => window.removeEventListener(TASKS_CHANGED_EVENT, reload);
+  }, [router]);
   const filtered = hasActiveFilters(filters);
 
   const projectById = useMemo(() => new Map(projects.map((project) => [project.id, project])), [projects]);

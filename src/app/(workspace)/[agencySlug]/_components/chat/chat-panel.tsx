@@ -20,6 +20,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/
 import { Textarea } from "@/components/ui/textarea";
 import { useConversations } from "@/hooks/use-conversations";
 import { ApiError } from "@/lib/api-client";
+import { TASKS_CHANGED_EVENT, turnChangedTasks } from "@/lib/chat-changes";
 import { projectSlugFromPath } from "@/lib/chat-scope";
 import { formatRelativeTime } from "@/lib/dates";
 import { cn } from "@/lib/utils";
@@ -130,6 +131,7 @@ export function ChatPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
               // The sheet unmounts when closed; keeping the transcript here lets it reopen where it was.
               setChat((current) => (current.id === chat.id ? { ...current, messages } : current));
               void history.refresh();
+              if (turnChangedTasks(messages)) window.dispatchEvent(new Event(TASKS_CHANGED_EVENT));
             }}
             footer={
               saved ? (
