@@ -1,4 +1,3 @@
-import { repositoryColor } from "@/lib/project-color";
 import type { RepositoryEntry } from "@/lib/repository-view";
 import { cn } from "@/lib/utils";
 
@@ -8,7 +7,7 @@ export function RepositoryLabel({ repository, className }: { repository: Reposit
       <span
         aria-hidden
         className="size-1.5 shrink-0 rounded-full"
-        style={{ backgroundColor: repositoryColor(repository.id) }}
+        style={{ backgroundColor: repository.color }}
       />
       <span className="truncate">{repository.name}</span>
     </span>

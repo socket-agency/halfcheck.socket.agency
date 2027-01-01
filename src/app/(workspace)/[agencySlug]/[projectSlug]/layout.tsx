@@ -1,5 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
+import { withColors } from "@/lib/repository-view";
 import { getProject, getWorkspace } from "@/lib/workspace";
 import { ProjectProvider, type ProjectValue } from "./_components/project-provider";
 
@@ -28,7 +29,7 @@ export default async function ProjectLayout({
     },
     role: ctx.role,
     people: ctx.people,
-    repositories: ctx.project.repositories.map(({ id, name }) => ({ id, name })),
+    repositories: withColors(ctx.project.repositories),
   };
 
   return <ProjectProvider value={value}>{children}</ProjectProvider>;

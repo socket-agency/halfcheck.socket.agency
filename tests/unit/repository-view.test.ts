@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { removalText, selectedRepository } from "@/lib/repository-view";
+import { removalText, selectedRepository, withColors } from "@/lib/repository-view";
 
 describe("removalText", () => {
   it("says how many tasks move to General", () => {
@@ -13,13 +13,15 @@ describe("removalText", () => {
 });
 
 describe("selectedRepository", () => {
-  const ios = { id: "5f0c2f4e-3d0b-4a53-9f5a-0f3f5f0c2f4e", name: "iOS" };
-  const web = { id: "6a1d3a5f-4e1c-4b64-8a6b-1a4a6a1d3a5f", name: "Web" };
-  const repositories = [ios, web];
+  const repositories = withColors([
+    { id: "5f0c2f4e-3d0b-4a53-9f5a-0f3f5f0c2f4e", name: "iOS" },
+    { id: "6a1d3a5f-4e1c-4b64-8a6b-1a4a6a1d3a5f", name: "Web" },
+  ]);
+  const [ios, web] = repositories;
 
   it("is the repository, or General, when the filter names nothing else", () => {
     expect(selectedRepository([web.id], repositories)).toBe(web);
-    expect(selectedRepository(["none"], repositories)).toEqual({ id: "none", name: "General" });
+    expect(selectedRepository(["none"], repositories)).toMatchObject({ id: "none", name: "General" });
   });
 
   it("is nothing when the filter is empty or names several", () => {

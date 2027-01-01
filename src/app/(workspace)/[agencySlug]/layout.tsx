@@ -6,6 +6,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { setLastActiveAgency } from "@/lib/data/agencies";
 import { requestOwnProjectSlug } from "@/lib/own-project-request";
 import { isSidebarHidden, SIDEBAR_COOKIE } from "@/lib/sidebar-preference";
+import { withColors } from "@/lib/repository-view";
 import { getWorkspace } from "@/lib/workspace";
 import { WorkspaceProvider, type WorkspaceValue } from "./_components/workspace-provider";
 import { WorkspaceShell } from "./_components/workspace-shell";
@@ -46,7 +47,7 @@ export default async function AgencyLayout({
       slug,
       status,
       role,
-      repositories: repositories.map((repository) => ({ id: repository.id, name: repository.name })),
+      repositories: withColors(repositories),
     })),
     ownProjectSlug,
     agencies: ws.agencies.map(({ id, name, slug, agencyRole }) => ({ id, name, slug, agencyRole })),

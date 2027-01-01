@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NO_REPOSITORY } from "@/lib/schemas/task";
-import { PROJECT_COLORS, projectColor, repositoryColor } from "@/lib/project-color";
+import { PROJECT_COLORS, projectColor, repositoryColorAt } from "@/lib/project-color";
 
 describe("projectColor", () => {
   it("always returns a color from the project palette", () => {
@@ -23,15 +22,21 @@ describe("projectColor", () => {
   });
 });
 
-describe("repositoryColor", () => {
-  const id = "5f0c2f4e-3d0b-4a53-9f5a-0f3f5f0c2f4e";
-
-  it("gives a repository a stable color of the palette, from its id", () => {
-    expect(PROJECT_COLORS).toContain(repositoryColor(id));
-    expect(repositoryColor(id)).toBe(repositoryColor(id));
+describe("repositoryColorAt", () => {
+  it("gives the first repositories of a project a color each, by their place in the list", () => {
+    const colors = PROJECT_COLORS.map((_, place) => repositoryColorAt(place));
+    expect(new Set(colors).size).toBe(PROJECT_COLORS.length);
+    for (const color of colors) expect(PROJECT_COLORS).toContain(color);
   });
 
-  it("keeps General neutral, so that it does not look like a repository", () => {
-    expect(repositoryColor(NO_REPOSITORY)).toBe("var(--muted-foreground)");
+  it("keeps neighbours in the list far apart in the palette", () => {
+    const at = (place: number) => PROJECT_COLORS.indexOf(repositoryColorAt(place) as (typeof PROJECT_COLORS)[number]);
+    for (let place = 0; place < PROJECT_COLORS.length; place += 1) {
+      expect(Math.abs(at(place + 1) - at(place))).toBeGreaterThan(1);
+    }
+  });
+
+  it("starts the palette again after its last color", () => {
+    expect(repositoryColorAt(PROJECT_COLORS.length)).toBe(repositoryColorAt(0));
   });
 });
