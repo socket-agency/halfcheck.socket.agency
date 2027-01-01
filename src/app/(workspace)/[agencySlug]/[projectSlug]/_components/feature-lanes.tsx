@@ -3,14 +3,20 @@
 import { useId, useState, type ReactNode } from "react";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
+import { ConfirmRow } from "@/components/confirm-row";
 import { FeatureLabel } from "@/components/feature-tag";
 import { Button } from "@/components/ui/button";
 import { useFocusNext } from "@/hooks/use-focus-next";
-import { openFeatures } from "@/lib/feature-view";
+import { ApiError } from "@/lib/api-client";
+import type { LaneEntry } from "@/lib/board-lanes";
+import { featureRemovalText, openFeatures } from "@/lib/feature-view";
 import { canManageFeatures } from "@/lib/permissions";
+import { NO_FEATURE } from "@/lib/schemas/task";
 import { hasActiveFilters, type TaskFilters } from "@/lib/task-filters";
+import type { Task } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { BESIDE_THE_LANES, BoardLanes, type BoardLanesProps } from "./board-lanes";
+import { FeatureMenu } from "./feature-menu";
 import { FeatureNameField } from "./feature-name-field";
 import { useProject } from "./project-provider";
 import { useFeatureWrites } from "./use-feature-writes";
@@ -18,7 +24,7 @@ import { useFeatureWrites } from "./use-feature-writes";
 const NOTE_CLASSES = cn(BESIDE_THE_LANES, "px-2 text-sm text-muted-foreground");
 
 type AddPlace = "intro" | "footer";
-type OpenForm = { kind: "none" } | { kind: "add"; place: AddPlace };
+type OpenForm = { kind: "none" } | { kind: "add"; place: AddPlace } | { kind: "rename" | "remove"; featureId: string };
 
 const CLOSED: OpenForm = { kind: "none" };
 
@@ -39,14 +45,20 @@ function FeaturesIntro({ title, children }: { title: string; children: ReactNode
 
 export function FeatureLanes({
   lanes,
+  tasks,
   note,
   filters,
   ...board
-}: Omit<BoardLanesProps, "intro" | "footer" | "renderLaneName"> & { note: string | null; filters: TaskFilters }) {
+}: Pick<BoardLanesProps, "lanes" | "collapsedLanes" | "draggedLaneId" | "onCollapse" | "renderHeader" | "renderCell"> & {
+  tasks: readonly Task[];
+  note: string | null;
+  filters: TaskFilters;
+}) {
   const id = useId();
   const { role, features } = useProject();
   const writes = useFeatureWrites();
   const [form, setForm] = useState<OpenForm>(CLOSED);
+  const [busy, setBusy] = useState(false);
   const focusNext = useFocusNext();
   const canManage = canManageFeatures(role);
   const noneOpen = openFeatures(features).length === 0;
@@ -57,6 +69,8 @@ export function FeatureLanes({
   const addPlace: AddPlace = form.kind === "add" ? form.place : showsIntro ? "intro" : "footer";
   const title = features.length === 0 ? "No features yet" : noneOpen ? "No open features" : "Features";
   const addButtonId = `${id}-add`;
+  const menuId = (featureId: string) => `${id}-menu-${featureId}`;
+  const taskCount = (featureId: string) => tasks.filter((task) => task.featureId === featureId).length;
 
   function close(focusId: string) {
     focusNext(focusId);
@@ -64,9 +78,89 @@ export function FeatureLanes({
   }
 
   async function add(name: string) {
-    await writes.add(name);
+    const added = await writes.add(name);
     toast.success(`${name} added`, { description: filters.featureId ? "The filters hide it on this board." : undefined });
-    close(addButtonId);
+    close(addPlace === "intro" ? menuId(added.id) : addButtonId);
+  }
+
+  async function rename(featureId: string, name: string) {
+    await writes.update(featureId, { name });
+    toast.success(`${name} saved`);
+    close(menuId(featureId));
+  }
+
+  async function attempt(write: () => Promise<unknown>, fallback: string) {
+    setBusy(true);
+    try {
+      await write();
+    } catch (failure) {
+      toast.error(failure instanceof ApiError ? failure.message : fallback);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function keepPlace(vanishingId: string, nextId: string) {
+    const focused = document.activeElement;
+    if (!focused || focused === document.body || focused.id === vanishingId) focusNext(nextId);
+  }
+
+  const finish = ({ id: featureId, name }: LaneEntry) =>
+    attempt(async () => {
+      await writes.update(featureId, { finished: true });
+      toast.success(`${name} marked finished`);
+      keepPlace(menuId(featureId), addButtonId);
+    }, "Could not change the feature");
+
+  const remove = ({ id: featureId, name }: LaneEntry) =>
+    attempt(async () => {
+      await writes.remove(featureId);
+      toast.success(`${name} removed`);
+      close(addButtonId);
+    }, "Could not remove the feature");
+
+  function laneHeading(feature: LaneEntry, heading: ReactNode) {
+    if (!canManage || feature.id === NO_FEATURE) return heading;
+    const opened = "featureId" in form && form.featureId === feature.id ? form.kind : null;
+    if (opened === "rename") {
+      return (
+        <FeatureNameField
+          initialName={feature.name}
+          submitLabel="Save"
+          onSubmit={(name) => rename(feature.id, name)}
+          onCancel={() => close(menuId(feature.id))}
+          className="py-1"
+        />
+      );
+    }
+    return (
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <div className="flex max-w-full min-w-0 items-center gap-1">
+          {heading}
+          {opened === null ? (
+            <FeatureMenu
+              id={menuId(feature.id)}
+              name={feature.name}
+              busy={busy}
+              onRename={() => setForm({ kind: "rename", featureId: feature.id })}
+              onFinish={() => void finish(feature)}
+              onRemove={() => setForm({ kind: "remove", featureId: feature.id })}
+            />
+          ) : null}
+        </div>
+        {opened === "remove" ? (
+          <ConfirmRow
+            question={featureRemovalText(feature.name, taskCount(feature.id))}
+            confirmLabel="Remove"
+            busy={busy}
+            className="px-2 py-1"
+            questionClassName="min-w-0 break-words"
+            onConfirm={() => void remove(feature)}
+            onKeep={() => close(menuId(feature.id))}
+          />
+        ) : null}
+      </div>
+    );
   }
 
   const addition = !canManage ? null : form.kind === "add" ? (
@@ -88,6 +182,7 @@ export function FeatureLanes({
       {...board}
       lanes={nothingToGroup ? [] : lanes}
       renderLaneName={(entry) => <FeatureLabel feature={entry} />}
+      renderLaneHeading={laneHeading}
       intro={
         showsIntro ? (
           <FeaturesIntro title={title}>

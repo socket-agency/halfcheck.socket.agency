@@ -19,6 +19,7 @@ const lane = (page: Page, name: string) => page.getByRole("region", { name, exac
 const laneNames = (page: Page) => page.getByRole("main").getByRole("region").getByRole("heading", { level: 2 });
 const nameInput = (page: Page) => page.getByLabel("Feature name");
 const newFeature = (page: Page) => page.getByRole("button", { name: "New feature", exact: true });
+const manage = (page: Page, name: string) => page.getByRole("button", { name: `Manage ${name}`, exact: true });
 
 const overflowsSideways = (page: Page) =>
   page.evaluate(() => [...document.querySelectorAll("html, main")].some((element) => element.scrollWidth > element.clientWidth));
@@ -27,6 +28,11 @@ async function openByFeature(page: Page, address = PROJECT) {
   await page.goto(address);
   await page.getByRole("radio", { name: "By feature" }).click();
   await expect(page.getByRole("radio", { name: "By feature" })).toBeChecked();
+}
+
+async function choose(page: Page, feature: string, action: "Rename" | "Mark finished" | "Remove") {
+  await manage(page, feature).click();
+  await page.getByRole("menuitem", { name: action }).click();
 }
 
 async function storeFeature(page: Page, name: string): Promise<Named> {
@@ -85,6 +91,7 @@ test("the owner adds features on the board, and each gets its row at once", asyn
   await nameInput(ownerPage).fill(first);
   await ownerPage.keyboard.press("Enter");
   await expect(lane(ownerPage, first)).toBeVisible();
+  await expect(manage(ownerPage, first)).toBeFocused();
 
   await newFeature(ownerPage).click();
   await ownerPage.keyboard.type(first.toUpperCase());
@@ -181,4 +188,113 @@ test("the text of a new feature stays when the last open feature is finished, or
   await finishFeature(ownerPage, feature);
   await expect(ownerPage.getByText("No open features")).toBeVisible();
   await expect(nameInput(ownerPage)).toHaveValue("Half another");
+});
+
+test("the owner renames a feature in its row", async ({ ownerPage }) => {
+  const feature = await storeFeature(ownerPage, "Checkout");
+  const other = await storeFeature(ownerPage, "Search");
+  await openByFeature(ownerPage);
+
+  await manage(ownerPage, feature.name).focus();
+  await ownerPage.keyboard.press("Enter");
+  await expect(ownerPage.getByRole("menuitem")).toHaveText(["Rename", "Mark finished", "Remove"]);
+  await ownerPage.getByRole("menuitem", { name: "Rename" }).press("Enter");
+  await expect(nameInput(ownerPage)).toBeFocused();
+  await expect(nameInput(ownerPage)).toHaveValue(feature.name);
+  await nameInput(ownerPage).fill(other.name);
+  await ownerPage.keyboard.press("Enter");
+  await expect(ownerPage.getByText("This project already has a feature with this name")).toBeVisible();
+  await expect(nameInput(ownerPage)).toBeFocused();
+  await nameInput(ownerPage).fill(`${feature.name} flow`);
+  await ownerPage.keyboard.press("Enter");
+  await expect(lane(ownerPage, `${feature.name} flow`)).toBeVisible();
+  await expect(manage(ownerPage, `${feature.name} flow`)).toBeFocused();
+
+  await choose(ownerPage, `${feature.name} flow`, "Rename");
+  await ownerPage.keyboard.press("Escape");
+  await expect(nameInput(ownerPage)).toHaveCount(0);
+  await expect(manage(ownerPage, `${feature.name} flow`)).toBeFocused();
+  await expect(manage(ownerPage, "No feature")).toHaveCount(0);
+});
+
+test("finishing a feature takes its row away, and keeps the text in an open form", async ({ ownerPage }) => {
+  const finishing = await storeFeature(ownerPage, "Checkout");
+  const staying = await storeFeature(ownerPage, "Onboarding");
+  await openByFeature(ownerPage);
+  await newFeature(ownerPage).click();
+  await nameInput(ownerPage).fill("Half a feature");
+
+  let answer = () => {};
+  const released = new Promise<void>((resolve) => (answer = resolve));
+  await ownerPage.route(`**${API}/features/${finishing.id}`, async (route) => {
+    await released;
+    await route.continue();
+  });
+  await choose(ownerPage, finishing.name, "Mark finished");
+  await expect(ownerPage.getByRole("menu")).toHaveCount(0);
+  await expect(manage(ownerPage, finishing.name)).toBeFocused();
+  await nameInput(ownerPage).focus();
+  await ownerPage.keyboard.press("End");
+  await ownerPage.keyboard.type(" and more");
+  answer();
+  await expect(lane(ownerPage, finishing.name)).toHaveCount(0);
+  await expect(lane(ownerPage, staying.name)).toBeVisible();
+  await expect(nameInput(ownerPage)).toHaveValue("Half a feature and more");
+  await expect(nameInput(ownerPage)).toBeFocused();
+});
+
+test("removing a feature says where its tasks go, and moves them there", async ({ ownerPage }) => {
+  const feature = await storeFeature(ownerPage, "Checkout");
+  const title = `Grouped ${stamp()}`;
+  await storeTask(ownerPage, title, feature);
+  await storeTask(ownerPage, `${title} too`, feature);
+  await openByFeature(ownerPage);
+  await ownerPage.getByLabel("Search tasks").fill(`${title} too`);
+  await expect(lane(ownerPage, feature.name).locator("[data-open-task]")).toHaveCount(1);
+  await choose(ownerPage, feature.name, "Remove");
+  await expect(lane(ownerPage, feature.name)).toContainText(`Remove ${feature.name}? Its 2 tasks move to No feature.`);
+  await ownerPage.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(lane(ownerPage, feature.name)).toHaveCount(0);
+  await expect(lane(ownerPage, "No feature")).toContainText(`${title} too`);
+  await expect(newFeature(ownerPage)).toBeFocused();
+});
+
+test("the keyboard keeps its place when a feature cannot be finished", async ({ ownerPage }) => {
+  const feature = await storeFeature(ownerPage, "Checkout");
+  await ownerPage.route(`**${API}/features/${feature.id}`, (route) =>
+    route.fulfill({ status: 500, json: { error: "The server is having a bad day" } }),
+  );
+  await openByFeature(ownerPage);
+  await manage(ownerPage, feature.name).focus();
+  await ownerPage.keyboard.press("Enter");
+  await ownerPage.getByRole("menuitem", { name: "Mark finished" }).press("Enter");
+  await expect(ownerPage.getByText("The server is having a bad day")).toBeVisible();
+  await expect(manage(ownerPage, feature.name)).toBeFocused();
+  await expect(lane(ownerPage, feature.name)).toBeVisible();
+});
+
+test("the menu of a feature with a long name fits a phone and a finger", async ({ browser, ownerPage }) => {
+  const feature = await storeFeature(ownerPage, `Checkout ${"with a long name ".repeat(2)}`);
+  const page = await phonePage(browser);
+  await openByFeature(page);
+  await expect(manage(page, feature.name)).toBeInViewport(WHOLE);
+  const button = (await manage(page, feature.name).boundingBox())!;
+  expect(Math.min(button.width, button.height)).toBeGreaterThanOrEqual(COMFORTABLE_TOUCH_PX);
+  await manage(page, feature.name).click();
+  for (const item of await page.getByRole("menuitem").all()) {
+    await expect.poll(async () => (await item.boundingBox())!.height).toBeGreaterThanOrEqual(COMFORTABLE_TOUCH_PX);
+  }
+  await page.getByRole("menuitem", { name: "Remove" }).click();
+  for (const name of ["Remove", "Keep"]) await expect(page.getByRole("button", { name, exact: true })).toBeInViewport(WHOLE);
+  expect(await overflowsSideways(page)).toBe(false);
+  await page.context().close();
+});
+
+test("a person who does not manage the project sees the rows of the features without a menu", async ({ ownerPage, memberPage }) => {
+  const feature = await storeFeature(ownerPage, "Checkout");
+  await openByFeature(ownerPage);
+  await expect(manage(ownerPage, feature.name)).toBeVisible();
+  await openByFeature(memberPage);
+  await expect(lane(memberPage, feature.name)).toBeVisible();
+  await expect(memberPage.getByRole("button", { name: /^Manage / })).toHaveCount(0);
 });

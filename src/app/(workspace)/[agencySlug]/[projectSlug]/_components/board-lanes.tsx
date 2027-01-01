@@ -32,7 +32,7 @@ function LaneHeader({
     </>
   );
   return (
-    <h2 className="sticky left-0 mb-1 w-fit max-w-[calc(100vw-2rem)]">
+    <h2 className="min-w-0">
       {onToggle ? (
         <button
           type="button"
@@ -65,6 +65,7 @@ export interface BoardLanesProps {
   draggedLaneId?: string | null;
   onCollapse: (laneId: string, collapsed: boolean) => void;
   renderLaneName: (entry: LaneEntry) => ReactNode;
+  renderLaneHeading?: (entry: LaneEntry, heading: ReactNode) => ReactNode;
   renderHeader: (status: TaskStatus) => ReactNode;
   renderCell: (status: TaskStatus, lane: Lane<Task>) => ReactNode;
 }
@@ -77,6 +78,7 @@ export function BoardLanes({
   draggedLaneId,
   onCollapse,
   renderLaneName,
+  renderLaneHeading = (_, heading) => heading,
   renderHeader,
   renderCell,
 }: BoardLanesProps) {
@@ -106,13 +108,18 @@ export function BoardLanes({
               draggedLaneId !== undefined && draggedLaneId !== id && "opacity-40",
             )}
           >
-            <LaneHeader
-              lane={lane}
-              name={renderLaneName(lane.entry)}
-              open={open}
-              cellsId={cellsId}
-              onToggle={collapsible ? () => onCollapse(id, open) : undefined}
-            />
+            <div className="sticky left-0 mb-1 w-fit max-w-[calc(100vw-2rem)]">
+              {renderLaneHeading(
+                lane.entry,
+                <LaneHeader
+                  lane={lane}
+                  name={renderLaneName(lane.entry)}
+                  open={open}
+                  cellsId={cellsId}
+                  onToggle={collapsible ? () => onCollapse(id, open) : undefined}
+                />,
+              )}
+            </div>
             <div id={cellsId} className={open ? "flex gap-4" : "hidden"}>
               {taskStatuses.map((status) => (
                 <div

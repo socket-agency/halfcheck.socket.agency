@@ -39,6 +39,12 @@ export function withStoredFeature(features: readonly FeatureEntry[], { id, name,
   return features.map((feature) => (feature.id === id ? { ...feature, ...fields } : feature));
 }
 
+export function withoutFeature(features: readonly FeatureEntry[], featureId: string): FeatureEntry[] {
+  return features
+    .filter(({ id }) => id !== featureId)
+    .map((feature, place) => ({ ...feature, color: repositoryColorAt(place) }));
+}
+
 export function openFeatures<T extends { finished: boolean }>(features: readonly T[]): T[] {
   return features.filter((feature) => !feature.finished);
 }
