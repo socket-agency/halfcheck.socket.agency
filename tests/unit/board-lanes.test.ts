@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupIntoLanes } from "@/lib/board-lanes";
+import { cellId, groupIntoLanes, parseCellId } from "@/lib/board-lanes";
 import { withColors } from "@/lib/repository-view";
 import type { TaskStatus } from "@/lib/types";
 
@@ -45,5 +45,18 @@ describe("groupIntoLanes", () => {
   it("puts a task of a repository that this tab does not know yet into General", () => {
     const lanes = groupIntoLanes(new Map([["todo", [card("n1", "new")]]]), repositories);
     expect(idsIn(lanes[2], "todo")).toEqual(["n1"]);
+  });
+});
+
+describe("the drop target of a cell", () => {
+  it("names the column, and the lane when the board has lanes", () => {
+    expect(parseCellId(cellId("todo"))).toEqual({ status: "todo", laneId: null });
+    expect(parseCellId(cellId("todo", "api"))).toEqual({ status: "todo", laneId: "api" });
+  });
+
+  it("is never taken for a card", () => {
+    expect(parseCellId("3f2c4a70-0000-4000-a000-000000000000")).toBeNull();
+    expect(parseCellId("nowhere@api")).toBeNull();
+    expect(parseCellId(7)).toBeNull();
   });
 });

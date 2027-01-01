@@ -1,7 +1,7 @@
 import { repositoryEntries, type RepositoryEntry } from "@/lib/repository-view";
 import { NO_REPOSITORY } from "@/lib/schemas/task";
 import { statusLabels } from "@/lib/task-config";
-import type { TaskStatus } from "@/lib/types";
+import { taskStatuses, type TaskStatus } from "@/lib/types";
 
 type InRepository = { repositoryId: string | null };
 
@@ -17,6 +17,19 @@ export function laneIdOf({ repositoryId }: InRepository, repositories: readonly 
 
 export function repositoryIdOfLane(laneId: string): string | null {
   return laneId === NO_REPOSITORY ? null : laneId;
+}
+
+const LANE_MARK = "@";
+
+export function cellId(status: TaskStatus, laneId?: string): string {
+  return laneId === undefined ? status : `${status}${LANE_MARK}${laneId}`;
+}
+
+export function parseCellId(id: unknown): { status: TaskStatus; laneId: string | null } | null {
+  if (typeof id !== "string") return null;
+  const [name, laneId = null] = id.split(LANE_MARK);
+  const status = taskStatuses.find((candidate) => candidate === name);
+  return status ? { status, laneId } : null;
 }
 
 export function cellName(status: TaskStatus, { name }: RepositoryEntry): string {

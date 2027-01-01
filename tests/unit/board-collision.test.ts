@@ -89,3 +89,31 @@ describe("boardCollision", () => {
     expect(hits[0]?.id).toBe("t1");
   });
 });
+
+describe("boardCollision in lanes", () => {
+  const cell = (status: string, left: number): Box => ({ id: `${status}@api`, left, top: 100, width: 280, height: 200 });
+  const lane = [cell("backlog", 0), cell("todo", 300), cell("in_progress", 600), ...todoCards];
+  const dragged = card("t1", "todo", 300, 150);
+
+  it("chooses the empty cell under the pointer", () => {
+    expect(boardCollision(args(lane, { x: 690, y: 190 }, dragged))[0]?.id).toBe("in_progress@api");
+  });
+
+  it("chooses the cell, which appends, when a card from elsewhere is dropped below the last card of the cell", () => {
+    const tall = lane.map((box) => (box.id === "todo@api" ? { ...box, height: 400 } : box));
+    expect(boardCollision(args(tall, { x: 440, y: 450 }, card("x", "backlog", 300, 420)))[0]?.id).toBe("todo@api");
+  });
+
+  it("chooses the nearest place of the lane between two cells", () => {
+    expect(boardCollision(args(lane, { x: 590, y: 190 }, { ...dragged, left: 590 }))[0]?.id).toBe("in_progress@api");
+  });
+
+  it("chooses nothing when the pointer is above or below the lane", () => {
+    expect(boardCollision(args(lane, { x: 690, y: 420 }, dragged))).toEqual([]);
+    expect(boardCollision(args(lane, { x: 690, y: 60 }, dragged))).toEqual([]);
+  });
+
+  it("finds the closest place for a keyboard drag, which has no pointer", () => {
+    expect(boardCollision(args(lane, null, { ...dragged, top: 160 }))[0]?.id).toBe("t1");
+  });
+});

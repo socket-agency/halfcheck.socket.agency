@@ -29,7 +29,7 @@ import { dragAnnouncements } from "@/lib/drag-announcements";
 import { computeMove, moveBack, moveToNextColumn, wayBack, type WayBack } from "@/lib/board-move";
 import { isBusyElsewhere, isNewTaskKey } from "@/lib/new-task-key";
 import { canCreateInColumn, canReorder } from "@/lib/permissions";
-import { knownRepositoryIds, selectedRepository } from "@/lib/repository-view";
+import { knownRepositoryIds, repositoryEntries, selectedRepository } from "@/lib/repository-view";
 import { reviewsVisibleTo } from "@/lib/reviews";
 import { statusLabels } from "@/lib/task-config";
 import { applyTaskFilters, compareByPlace, hasActiveFilters } from "@/lib/task-filters";
@@ -40,7 +40,7 @@ import { columnSortLabels, sortColumn } from "@/lib/column-sort";
 import { useBoardView } from "@/hooks/use-board-view";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { markStoredLanesScript } from "@/lib/board-view";
-import { cellName, groupIntoLanes, repositoryIdOfLane } from "@/lib/board-lanes";
+import { cellName, groupIntoLanes, laneIdOf, parseCellId, repositoryIdOfLane } from "@/lib/board-lanes";
 import { BoardLanes } from "./board-lanes";
 import { Column, ColumnCards, ColumnHeader, type ColumnCardsProps, type ColumnHeaderProps } from "./column";
 import { useProject } from "./project-provider";
@@ -61,13 +61,11 @@ function selectedFromPath(pathname: string): string | null {
   return match ? decodeURIComponent(match[1]) : null;
 }
 
-const isStatus = (value: unknown): value is TaskStatus =>
-  typeof value === "string" && (taskStatuses as readonly string[]).includes(value);
-
 /** Which column a drop target belongs to: the column itself, or the column of the card under the pointer. */
 function targetOf(over: DragEndEvent["over"]): { status: TaskStatus; overTaskId: string | null } | null {
   if (!over) return null;
-  if (isStatus(over.id)) return { status: over.id, overTaskId: null };
+  const cell = parseCellId(over.id);
+  if (cell) return { status: cell.status, overTaskId: null };
   const task = over.data.current?.task as Task | undefined;
   return task ? { status: task.status, overTaskId: task.id } : null;
 }
@@ -104,7 +102,10 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
-  const announcements = useMemo(() => dragAnnouncements(tasks), [tasks]);
+  const announcements = useMemo(() => {
+    const laneNameOf = (task: Task) => repositoryEntries(repositories).find(({ id }) => id === laneIdOf(task, repositories))!.name;
+    return dragAnnouncements(tasks, view === "lanes" ? laneNameOf : undefined);
+  }, [tasks, view, repositories]);
 
   useLiveRefresh(follow, { shows: ({ projectId }) => projectId === project.id });
   useTasksChanged(() => void refresh());
@@ -174,11 +175,15 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
       return;
     }
 
+    const shownCards =
+      view === "lanes"
+        ? lanes.find((lane) => lane.repository.id === laneIdOf(task, repositories))?.cells.get(target.status)
+        : byStatus.get(target.status);
     const move = computeMove({
       taskId,
       fromStatus: task.status,
       target,
-      visibleTargetColumn: byStatus.get(target.status) ?? [],
+      visibleTargetColumn: shownCards ?? [],
       fullTargetColumn: tasks.filter((candidate) => candidate.status === target.status).sort(compareByPlace),
     });
     if (!move) return;
@@ -247,8 +252,11 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
     onSortChange: (sort) => setSort(status, sort),
   });
 
-  const cardsOf = (status: TaskStatus, laneRepositoryId?: string): ColumnCardsProps => ({
+  const activeLaneId = activeTask && view === "lanes" ? laneIdOf(activeTask, repositories) : undefined;
+
+  const cardsOf = (status: TaskStatus, laneId?: string): ColumnCardsProps => ({
     status,
+    laneId,
     name: statusLabels[status],
     tasks: byStatus.get(status) ?? [],
     sort: sorts[status] ?? "manual",
@@ -263,15 +271,16 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
     onAddTask: canCreateInColumn(role, status)
       ? (title, after, draft) =>
           addTask(
-            { title, status, place: "bottom", ...(laneRepositoryId ? { repositoryId: repositoryIdOfLane(laneRepositoryId) } : {}) },
+            { title, status, place: "bottom", ...(laneId ? { repositoryId: repositoryIdOfLane(laneId) } : {}) },
             after === "open",
             draft,
           )
       : undefined,
     showRepository,
     draggable,
+    droppable: draggable && (activeLaneId === undefined || activeLaneId === laneId),
     emptyLabel: filtered ? "No matches" : "Nothing here yet.",
-    highlighted: overStatus === status && activeTask?.status !== status,
+    highlighted: overStatus === status && activeTask?.status !== status && activeLaneId === laneId,
   });
 
   return (
@@ -331,7 +340,6 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
                   {...cardsOf(status, lane.repository.id)}
                   name={cellName(status, lane.repository)}
                   tasks={lane.cells.get(status) ?? []}
-                  draggable={false}
                 />
               )}
             />

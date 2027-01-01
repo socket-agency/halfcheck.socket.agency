@@ -1,12 +1,14 @@
 import { devices, type Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { stamp } from "./helpers";
+import { dragTo, stamp } from "./helpers";
 import { storageStatePath } from "./users";
 
 const PHONE = { width: 390, height: 844 };
+const WIDE = { width: 2100, height: 1000 };
 const BOARD = "/acme/website-redesign";
 const API = `/api${BOARD}`;
 const COMFORTABLE_TOUCH_PX = 40;
+const UNTIL_THE_DRAG_HEARS_KEYS_MS = 100;
 
 interface Repository {
   id: string;
@@ -19,6 +21,7 @@ const lane = (page: Page, name: string) => page.getByRole("region", { name });
 const cell = (page: Page, status: string, repository: string) => page.getByRole("group", { name: `${status}, ${repository}` });
 const cardsOf = (page: Page, status: string, repository: string) => cell(page, status, repository).locator("[data-open-task]");
 const card = (page: Page, title: string) => page.getByRole("button", { name: new RegExp(`^${title}`) });
+const grip = (page: Page, title: string) => page.getByRole("button", { name: `Drag ${title}`, exact: true });
 
 async function addRepository(page: Page, name: string): Promise<Repository> {
   const answer = await page.request.post(`${API}/repositories`, { data: { name: `${name} ${stamp()}` } });
@@ -31,6 +34,10 @@ async function addTask(page: Page, title: string, status: string, repository?: R
   const answer = await page.request.post(`${API}/tasks`, { data });
   expect(answer.ok()).toBe(true);
   return (await answer.json()).task.id;
+}
+
+async function storedTask(page: Page, id: string) {
+  return (await (await page.request.get(`${API}/tasks/${id}`)).json()).task;
 }
 
 async function openLanes(page: Page, address = BOARD) {
@@ -230,4 +237,73 @@ test("a collapsed lane shows only its header, stays collapsed after a reload, an
 
   await ownerPage.goto(`${BOARD}?repositoryId=${api.id}`);
   await expect(card(ownerPage, `Hidden ${suffix}`)).toBeVisible();
+});
+
+test("a drop inside a lane puts the card next to its neighbour in that lane, whatever other lanes hold between them", async ({ ownerPage }) => {
+  const api = await addRepository(ownerPage, "API");
+  const web = await addRepository(ownerPage, "Web");
+  const suffix = stamp();
+  await addTask(ownerPage, `First ${suffix}`, "in_progress", api);
+  await addTask(ownerPage, `Between ${suffix}`, "in_progress", web);
+  await addTask(ownerPage, `Second ${suffix}`, "in_progress", api);
+  const moved = await addTask(ownerPage, `Moved ${suffix}`, "todo", api);
+  await ownerPage.setViewportSize(WIDE);
+  await openLanes(ownerPage);
+  const inProgress = cardsOf(ownerPage, "In Progress", api.name);
+
+  await dragTo(ownerPage, card(ownerPage, `Moved ${suffix}`), card(ownerPage, `Second ${suffix}`), { y: -20 });
+  await expect(inProgress).toContainText([`First ${suffix}`, `Moved ${suffix}`, `Second ${suffix}`]);
+  await dragTo(ownerPage, card(ownerPage, `Moved ${suffix}`), card(ownerPage, `First ${suffix}`), { y: -20 });
+  await expect(inProgress).toContainText([`Moved ${suffix}`, `First ${suffix}`, `Second ${suffix}`]);
+  await dragTo(ownerPage, card(ownerPage, `Moved ${suffix}`), cell(ownerPage, "In Review", api.name));
+  await expect(cardsOf(ownerPage, "In Review", api.name)).toContainText([`Moved ${suffix}`]);
+  await ownerPage.reload();
+  await expect(cardsOf(ownerPage, "In Review", api.name)).toContainText([`Moved ${suffix}`]);
+  await expect(inProgress).toContainText([`First ${suffix}`, `Second ${suffix}`]);
+  expect(await storedTask(ownerPage, moved)).toMatchObject({ status: "in_review", repositoryId: api.id });
+});
+
+test("a card that is dropped on another lane stays where it was", async ({ ownerPage }) => {
+  const api = await addRepository(ownerPage, "API");
+  const web = await addRepository(ownerPage, "Web");
+  const suffix = stamp();
+  const id = await addTask(ownerPage, `Staying ${suffix}`, "todo", api);
+  await addTask(ownerPage, `Foreign ${suffix}`, "in_progress", web);
+  await openLanes(ownerPage);
+  const requests: string[] = [];
+  ownerPage.on("request", (request) => {
+    if (request.method() === "PATCH") requests.push(request.url());
+  });
+  const from = (await card(ownerPage, `Staying ${suffix}`).boundingBox())!;
+  const to = (await card(ownerPage, `Foreign ${suffix}`).boundingBox())!;
+  await ownerPage.mouse.move(from.x + 40, from.y + 20);
+  await ownerPage.mouse.down();
+  await ownerPage.mouse.move(from.x + 60, from.y + 30, { steps: 4 });
+  await ownerPage.mouse.move(to.x + 40, to.y + 20, { steps: 20 });
+  await expect(ownerPage.getByText(`"Staying ${suffix}" is outside its lane, ${api.name}.`)).toBeAttached();
+  await ownerPage.mouse.up();
+  await expect(ownerPage.getByText(`"Staying ${suffix}" was dropped outside its lane, ${api.name}, and stays where it was.`)).toBeAttached();
+  await expect(cell(ownerPage, "To Do", api.name)).toContainText(`Staying ${suffix}`);
+  expect(requests).toEqual([]);
+  expect(await storedTask(ownerPage, id)).toMatchObject({ status: "todo", repositoryId: api.id });
+});
+
+test("the keyboard moves a card along its lane and never into the next lane", async ({ ownerPage }) => {
+  const api = await addRepository(ownerPage, "API");
+  const web = await addRepository(ownerPage, "Web");
+  const suffix = stamp();
+  const id = await addTask(ownerPage, `Typed ${suffix}`, "todo", api);
+  await addTask(ownerPage, `Foreign ${suffix}`, "todo", web);
+  await openLanes(ownerPage);
+  await grip(ownerPage, `Typed ${suffix}`).focus();
+  await ownerPage.keyboard.press("Space");
+  await expect(ownerPage.getByText(`"Typed ${suffix}" is at its own place in the column To Do of the lane ${api.name}.`)).toBeAttached();
+  await ownerPage.waitForTimeout(UNTIL_THE_DRAG_HEARS_KEYS_MS);
+  await ownerPage.keyboard.press("ArrowDown");
+  await ownerPage.waitForTimeout(300);
+  await ownerPage.keyboard.press("ArrowRight");
+  await expect(ownerPage.getByText(`"Typed ${suffix}" is over the column In Progress of the lane ${api.name}.`)).toBeAttached();
+  await ownerPage.keyboard.press("Space");
+  await expect(cell(ownerPage, "In Progress", api.name)).toContainText(`Typed ${suffix}`);
+  await expect.poll(async () => storedTask(ownerPage, id)).toMatchObject({ status: "in_progress", repositoryId: api.id });
 });

@@ -14,6 +14,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { usePrefersReducedMotion } from "@/hooks/use-prefers-reduced-motion";
+import { cellId } from "@/lib/board-lanes";
 import { columnSortLabels, columnSorts, type ColumnSort } from "@/lib/column-sort";
 import { statusColors, statusLabels } from "@/lib/task-config";
 import type { Task, TaskStatus } from "@/lib/types";
@@ -28,6 +29,7 @@ function SortableCard({
   onToggleHumanReview,
   showRepository,
   draggable,
+  droppable,
 }: {
   task: Task;
   onOpen: (taskId: string) => void;
@@ -35,11 +37,12 @@ function SortableCard({
   onToggleHumanReview?: (taskId: string, passed: boolean) => void;
   showRepository: boolean;
   draggable: boolean;
+  droppable: boolean;
 }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
     id: task.id,
     data: { task },
-    disabled: !draggable,
+    disabled: { draggable: !draggable, droppable: !droppable },
   });
   // Pointer drags start anywhere on the card; the grip owns the keyboard path and the ARIA
   // attributes, so the card's own button is never nested inside another interactive element.
@@ -157,6 +160,8 @@ export interface ColumnCardsProps {
   onAddTask?: AddToColumn;
   showRepository: boolean;
   draggable: boolean;
+  laneId?: string;
+  droppable: boolean;
   highlighted?: boolean;
   emptyLabel?: string;
   scrolls?: boolean;
@@ -173,11 +178,13 @@ export function ColumnCards({
   onAddTask,
   showRepository,
   draggable,
+  laneId,
+  droppable,
   highlighted = false,
   emptyLabel = "Nothing here yet.",
   scrolls = false,
 }: ColumnCardsProps) {
-  const { setNodeRef } = useDroppable({ id: status, disabled: !draggable });
+  const { setNodeRef } = useDroppable({ id: cellId(status, laneId), disabled: !droppable });
   return (
     <div
       ref={setNodeRef}
@@ -201,6 +208,7 @@ export function ColumnCards({
               onToggleHumanReview={onToggleHumanReview}
               showRepository={showRepository}
               draggable={draggable}
+              droppable={droppable}
             />
           ))}
         </SortableContext>

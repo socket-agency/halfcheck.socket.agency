@@ -329,3 +329,18 @@ describe("restoreTask", () => {
     ]);
   });
 });
+
+describe("computeMove inside a lane, where cards of other lanes sit between the lane's cards", () => {
+  const fullTargetColumn = [{ id: "api1" }, { id: "web1" }, { id: "api2" }, { id: "web2" }];
+  const visibleTargetColumn = [{ id: "api1" }, { id: "api2" }];
+  const drop = (overTaskId: string | null) =>
+    computeMove({ taskId: "moved", fromStatus: "todo", target: { status: "done", overTaskId }, visibleTargetColumn, fullTargetColumn });
+
+  it("lands directly above the card that it is dropped on", () => {
+    expect(drop("api2")).toEqual({ status: "done", afterId: "web1" });
+  });
+
+  it("lands directly after the last card of the lane when it is dropped below it", () => {
+    expect(drop(null)).toEqual({ status: "done", afterId: "api2" });
+  });
+});

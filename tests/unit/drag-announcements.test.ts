@@ -54,3 +54,24 @@ describe("what a screen reader hears during a drag", () => {
     expect(heard).not.toMatch(/77aa|5bb0/);
   });
 });
+
+describe("what a screen reader hears during a drag in lanes", () => {
+  const inLanes = dragAnnouncements(tasks, () => "API");
+
+  it("names the lane with the column", () => {
+    expect(inLanes.onDragStart({ active })).toBe('Picked up "Fix the login form" in the lane API.');
+    expect(inLanes.onDragOver({ active, over: { id: "done@api" } })).toBe('"Fix the login form" is over the column Done of the lane API.');
+    expect(inLanes.onDragOver({ active, over: { id: "9a1b" } })).toBe(
+      '"Fix the login form" is over "Write the docs" in the column In Progress of the lane API.',
+    );
+    expect(inLanes.onDragOver({ active, over: active })).toBe('"Fix the login form" is at its own place in the column To Do of the lane API.');
+    expect(inLanes.onDragEnd({ active, over: { id: "done@api" } })).toBe('"Fix the login form" was dropped in the column Done of the lane API.');
+  });
+
+  it("says that a task outside its lane moves nowhere", () => {
+    expect(inLanes.onDragOver({ active, over: null })).toBe('"Fix the login form" is outside its lane, API.');
+    expect(inLanes.onDragEnd({ active, over: null })).toBe(
+      '"Fix the login form" was dropped outside its lane, API, and stays where it was.',
+    );
+  });
+});
