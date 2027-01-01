@@ -122,6 +122,7 @@ export async function assertProjectRepository(
     .select({ id: repositories.id })
     .from(repositories)
     .where(inProject(projectId, repositoryId))
-    .limit(1);
+    .limit(1)
+    .for("key share");
   if (!repository) throw new DataError("invalid", "That repository is not part of this project");
 }
