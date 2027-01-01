@@ -46,7 +46,20 @@ async function openLanes(page: Page, address = BOARD) {
   await expect(viewButton(page, "Lanes")).toBeChecked();
 }
 
+let taskIdsBefore: string[] = [];
+
+async function taskIds(page: Page): Promise<string[]> {
+  const { tasks } = await (await page.request.get(`${API}/tasks`)).json();
+  return tasks.map(({ id }: { id: string }) => id);
+}
+
+test.beforeEach(async ({ ownerPage }) => {
+  taskIdsBefore = await taskIds(ownerPage);
+});
+
 test.afterEach(async ({ ownerPage }) => {
+  const added = (await taskIds(ownerPage)).filter((id) => !taskIdsBefore.includes(id));
+  for (const id of added) expect((await ownerPage.request.delete(`${API}/tasks/${id}`)).ok()).toBe(true);
   const { repositories } = await (await ownerPage.request.get(`${API}/repositories`)).json();
   for (const { id } of repositories) expect((await ownerPage.request.delete(`${API}/repositories/${id}`)).ok()).toBe(true);
 });
