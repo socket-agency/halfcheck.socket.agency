@@ -25,12 +25,14 @@ function SortableCard({
   onOpen,
   onMoveNext,
   onToggleHumanReview,
+  showRepository,
   draggable,
 }: {
   task: Task;
   onOpen: (taskId: string) => void;
   onMoveNext?: (taskId: string) => void;
   onToggleHumanReview?: (taskId: string, passed: boolean) => void;
+  showRepository: boolean;
   draggable: boolean;
 }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
@@ -54,6 +56,7 @@ function SortableCard({
         onOpen={onOpen}
         onMoveNext={isDragging ? undefined : onMoveNext}
         onToggleHumanReview={isDragging ? undefined : onToggleHumanReview}
+        showRepository={showRepository}
         dragging={isDragging}
         handle={
           draggable ? (
@@ -87,6 +90,7 @@ export function Column({
   onOpen,
   onMoveNext,
   onToggleHumanReview,
+  showRepository,
   draggable,
   highlighted = false,
   emptyLabel = "Nothing here yet.",
@@ -98,6 +102,7 @@ export function Column({
   onOpen: (taskId: string) => void;
   onMoveNext?: (taskId: string) => void;
   onToggleHumanReview?: (taskId: string, passed: boolean) => void;
+  showRepository: boolean;
   draggable: boolean;
   highlighted?: boolean;
   emptyLabel?: string;
@@ -174,6 +179,7 @@ export function Column({
               onOpen={onOpen}
               onMoveNext={onMoveNext}
               onToggleHumanReview={onToggleHumanReview}
+              showRepository={showRepository}
               draggable={draggable}
             />
           ))}

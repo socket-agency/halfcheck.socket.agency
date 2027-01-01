@@ -15,3 +15,15 @@ export function removalText(name: string, taskCount: number): string {
     ? `Remove ${name}? Its 1 task moves to ${GENERAL_LABEL}.`
     : `Remove ${name}? Its ${taskCount} tasks move to ${GENERAL_LABEL}.`;
 }
+
+export function repositoryEntries(repositories: readonly RepositoryEntry[]): RepositoryEntry[] {
+  return repositories.length > 0 ? [...repositories, GENERAL_ENTRY] : [];
+}
+
+export function selectedRepository(
+  filter: readonly string[] | undefined,
+  repositories: readonly RepositoryEntry[],
+): RepositoryEntry | null {
+  if (filter?.length !== 1) return null;
+  return repositoryEntries(repositories).find((entry) => entry.id === filter[0]) ?? null;
+}

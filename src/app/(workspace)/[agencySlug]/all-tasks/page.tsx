@@ -32,7 +32,12 @@ export default async function AllTasksPage({ params }: { params: Promise<{ agenc
       agencySlug={ws.agency.slug}
       initialTasks={tasks.map((task) => withVisibleReviews(roleByProject.get(task.projectId) ?? ws.role, task))}
       people={people}
-      projects={ws.projects.map((project) => ({ id: project.id, name: project.name, slug: project.slug }))}
+      projects={ws.projects.map(({ id, name, slug, repositories }) => ({
+        id,
+        name,
+        slug,
+        repositories: repositories.map((repository) => ({ id: repository.id, name: repository.name })),
+      }))}
     />
   );
 }

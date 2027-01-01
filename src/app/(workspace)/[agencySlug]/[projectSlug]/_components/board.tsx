@@ -26,6 +26,7 @@ import { TASKS_CHANGED_EVENT } from "@/lib/chat-changes";
 import { dragAnnouncements } from "@/lib/drag-announcements";
 import { computeMove, moveBack, moveToNextColumn, wayBack, type WayBack } from "@/lib/board-move";
 import { canReorder } from "@/lib/permissions";
+import { selectedRepository } from "@/lib/repository-view";
 import { reviewsVisibleTo } from "@/lib/reviews";
 import { statusLabels } from "@/lib/task-config";
 import { applyTaskFilters, hasActiveFilters } from "@/lib/task-filters";
@@ -55,10 +56,11 @@ function targetOf(over: DragEndEvent["over"]): { status: TaskStatus; overTaskId:
 }
 
 export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
-  const { scope, project, role, people } = useProject();
+  const { scope, project, role, people, repositories } = useProject();
   const { tasks, error, refresh, createTask, moveTask, setTaskStatus, setHumanReview, currentTasks, replaceTask, removeTask } = useTasks(scope, initialTasks);
   const { filters, setFilters, searchParams, pathname } = useUrlFilters();
   const filtered = hasActiveFilters(filters);
+  const repository = selectedRepository(filters.repositoryId, repositories);
   const visibleTasks = useMemo(() => applyTaskFilters(tasks, filters), [tasks, filters]);
   const selectedTaskId = selectedFromPath(pathname);
   const quickAddId = useId();
@@ -281,6 +283,7 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
                         )
                     : undefined
                 }
+                showRepository={repository === null}
                 draggable={draggable}
                 emptyLabel={filtered ? "No matches" : "Nothing here yet."}
                 highlighted={overStatus === status && activeTask?.status !== status}
@@ -290,7 +293,7 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
           <DragOverlay>
             {activeTask ? (
               <div className="w-72 rotate-1 opacity-95">
-                <TaskCard task={activeTask} onOpen={() => {}} dragging />
+                <TaskCard task={activeTask} onOpen={() => {}} showRepository={repository === null} dragging />
               </div>
             ) : null}
           </DragOverlay>

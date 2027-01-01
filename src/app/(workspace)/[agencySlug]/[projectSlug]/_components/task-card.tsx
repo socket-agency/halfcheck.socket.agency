@@ -3,6 +3,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import { ArrowRight } from "lucide-react";
 import { PriorityBadge } from "@/components/priority-badge";
+import { RepositoryTag } from "@/components/repository-tag";
 import { UserAvatar } from "@/components/user-avatar";
 import { formatDueDate, isOverdue } from "@/lib/dates";
 import { priorityCardClasses } from "@/lib/priority-card";
@@ -20,6 +21,7 @@ export function TaskCard({
   handle,
   onMoveNext,
   onToggleHumanReview,
+  showRepository = true,
 }: {
   task: Task;
   onOpen: (taskId: string) => void;
@@ -28,8 +30,10 @@ export function TaskCard({
   handle?: ReactNode;
   onMoveNext?: (taskId: string) => void;
   onToggleHumanReview?: (taskId: string, passed: boolean) => void;
+  showRepository?: boolean;
 }) {
-  const { peopleById, role } = useProject();
+  const { peopleById, repositories, role } = useProject();
+  const repository = showRepository ? repositories.find((candidate) => candidate.id === task.repositoryId) : undefined;
   const inReview = task.status === "in_review";
   const assignee = task.assignedTo ? peopleById.get(task.assignedTo) : undefined;
   const due = formatDueDate(task.dueDate);
@@ -59,6 +63,11 @@ export function TaskCard({
         <p className="text-sm leading-snug">{task.title}</p>
         {task.status === "to_deploy" && task.deployNote ? (
           <p className="mt-1 truncate text-xs text-muted-foreground">{task.deployNote}</p>
+        ) : null}
+        {repository ? (
+          <div className="mt-2 flex min-w-0">
+            <RepositoryTag repository={repository} />
+          </div>
         ) : null}
         <div className="mt-2.5 flex min-w-0 items-center gap-2">
           <PriorityBadge priority={task.priority} />

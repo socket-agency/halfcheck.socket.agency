@@ -11,11 +11,13 @@ import {
 } from "@tanstack/react-table";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { PriorityBadge } from "@/components/priority-badge";
+import { RepositoryTag } from "@/components/repository-tag";
 import { TaskFilterBar } from "@/components/task-filter-bar";
 import { UserAvatar } from "@/components/user-avatar";
 import { formatDueDate, formatRelativeTime, isOverdue } from "@/lib/dates";
 import type { Person } from "@/lib/data/members";
 import { projectColor } from "@/lib/project-color";
+import type { RepositoryEntry } from "@/lib/repository-view";
 import { statusColors, statusLabels } from "@/lib/task-config";
 import {
   applyTaskFilters,
@@ -31,6 +33,7 @@ interface ProjectRef {
   id: string;
   name: string;
   slug: string;
+  repositories: RepositoryEntry[];
 }
 
 interface Props {
@@ -50,6 +53,10 @@ export function AllTasksTable({ agencySlug, initialTasks, people, projects }: Pr
   const filtered = hasActiveFilters(filters);
 
   const projectById = useMemo(() => new Map(projects.map((project) => [project.id, project])), [projects]);
+  const repositoryById = useMemo(
+    () => new Map(projects.flatMap((project) => project.repositories.map((repository) => [repository.id, repository]))),
+    [projects],
+  );
   const personById = useMemo(
     () => new Map([...people.agencyTeam, ...people.clients].map((person) => [person.id, person])),
     [people],
@@ -82,13 +89,17 @@ export function AllTasksTable({ agencySlug, initialTasks, people, projects }: Pr
       columnHelper.accessor("projectId", {
         id: "project",
         header: "Project",
-        cell: ({ getValue }) => {
+        cell: ({ row, getValue }) => {
           const project = projectById.get(getValue());
+          const repository = repositoryById.get(row.original.repositoryId ?? "");
           return project ? (
-            <span className="flex items-center gap-2 text-muted-foreground">
-              <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: projectColor(project.slug) }} />
-              <span className="truncate">{project.name}</span>
-            </span>
+            <div className="space-y-1">
+              <span className="flex items-center gap-2 text-muted-foreground">
+                <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: projectColor(project.slug) }} />
+                <span className="truncate">{project.name}</span>
+              </span>
+              {repository ? <RepositoryTag repository={repository} className="max-w-48" /> : null}
+            </div>
           ) : null;
         },
       }),
@@ -139,7 +150,7 @@ export function AllTasksTable({ agencySlug, initialTasks, people, projects }: Pr
         cell: ({ getValue }) => <span className="text-muted-foreground">{formatRelativeTime(getValue())}</span>,
       }),
     ],
-    [agencySlug, projectById, personById],
+    [agencySlug, projectById, repositoryById, personById],
   );
 
   const sorting: SortingState = [{ id: filters.sort, desc: filters.order === "desc" }];
@@ -191,6 +202,7 @@ export function AllTasksTable({ agencySlug, initialTasks, people, projects }: Pr
               const project = projectById.get(task.projectId);
               const person = task.assignedTo ? personById.get(task.assignedTo) : undefined;
               const due = formatDueDate(task.dueDate);
+              const repository = repositoryById.get(task.repositoryId ?? "");
               return (
                 <li key={task.id} className="space-y-2 px-4 py-3">
                   {project ? (
@@ -215,6 +227,7 @@ export function AllTasksTable({ agencySlug, initialTasks, people, projects }: Pr
                         <span className="truncate">{project.name}</span>
                       </span>
                     ) : null}
+                    {repository ? <RepositoryTag repository={repository} /> : null}
                   </div>
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                     <span>{person ? person.name : task.assignedTo ? "No longer on the team" : "Unassigned"}</span>
