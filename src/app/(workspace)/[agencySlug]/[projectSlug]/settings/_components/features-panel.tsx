@@ -164,7 +164,7 @@ export function FeaturesPanel({ scope, features }: { scope: ProjectScope; featur
                       id={finishButtonId(row.id)}
                       size="sm"
                       variant="ghost"
-                      className={cn("text-muted-foreground", DIMMED_WHILE_BUSY)}
+                      className={cn("text-muted-foreground pointer-coarse:h-11", DIMMED_WHILE_BUSY)}
                       aria-label={row.finished ? `Reopen: ${row.name}` : `Mark finished: ${row.name}`}
                       focusableWhenDisabled
                       disabled={busy}
@@ -176,7 +176,7 @@ export function FeaturesPanel({ scope, features }: { scope: ProjectScope; featur
                       id={renameButtonId(row.id)}
                       size="sm"
                       variant="ghost"
-                      className="text-muted-foreground"
+                      className="text-muted-foreground pointer-coarse:h-11"
                       aria-label={`Rename ${row.name}`}
                       disabled={busy}
                       onClick={() => show({ kind: "rename", id: row.id })}
@@ -187,7 +187,7 @@ export function FeaturesPanel({ scope, features }: { scope: ProjectScope; featur
                       id={removeButtonId(row.id)}
                       size="sm"
                       variant="ghost"
-                      className="text-muted-foreground hover:text-primary"
+                      className="text-muted-foreground pointer-coarse:h-11 hover:text-primary"
                       aria-label={`Remove ${row.name}`}
                       disabled={busy}
                       onClick={() => show({ kind: "remove", id: row.id })}

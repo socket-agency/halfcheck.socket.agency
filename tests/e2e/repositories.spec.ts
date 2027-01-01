@@ -1,10 +1,12 @@
-import type { Page } from "@playwright/test";
+import { devices, type Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { stamp } from "./helpers";
+import { storageStatePath } from "./users";
 
 const PHONE = { width: 390, height: 844 };
 const BOARD = "/acme/website-redesign";
 const SETTINGS = "/acme/mobile-app/settings";
+const COMFORTABLE_TOUCH_PX = 44;
 const UNASKED_WRITE_MS = 1_500;
 
 const section = (page: Page) => page.getByRole("region", { name: "Repositories" });
@@ -64,6 +66,22 @@ test("the owner adds, corrects and removes a repository in the project settings"
   await expect(row).toContainText("It has no tasks.");
   await row.getByRole("button", { name: "Remove", exact: true }).click();
   await expect(row).toHaveCount(0);
+});
+
+test("the buttons of a repository are large enough for a finger and fit a phone", async ({ browser, ownerPage }) => {
+  const name = `Backend ${"with a long name ".repeat(2)}${stamp()}`;
+  expect((await ownerPage.request.post("/api/acme/mobile-app/repositories", { data: { name } })).ok()).toBe(true);
+  const context = await browser.newContext({ ...devices["Pixel 7"], viewport: PHONE, storageState: storageStatePath("owner") });
+  const page = await context.newPage();
+  await page.goto(SETTINGS);
+  for (const action of ["Edit", "Remove"]) {
+    const button = section(page).getByRole("button", { name: `${action} ${name}` });
+    await button.scrollIntoViewIfNeeded();
+    await expect(button).toBeInViewport({ ratio: 1 });
+    expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(COMFORTABLE_TOUCH_PX);
+  }
+  expect(await overflowsSideways(page)).toBe(false);
+  await context.close();
 });
 
 test("the repository menu narrows the board to one repository, to several or to General", async ({ ownerPage }) => {

@@ -127,7 +127,7 @@ export function RepositoriesPanel({ scope, repositories }: { scope: ProjectScope
                       id={editButtonId(repository.id)}
                       size="sm"
                       variant="ghost"
-                      className="text-muted-foreground"
+                      className="text-muted-foreground pointer-coarse:h-11"
                       aria-label={`Edit ${repository.name}`}
                       disabled={busy}
                       onClick={() => show({ kind: "edit", id: repository.id })}
@@ -138,7 +138,7 @@ export function RepositoriesPanel({ scope, repositories }: { scope: ProjectScope
                       id={removeButtonId(repository.id)}
                       size="sm"
                       variant="ghost"
-                      className="text-muted-foreground hover:text-primary"
+                      className="text-muted-foreground pointer-coarse:h-11 hover:text-primary"
                       aria-label={`Remove ${repository.name}`}
                       disabled={busy}
                       onClick={() => show({ kind: "remove", id: repository.id })}

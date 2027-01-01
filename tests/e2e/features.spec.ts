@@ -1,11 +1,13 @@
-import type { Page } from "@playwright/test";
+import { devices, type Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { stamp } from "./helpers";
+import { storageStatePath } from "./users";
 
 const PHONE = { width: 390, height: 844 };
 const PROJECT = "/acme/mobile-app";
 const SETTINGS = `${PROJECT}/settings`;
 const REFRESH_SETTLED_MS = 6_000;
+const COMFORTABLE_TOUCH_PX = 44;
 const UNASKED_WRITE_MS = 1_500;
 
 const section = (page: Page) => page.getByRole("region", { name: "Features" });
@@ -192,6 +194,21 @@ test("a feature that someone else adds appears in the open settings after the ow
   await ownerPage.request.post(`/api${PROJECT}/features`, { data: { name: other } });
   await addFeature(ownerPage, own);
   await expect(section(ownerPage).getByRole("listitem")).toContainText([other, own]);
+});
+
+test("the buttons of a feature are large enough for a finger and fit a phone", async ({ browser, ownerPage }) => {
+  const feature = await storeFeature(ownerPage, `Checkout ${"with a long name ".repeat(2)}${stamp()}`);
+  const context = await browser.newContext({ ...devices["Pixel 7"], viewport: PHONE, storageState: storageStatePath("owner") });
+  const page = await context.newPage();
+  await page.goto(SETTINGS);
+  for (const name of [`Mark finished: ${feature.name}`, `Rename ${feature.name}`, `Remove ${feature.name}`]) {
+    const button = section(page).getByRole("button", { name });
+    await button.scrollIntoViewIfNeeded();
+    await expect(button).toBeInViewport({ ratio: 1 });
+    expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(COMFORTABLE_TOUCH_PX);
+  }
+  expect(await overflowsSideways(page)).toBe(false);
+  await context.close();
 });
 
 test("a client does not reach the features of the project settings", async ({ clientPage }) => {
