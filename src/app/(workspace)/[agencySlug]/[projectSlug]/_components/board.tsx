@@ -38,7 +38,9 @@ import { columnSortLabels, sortColumn } from "@/lib/column-sort";
 import { Column } from "./column";
 import { useProject } from "./project-provider";
 import { TaskCard } from "./task-card";
-import { TaskDetailDialog } from "./task-detail-dialog";
+import { NEW_TASK_BUTTON_ID, TaskDetailDialog } from "./task-detail-dialog";
+
+const LISTEN_BEFORE_THE_PAGE = { capture: true };
 
 /** The task id named by the current URL, if the board is showing one. */
 function selectedFromPath(pathname: string): string | null {
@@ -182,6 +184,11 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
     const trimmed = title.trim();
     if (!trimmed) return;
     setCreating(true);
+    let clickedElsewhere = false;
+    const noteClick = () => {
+      clickedElsewhere = true;
+    };
+    window.addEventListener("click", noteClick, LISTEN_BEFORE_THE_PAGE);
     try {
       const task = await createTask({
         title: trimmed,
@@ -189,7 +196,7 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
       });
       setTitle("");
       setAdding(false);
-      if (window.location.pathname === taskPageUrl(scope, null)) {
+      if (!clickedElsewhere && window.location.pathname === taskPageUrl(scope, null)) {
         setJustCreatedId(task.id);
         openTask(task.id);
       } else {
@@ -198,6 +205,7 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
     } catch (failure) {
       toast.error(failure instanceof Error ? failure.message : "Could not add the task");
     } finally {
+      window.removeEventListener("click", noteClick, LISTEN_BEFORE_THE_PAGE);
       setCreating(false);
     }
   }
@@ -259,7 +267,7 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
             </Button>
           </form>
         ) : (
-          <Button variant="outline" onClick={() => setAdding(true)}>
+          <Button id={NEW_TASK_BUTTON_ID} variant="outline" onClick={() => setAdding(true)}>
             <Plus aria-hidden data-icon="inline-start" />
             New task
           </Button>

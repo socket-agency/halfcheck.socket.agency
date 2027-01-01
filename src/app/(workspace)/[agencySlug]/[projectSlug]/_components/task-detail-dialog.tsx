@@ -34,6 +34,8 @@ import { ReviewChecks } from "./review-marks";
 import { TaskActivity } from "./task-activity";
 import { TaskAttachments } from "./task-attachments";
 
+export const NEW_TASK_BUTTON_ID = "new-task-button";
+
 function Field({ id, label, children }: { id: string; label: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-col gap-1">
@@ -128,13 +130,20 @@ export function TaskDetailDialog({
     if (trimmed && trimmed !== task.title) await save({ title: trimmed });
   }
 
-  async function saveDescription() {
-    if (!task) return;
+  async function saveDescription(): Promise<boolean> {
+    if (!task) return false;
     const value = descriptionDraft.text.trim() || null;
     if (!isUntouched(descriptionDraft) && value !== (task.description ?? null)) {
-      if (!(await save({ description: value }))) return;
+      if (!(await save({ description: value }))) return false;
     }
     setEditingDescription(false);
+    return true;
+  }
+
+  async function closeKeepingTypedDescription() {
+    const typed = task && editingDescription && !isUntouched(descriptionDraft);
+    if (typed && !(await saveDescription())) return;
+    onClose();
   }
 
   async function handleDelete() {
@@ -149,7 +158,8 @@ export function TaskDetailDialog({
     }
   }
 
-  const findCard = () => document.querySelector<HTMLElement>(`[data-open-task="${taskId}"]`);
+  const findCard = () =>
+    document.querySelector<HTMLElement>(`[data-open-task="${taskId}"]`) ?? document.getElementById(NEW_TASK_BUTTON_ID);
 
   const CreatorIcon = task?.createdVia === "agent" ? Bot : UserRound;
 
@@ -164,7 +174,7 @@ export function TaskDetailDialog({
   }
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && void closeKeepingTypedDescription()}>
       <DialogContent
         ref={contentRef}
         finalFocus={justCreated ? findCard : undefined}

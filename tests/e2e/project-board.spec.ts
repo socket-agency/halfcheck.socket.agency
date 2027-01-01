@@ -6,6 +6,23 @@ const BOARD = "/acme/website-redesign";
 
 const DESCRIPTION_PLACEHOLDER = "What is this about? Markdown works.";
 
+test("closing a task keeps the description that was being typed", async ({ ownerPage }) => {
+  const title = `Closed early ${stamp()}`;
+  await ownerPage.goto(BOARD);
+  await ownerPage.getByRole("button", { name: "New task" }).click();
+  await ownerPage.getByLabel("Task title").fill(title);
+  await ownerPage.keyboard.press("Enter");
+
+  const dialog = ownerPage.getByRole("dialog");
+  await expect(dialog.getByPlaceholder(DESCRIPTION_PLACEHOLDER)).toBeFocused();
+  await ownerPage.keyboard.type("Typed and then closed");
+  await dialog.locator("[data-slot=dialog-close]").first().click();
+  await expect(dialog).toHaveCount(0);
+
+  await ownerPage.getByRole("region", { name: "Backlog" }).getByRole("button", { name: new RegExp(`^${title}`) }).click();
+  await expect(dialog).toContainText("Typed and then closed");
+});
+
 test("a new task opens by itself with the description ready to type", async ({ ownerPage }) => {
   const title = `Quick task ${stamp()}`;
   await ownerPage.goto(BOARD);
