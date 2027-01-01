@@ -8,9 +8,11 @@ import { applyMoveLocally, topOf, mergeColumn, restoreTask, type MoveTarget } fr
 import type { CreateTaskInput } from "@/lib/schemas/task";
 import type { Task, TaskStatus } from "@/lib/types";
 
+const REFRESH_ATTEMPTS = 3;
+
 /** The board's task list. Starts from what the server rendered; mutations update it in place. */
 export function useTasks(scope: ProjectScope, initialTasks: Task[]) {
-  const [tasks, setTasks] = useState<Task[]>(initialTasks);
+  const [tasks, replaceTasks] = useState<Task[]>(initialTasks);
   const [error, setError] = useState<string | null>(null);
   const base = projectApi(scope);
   const latestTasks = useRef(tasks);
@@ -21,11 +23,22 @@ export function useTasks(scope: ProjectScope, initialTasks: Task[]) {
 
   const currentTasks = useCallback(() => latestTasks.current, []);
 
+  const changes = useRef(0);
+  const setTasks = useCallback((update: React.SetStateAction<Task[]>) => {
+    changes.current += 1;
+    replaceTasks(update);
+  }, []);
+
   const refresh = useCallback(async () => {
     try {
-      const { tasks: fresh } = await apiFetch<{ tasks: Task[] }>(`${base}/tasks`);
-      setTasks(fresh);
-      setError(null);
+      for (let attempt = 0; attempt < REFRESH_ATTEMPTS; attempt += 1) {
+        const seen = changes.current;
+        const { tasks: fresh } = await apiFetch<{ tasks: Task[] }>(`${base}/tasks`);
+        if (changes.current !== seen) continue;
+        replaceTasks(fresh);
+        setError(null);
+        return;
+      }
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Could not load tasks");
     }
@@ -37,12 +50,12 @@ export function useTasks(scope: ProjectScope, initialTasks: Task[]) {
       setTasks((prev) => [...prev, task]);
       return task;
     },
-    [base],
+    [base, setTasks],
   );
 
   const replaceTask = useCallback((task: Task) => {
     setTasks((prev) => prev.map((candidate) => (candidate.id === task.id ? task : candidate)));
-  }, []);
+  }, [setTasks]);
 
   /**
    * Optimistically places the task, then asks the server to do it for real.
@@ -67,7 +80,7 @@ export function useTasks(scope: ProjectScope, initialTasks: Task[]) {
         throw failure;
       }
     },
-    [scope],
+    [scope, setTasks],
   );
 
   const setTaskStatus = useCallback(
@@ -85,7 +98,7 @@ export function useTasks(scope: ProjectScope, initialTasks: Task[]) {
         throw failure;
       }
     },
-    [scope],
+    [scope, setTasks],
   );
 
   const savingHumanReview = useRef(new Set<string>());
@@ -108,12 +121,12 @@ export function useTasks(scope: ProjectScope, initialTasks: Task[]) {
         savingHumanReview.current.delete(taskId);
       }
     },
-    [scope],
+    [scope, setTasks],
   );
 
   const removeTask = useCallback((taskId: string) => {
     setTasks((prev) => prev.filter((candidate) => candidate.id !== taskId));
-  }, []);
+  }, [setTasks]);
 
   return { tasks, error, refresh, createTask, moveTask, setTaskStatus, setHumanReview, currentTasks, replaceTask, removeTask, setTasks };
 }

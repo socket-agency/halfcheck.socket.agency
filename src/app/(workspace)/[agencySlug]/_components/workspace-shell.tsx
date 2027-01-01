@@ -1,12 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Menu, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Wordmark } from "@/components/wordmark";
 import { useSidebarHidden } from "@/hooks/use-sidebar-hidden";
+import { TASKS_CHANGED_EVENT } from "@/lib/chat-changes";
 import { isSidebarShortcut } from "@/lib/sidebar-preference";
 import { ChatPanel } from "./chat/chat-panel";
 import { Sidebar, SidebarRail } from "./sidebar";
@@ -26,6 +27,7 @@ export function WorkspaceShell({
 }) {
   // Keyed by path so the sheet remounts closed after every navigation.
   const pathname = usePathname();
+  const router = useRouter();
   const [chatOpen, setChatOpen] = useState(false);
   const [sidebarHidden, setSidebarHidden] = useSidebarHidden(initialSidebarHidden);
   const focusToggleNext = useRef(false);
@@ -34,6 +36,12 @@ export function WorkspaceShell({
     focusToggleNext.current = true;
     setSidebarHidden(!sidebarHidden);
   }, [setSidebarHidden, sidebarHidden]);
+
+  useEffect(() => {
+    const reload = () => router.refresh();
+    window.addEventListener(TASKS_CHANGED_EVENT, reload);
+    return () => window.removeEventListener(TASKS_CHANGED_EVENT, reload);
+  }, [router]);
 
   useEffect(() => {
     if (!focusToggleNext.current) return;
