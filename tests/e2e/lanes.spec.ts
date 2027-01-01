@@ -96,7 +96,7 @@ test("lanes split the same columns by repository, and the filters and the addres
   await addTask(ownerPage, `Pricing ${suffix}`, "todo");
 
   await openLanes(ownerPage);
-  await expect(ownerPage.getByRole("main").getByRole("heading", { level: 2 }).filter({ hasText: /^(API|Web|General)/ })).toHaveText([api.name, web.name, "General"]);
+  await expect(ownerPage.getByRole("main").getByRole("heading", { level: 2 }).filter({ hasText: /^(API|Web|General)/ })).toContainText([api.name, web.name, "General"]);
   await expect(cell(ownerPage, "To Do", api.name)).toContainText(`Endpoint ${suffix}`);
   await expect(cell(ownerPage, "In Progress", web.name)).toContainText(`Button ${suffix}`);
   await expect(cell(ownerPage, "To Do", "General")).toContainText(`Pricing ${suffix}`);
@@ -191,4 +191,31 @@ test("a new task under a cell belongs to the repository of its lane, and a half-
   await expect(ownerPage.getByRole("dialog").getByRole("combobox", { name: "Repository" })).toContainText("General");
   await ownerPage.getByRole("dialog").getByRole("button", { name: "Close" }).click();
   await expect(cardsOf(ownerPage, "In Progress", "General").last()).toContainText(`For nobody ${suffix}`);
+});
+
+test("a collapsed lane shows only its header, stays collapsed after a reload, and keeps a half-typed title", async ({ ownerPage }) => {
+  const api = await addRepository(ownerPage, "API");
+  const suffix = stamp();
+  await addTask(ownerPage, `Hidden ${suffix}`, "todo", api);
+  await openLanes(ownerPage);
+  const toggle = ownerPage.getByRole("button", { name: new RegExp(`^${api.name}`) });
+  await ownerPage.getByRole("button", { name: `New task in To Do, ${api.name}` }).click();
+  await ownerPage.keyboard.type("Half-typed");
+
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(card(ownerPage, `Hidden ${suffix}`)).toBeHidden();
+  await expect(lane(ownerPage, api.name)).toContainText("1 task");
+  await expect(cell(ownerPage, "To Do", "General")).toBeVisible();
+
+  await toggle.click();
+  await expect(cell(ownerPage, "To Do", api.name).getByLabel("Task title")).toHaveValue("Half-typed");
+  await toggle.click();
+  await ownerPage.reload();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(card(ownerPage, `Hidden ${suffix}`)).toBeHidden();
+
+  await ownerPage.goto(`${BOARD}?repositoryId=${api.id}`);
+  await expect(card(ownerPage, `Hidden ${suffix}`)).toBeVisible();
 });

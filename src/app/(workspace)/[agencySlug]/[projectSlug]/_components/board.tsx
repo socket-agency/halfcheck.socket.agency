@@ -92,7 +92,7 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
   const [overStatus, setOverStatus] = useState<TaskStatus | null>(null);
   const draggable = canReorder(role);
   const { sorts, setSort } = useColumnSorts(project.id);
-  const { view: chosenView, setView } = useBoardView(project.id);
+  const { view: chosenView, setView, collapsedLanes, setLaneCollapsed } = useBoardView(project.id);
   const hasRepositories = repositories.length > 0;
   const hydrated = useHydrated();
   const untilHydrated = hydrated ? undefined : HIDDEN_WHILE_LANES_LOAD;
@@ -323,6 +323,8 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
           {view === "lanes" ? (
             <BoardLanes
               lanes={lanes}
+              collapsedLanes={collapsedLanes}
+              onCollapse={setLaneCollapsed}
               renderHeader={(status) => <ColumnHeader {...headerOf(status)} />}
               renderCell={(status, lane) => (
                 <ColumnCards

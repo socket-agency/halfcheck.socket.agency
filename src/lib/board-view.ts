@@ -10,6 +10,7 @@ export const boardViewHints: Record<BoardView, string> = {
 
 export interface BoardPreference {
   view: BoardView;
+  collapsedLanes: string[];
 }
 
 export function boardViewStorageKey(projectId: string): string {
@@ -25,8 +26,11 @@ export function parseBoardPreference(stored: string | null): BoardPreference {
   } catch {
     parsed = {};
   }
-  const { view } = (parsed ?? {}) as Record<string, unknown>;
-  return { view: isBoardView(view) ? view : "columns" };
+  const { view, collapsedLanes } = (parsed ?? {}) as Record<string, unknown>;
+  return {
+    view: isBoardView(view) ? view : "columns",
+    collapsedLanes: Array.isArray(collapsedLanes) ? collapsedLanes.filter((id) => typeof id === "string") : [],
+  };
 }
 
 export function markStoredLanesScript(projectId: string): string {
@@ -36,6 +40,12 @@ export function markStoredLanesScript(projectId: string): string {
 
 export function withBoardView(stored: string | null, view: BoardView): string {
   return JSON.stringify({ ...parseBoardPreference(stored), view });
+}
+
+export function withLaneCollapsed(stored: string | null, laneId: string, collapsed: boolean): string {
+  const preference = parseBoardPreference(stored);
+  const others = preference.collapsedLanes.filter((id) => id !== laneId);
+  return JSON.stringify({ ...preference, collapsedLanes: collapsed ? [...others, laneId] : others });
 }
 
 export function viewAfterKey(key: string, view: BoardView): BoardView | null {
