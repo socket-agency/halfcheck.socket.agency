@@ -126,14 +126,14 @@ export async function removeAgencyMember(agencyId: string, userId: string): Prom
       .where(and(eq(agencyMembers.agencyId, agencyId), eq(agencyMembers.userId, userId)))
       .returning({ id: agencyMembers.id });
     if (!removed) return false;
-    const [person] = await tx.select({ email: users.email }).from(users).where(eq(users.id, userId)).limit(1);
-    if (person) await cancelInvitesFor({ email: person.email, agencyId }, tx);
     await tx.delete(projectMembers).where(
       and(
         eq(projectMembers.userId, userId),
         inArray(projectMembers.projectId, tx.select({ id: projects.id }).from(projects).where(eq(projects.agencyId, agencyId))),
       ),
     );
+    const [person] = await tx.select({ email: users.email }).from(users).where(eq(users.id, userId)).limit(1);
+    if (person) await cancelInvitesFor({ email: person.email, agencyId }, tx);
     return true;
   });
 }
