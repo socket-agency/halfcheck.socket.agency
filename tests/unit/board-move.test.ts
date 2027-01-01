@@ -190,6 +190,17 @@ describe("applyMoveLocally", () => {
     expect(bottom.position).toBeGreaterThan(1000);
   });
 
+  it("goes below every card at the same position when it follows the last of them", () => {
+    const place = { status: "todo" as const, createdAt: "2026-01-01T00:00:00.000Z" };
+    const column = [
+      { ...place, id: "b", position: 1000 },
+      { ...place, id: "a", position: 1000 },
+      { ...place, id: "x", position: 9000, status: "done" as const },
+    ];
+    const moved = applyMoveLocally(column, "x", { status: "todo", afterId: "b" }).find((t) => t.id === "x")!;
+    expect(moved.position).toBe(2000);
+  });
+
   it("does not mutate the input and keeps other tasks untouched", () => {
     const input = tasks.map((t) => ({ ...t }));
     const next = applyMoveLocally(input, "a", { status: "done", afterId: null });
@@ -256,6 +267,15 @@ describe("wayBack", () => {
   it("remembers the task's column and the cards above it, nearest first", () => {
     expect(wayBack(board, "c")).toEqual({ status: "todo", above: ["b", "a"] });
     expect(wayBack(board, "a")).toEqual({ status: "todo", above: [] });
+  });
+
+  it("orders cards at the same position by age and then by id, however the list is sorted", () => {
+    const place = { status: "todo" as const, position: 1000 };
+    const older = { ...place, id: "z", createdAt: "2026-01-01T00:00:00.000Z" };
+    const first = { ...place, id: "a", createdAt: "2026-01-02T00:00:00.000Z" };
+    const second = { ...place, id: "b", createdAt: "2026-01-02T00:00:00.000Z" };
+    expect(wayBack([second, first, older], "b")).toEqual({ status: "todo", above: ["a", "z"] });
+    expect(wayBack([first, older, second], "b")).toEqual({ status: "todo", above: ["a", "z"] });
   });
 
   it("gives nothing for a task that is not on the board", () => {

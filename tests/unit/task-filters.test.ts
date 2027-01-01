@@ -220,6 +220,21 @@ describe("compareTasks", () => {
   });
 });
 
+describe("compareTasks on tasks at the same position", () => {
+  const older = task({ id: "z", createdAt: "2026-01-01T00:00:00.000Z" });
+  const newerFirstId = task({ id: "a", createdAt: new Date("2026-01-02T00:00:00.000Z") });
+  const newerSecondId = task({ id: "b", createdAt: "2026-01-02T00:00:00.000Z" });
+  const settled = ["z", "a", "b"];
+
+  it.each(["position", "priority", "title", "dueDate"] as const)("orders them as the server does, by age and then by id, when sorted by %s", (sort) => {
+    for (const dir of ["asc", "desc"] as const) {
+      const ids = (tasks: TestTask[]) => tasks.sort(compareTasks(sort, dir)).map((t) => t.id);
+      expect(ids([newerSecondId, newerFirstId, older])).toEqual(settled);
+      expect(ids([newerFirstId, older, newerSecondId])).toEqual(settled);
+    }
+  });
+});
+
 describe("toggleFilterValue", () => {
   it("adds a value to an empty list field and removes it again", () => {
     const added = taskFilters.toggleFilterValue(EMPTY_FILTERS, "priority", "high");

@@ -71,6 +71,7 @@ export function hasActiveFilters(filters: Partial<TaskFilters>): boolean {
 
 /** The task fields filtering and sorting read; both API JSON and DB rows satisfy it. */
 export interface FilterableTask {
+  id: string;
   projectId: string;
   title: string;
   description: string | null;
@@ -132,13 +133,25 @@ const creatorRank = (task: FilterableTask) => (task.createdVia ? CREATOR_RANK[ta
 
 const time = (value: string | Date) => (value instanceof Date ? value : new Date(value)).getTime();
 
+interface PlacedOnBoard {
+  id: string;
+  position: number;
+  createdAt?: string | Date;
+}
+
+export function compareByPlace(a: PlacedOnBoard, b: PlacedOnBoard): number {
+  if (a.position !== b.position) return a.position - b.position;
+  const byAge = a.createdAt && b.createdAt ? time(a.createdAt) - time(b.createdAt) : 0;
+  if (byAge !== 0) return byAge;
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
+
 /** Comparator for `Array.prototype.sort`; tasks without a due date always sort last. */
 export function compareTasks(
   sort: TaskSortField,
   order: "asc" | "desc",
 ): (a: FilterableTask, b: FilterableTask) => number {
   const direction = order === "asc" ? 1 : -1;
-  const tieBreak = (a: FilterableTask, b: FilterableTask) => a.position - b.position;
   return (a, b) => {
     let result: number;
     switch (sort) {
@@ -158,7 +171,7 @@ export function compareTasks(
       case "dueDate":
         if (a.dueDate === null || b.dueDate === null) {
           // Nulls last regardless of direction.
-          return a.dueDate === b.dueDate ? tieBreak(a, b) : a.dueDate === null ? 1 : -1;
+          return a.dueDate === b.dueDate ? compareByPlace(a, b) : a.dueDate === null ? 1 : -1;
         }
         result = a.dueDate < b.dueDate ? -1 : a.dueDate > b.dueDate ? 1 : 0;
         break;
@@ -169,7 +182,7 @@ export function compareTasks(
         result = time(a.updatedAt) - time(b.updatedAt);
         break;
     }
-    return result === 0 ? tieBreak(a, b) : result * direction;
+    return result === 0 ? compareByPlace(a, b) : result * direction;
   };
 }
 

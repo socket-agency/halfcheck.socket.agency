@@ -9,6 +9,7 @@
 
 import type { TaskStatus } from "@/db/schema";
 import { nextStatus } from "@/lib/task-config";
+import { compareByPlace } from "@/lib/task-filters";
 
 export interface MoveTarget {
   status: TaskStatus;
@@ -63,14 +64,14 @@ const GAP = 1000;
  * Optimistic local version of the server's move: places the task between its
  * anchor and the anchor's successor in the full column. Returns a new array.
  */
-export function applyMoveLocally<T extends { id: string; status: TaskStatus; position: number }>(
+export function applyMoveLocally<T extends { id: string; status: TaskStatus; position: number; createdAt?: string | Date }>(
   tasks: readonly T[],
   taskId: string,
   target: MoveTarget,
 ): T[] {
   const column = tasks
     .filter((task) => task.status === target.status && task.id !== taskId)
-    .sort((a, b) => a.position - b.position);
+    .sort(compareByPlace);
 
   let position: number;
   if (target.afterId === null) {
@@ -100,10 +101,10 @@ export function mergeColumn<T extends { id: string }>(tasks: readonly T[], colum
   return merged;
 }
 
-type PlacedTask = { id: string; status: TaskStatus; position: number; deployNote?: string | null };
+type PlacedTask = { id: string; status: TaskStatus; position: number; createdAt?: string | Date; deployNote?: string | null };
 
 const columnOf = (tasks: readonly PlacedTask[], status: TaskStatus) =>
-  tasks.filter((task) => task.status === status).sort((a, b) => a.position - b.position);
+  tasks.filter((task) => task.status === status).sort(compareByPlace);
 
 export function topOf(status: TaskStatus): MoveTarget {
   return { status, afterId: null };

@@ -30,7 +30,7 @@ import { canReorder } from "@/lib/permissions";
 import { knownRepositoryIds, selectedRepository } from "@/lib/repository-view";
 import { reviewsVisibleTo } from "@/lib/reviews";
 import { statusLabels } from "@/lib/task-config";
-import { NO_REPOSITORY, applyTaskFilters, hasActiveFilters } from "@/lib/task-filters";
+import { NO_REPOSITORY, applyTaskFilters, compareByPlace, hasActiveFilters } from "@/lib/task-filters";
 import { taskStatuses, type Task, type TaskStatus } from "@/lib/types";
 import { useColumnSorts } from "@/hooks/use-column-sorts";
 import { columnSortLabels, sortColumn } from "@/lib/column-sort";
@@ -136,7 +136,7 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
       fromStatus: task.status,
       target,
       visibleTargetColumn: byStatus.get(target.status) ?? [],
-      fullTargetColumn: tasks.filter((candidate) => candidate.status === target.status).sort((a, b) => a.position - b.position),
+      fullTargetColumn: tasks.filter((candidate) => candidate.status === target.status).sort(compareByPlace),
     });
     if (!move) return;
     await moveTask(taskId, move).catch(reportMoveFailure);

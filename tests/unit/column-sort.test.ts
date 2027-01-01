@@ -3,6 +3,7 @@ import { columnSortLabels, columnSorts, parseColumnSorts, sortColumn, withColumn
 import type { FilterableTask } from "@/lib/task-filters";
 
 const task = (title: string, over: Partial<FilterableTask>): FilterableTask => ({
+  id: title,
   projectId: "p",
   title,
   description: null,

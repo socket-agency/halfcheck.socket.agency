@@ -344,6 +344,7 @@ export async function updateTask(
 /** Soft-deletes the task, drops its attachment rows and logs it; blobs are removed best-effort. */
 export async function deleteTask(projectId: string, taskId: string, actorId: string): Promise<Task | null> {
   const result = await db.transaction(async (tx) => {
+    await lockTask(taskId, tx);
     const existing = await getTask(projectId, taskId, tx);
     if (!existing) return null;
 
