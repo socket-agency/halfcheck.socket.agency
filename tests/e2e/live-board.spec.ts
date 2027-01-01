@@ -116,3 +116,14 @@ test("a list that was asked for before a move does not put the card back", async
   expect(putBack).toBe(false);
   await expect(cardIn(ownerPage, "To Do", title)).toHaveCount(1);
 });
+
+test("a task that is created elsewhere appears in the list of all tasks", async ({ ownerPage }) => {
+  const title = `Listed from elsewhere ${stamp()}`;
+  await ownerPage.goto("/acme/all-tasks");
+  await expect(ownerPage.getByRole("heading", { name: "All tasks" })).toBeVisible();
+  const taskId = await createElsewhere(ownerPage, title);
+  const row = ownerPage.getByRole("row").filter({ hasText: title });
+  await expect(row).toContainText("Backlog", { timeout: SEVERAL_FETCHES_MS });
+  await changeElsewhere(ownerPage, taskId, { status: "done" });
+  await expect(row).toContainText("Done", { timeout: SEVERAL_FETCHES_MS });
+});

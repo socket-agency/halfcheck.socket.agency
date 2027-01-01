@@ -14,6 +14,10 @@ import { PriorityBadge } from "@/components/priority-badge";
 import { RepositoryTag } from "@/components/repository-tag";
 import { TaskFilterBar } from "@/components/task-filter-bar";
 import { UserAvatar } from "@/components/user-avatar";
+import { useFollowedList } from "@/hooks/use-followed-list";
+import { useLiveRefresh } from "@/hooks/use-live-refresh";
+import { useTasksChanged } from "@/hooks/use-tasks-changed";
+import { allTasksApi } from "@/lib/api-paths";
 import { formatDueDate, formatRelativeTime, isOverdue } from "@/lib/dates";
 import type { Person } from "@/lib/data/members";
 import { projectColor } from "@/lib/project-color";
@@ -49,6 +53,14 @@ const columnHelper = createColumnHelper<Task>();
 const SORTABLE: ReadonlySet<string> = new Set<TaskSortField>(["title", "priority", "dueDate", "updatedAt"]);
 
 export function AllTasksTable({ agencySlug, initialTasks, people, projects }: Props) {
+  const { items: tasks, refresh, follow } = useFollowedList<Task>({
+    url: allTasksApi(agencySlug),
+    field: "tasks",
+    failureText: "Could not load tasks",
+    initial: initialTasks,
+  });
+  useLiveRefresh(follow);
+  useTasksChanged(() => void refresh());
   const { filters, setFilters } = useUrlFilters();
   const filtered = hasActiveFilters(filters);
 
@@ -63,8 +75,8 @@ export function AllTasksTable({ agencySlug, initialTasks, people, projects }: Pr
   );
 
   const rows = useMemo(
-    () => applyTaskFilters(initialTasks, filters).sort(compareTasks(filters.sort, filters.order)),
-    [initialTasks, filters],
+    () => applyTaskFilters(tasks, filters).sort(compareTasks(filters.sort, filters.order)),
+    [tasks, filters],
   );
 
   const columns = useMemo(
@@ -157,6 +169,7 @@ export function AllTasksTable({ agencySlug, initialTasks, people, projects }: Pr
   const table = useReactTable({
     data: rows,
     columns,
+    getRowId: (task) => task.id,
     getCoreRowModel: getCoreRowModel(),
     manualSorting: true,
     state: { sorting },
@@ -174,8 +187,8 @@ export function AllTasksTable({ agencySlug, initialTasks, people, projects }: Pr
         <div>
           <h1 className="text-2xl font-semibold">All tasks</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            {filtered ? `${rows.length} of ${initialTasks.length}` : initialTasks.length}{" "}
-            {initialTasks.length === 1 ? "task" : "tasks"} across {projects.length}{" "}
+            {filtered ? `${rows.length} of ${tasks.length}` : tasks.length}{" "}
+            {tasks.length === 1 ? "task" : "tasks"} across {projects.length}{" "}
             {projects.length === 1 ? "project" : "projects"}
           </p>
         </div>
@@ -183,7 +196,7 @@ export function AllTasksTable({ agencySlug, initialTasks, people, projects }: Pr
 
       <TaskFilterBar filters={filters} onChange={setFilters} people={people} projects={projects} showStatus />
 
-      {initialTasks.length === 0 ? (
+      {tasks.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border px-6 py-12 text-center">
           <p className="text-base font-medium">No tasks yet</p>
           <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">

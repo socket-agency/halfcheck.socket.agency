@@ -9,6 +9,8 @@ const seg = (value: string) => encodeURIComponent(value);
 export const projectApi = (scope: ProjectScope): string =>
   `/api/${seg(scope.agencySlug)}/${seg(scope.projectSlug)}`;
 
+export const allTasksApi = (agencySlug: string): string => `/api/${seg(agencySlug)}/all-tasks`;
+
 export const taskApi = (scope: ProjectScope, taskId: string): string =>
   `${projectApi(scope)}/tasks/${seg(taskId)}`;
 

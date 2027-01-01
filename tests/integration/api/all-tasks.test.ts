@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { GET as allTasks } from "@/app/api/[agencySlug]/all-tasks/route";
-import { createProject, createTask, createWorkspace } from "../../helpers/factories";
+import { addProjectMember, createProject, createTask, createUser, createWorkspace } from "../../helpers/factories";
 import { jsonRequest } from "../../helpers/request";
 import { cookieFor } from "../../helpers/session";
 
@@ -44,7 +44,32 @@ describe("GET /api/[agencySlug]/all-tasks", () => {
     expect(await ids("sort=password")).toHaveLength(3);
   });
 
-  it("is for agency staff only", async () => {
+  it("gives a project manager from outside the agency team only their own projects, as the page does", async () => {
+    const ws = await createWorkspace();
+    const clientOf = await createProject(ws.agency.id, { name: "Client of" });
+    const hidden = await createProject(ws.agency.id, { name: "Hidden" });
+    const manager = await createUser();
+    await addProjectMember(ws.project.id, manager.id, "manager");
+    await addProjectMember(clientOf.id, manager.id, "client");
+    const managed = await createTask(ws.project.id, { createdVia: "agent", status: "in_review", reviewsPassed: ["opus"] });
+    const seenAsClient = await createTask(clientOf.id, { createdVia: "agent", status: "in_review", reviewsPassed: ["opus"] });
+    await createTask(hidden.id);
+    const cookie = await cookieFor(manager);
+
+    const response = await allTasks(jsonRequest("/x", { cookie }), params(ws));
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.tasks).toEqual([
+      expect.objectContaining({ id: managed.id, createdVia: "agent", reviewsPassed: ["opus"] }),
+      expect.objectContaining({ id: seenAsClient.id, createdVia: null, reviewsPassed: [] }),
+    ]);
+    expect(body.projects.map((project: { id: string }) => project.id).sort()).toEqual([ws.project.id, clientOf.id].sort());
+
+    const owedToOpus = await allTasks(jsonRequest("/x?reviewOwed=opus", { cookie }), params(ws));
+    expect((await owedToOpus.json()).tasks.map((task: { id: string }) => task.id)).not.toContain(managed.id);
+  });
+
+  it("is closed to clients, strangers and visitors", async () => {
     const ws = await createWorkspace();
     expect((await allTasks(jsonRequest("/x", { cookie: await cookieFor(ws.client) }), params(ws))).status).toBe(403);
     expect((await allTasks(jsonRequest("/x", { cookie: await cookieFor(ws.outsider) }), params(ws))).status).toBe(404);
