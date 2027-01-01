@@ -258,3 +258,42 @@ test("the board header with all three views, and the note in place of the lanes,
   await expect(page.getByText("The filter names only finished features")).toBeInViewport({ ratio: 1 });
   await context.close();
 });
+
+test("a new task on a board that is filtered to one open feature gets that feature", async ({ ownerPage }) => {
+  const checkout = await add(ownerPage, "features", "Checkout");
+  const suffix = stamp();
+  const picker = ownerPage.getByRole("dialog", { name: "New task" }).getByRole("combobox", { name: "Feature" });
+  await ownerPage.goto(`${BOARD}?featureId=${checkout.id}`);
+
+  await plus(ownerPage, "To Do").click();
+  await ownerPage.keyboard.type(`In the column ${suffix}`);
+  await ownerPage.keyboard.press("Shift+Enter");
+  await expect(card(ownerPage, `In the column ${suffix}`)).toBeVisible();
+  expect(await storedTaskNamed(ownerPage, `In the column ${suffix}`)).toMatchObject({ featureId: checkout.id });
+  await ownerPage.keyboard.press("Escape");
+
+  await ownerPage.getByRole("button", { name: "New task", exact: true }).click();
+  await expect(picker).toContainText(checkout.name);
+  await ownerPage.getByLabel("Task title").fill(`In the composer ${suffix}`);
+  await ownerPage.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(ownerPage.getByRole("dialog", { name: `In the composer ${suffix}` }).getByRole("combobox", { name: "Feature" })).toContainText(checkout.name);
+});
+
+test("a new task on a board that is filtered to a finished feature, or to several, starts without a feature", async ({ ownerPage }) => {
+  const finished = await add(ownerPage, "features", "Old login");
+  const checkout = await add(ownerPage, "features", "Checkout");
+  await finish(ownerPage, finished);
+  const suffix = stamp();
+  const picker = ownerPage.getByRole("dialog", { name: "New task" }).getByRole("combobox", { name: "Feature" });
+
+  await ownerPage.goto(`${BOARD}?featureId=${finished.id}`);
+  await plus(ownerPage, "To Do").click();
+  await ownerPage.keyboard.type(`After the end ${suffix}`);
+  await ownerPage.keyboard.press("Shift+Enter");
+  await expect(ownerPage.getByText("The filters hide it on this board.")).toBeVisible();
+  expect(await storedTaskNamed(ownerPage, `After the end ${suffix}`)).toMatchObject({ featureId: null });
+
+  await ownerPage.goto(`${BOARD}?featureId=${finished.id},${checkout.id}`);
+  await ownerPage.getByRole("button", { name: "New task", exact: true }).click();
+  await expect(picker).toContainText("No feature");
+});

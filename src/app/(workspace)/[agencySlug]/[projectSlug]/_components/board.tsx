@@ -27,7 +27,7 @@ import { useUrlFilters } from "@/hooks/use-url-filters";
 import { taskPageUrl } from "@/lib/api-paths";
 import { boardCollision } from "@/lib/board-collision";
 import { dragAnnouncements } from "@/lib/drag-announcements";
-import { knownFeatureIds, openFeatures } from "@/lib/feature-view";
+import { featureIdOfNewTask, knownFeatureIds, openFeatures } from "@/lib/feature-view";
 import { computeMove, moveBack, moveToNextColumn, wayBack, type WayBack } from "@/lib/board-move";
 import { isBusyElsewhere, isNewTaskKey } from "@/lib/new-task-key";
 import { canCreateInColumn, canReorder } from "@/lib/permissions";
@@ -87,6 +87,7 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
   const filtered = hasActiveFilters(filters);
   const repository = selectedRepository(filters.repositoryId, repositories);
   const shownRepositoryId = repository ? storedIdOf(repository.id) : null;
+  const shownFeatureId = featureIdOfNewTask(filters.featureId, features);
   const visibleTasks = useMemo(() => applyTaskFilters(tasks, filters), [tasks, filters]);
   const selectedTaskId = selectedFromPath(pathname);
   const dragContextId = useId();
@@ -234,7 +235,7 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
     };
     for (const name of LEAVING_EVENTS) window.addEventListener(name, noteLeaving, LISTEN_BEFORE_THE_PAGE);
     try {
-      const task = await createTask({ repositoryId: shownRepositoryId, ...input });
+      const task = await createTask({ repositoryId: shownRepositoryId, featureId: shownFeatureId, ...input });
       if (opensAfter && !left && window.location.pathname === taskPageUrl(scope, null)) {
         setJustCreatedId(task.id);
         openTask(task.id);
@@ -388,6 +389,7 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
       {composing ? (
         <TaskComposer
           initialRepositoryId={shownRepositoryId}
+          initialFeatureId={shownFeatureId}
           onCreate={(task, form) => addTask(task, true, form)}
           onClose={() => setComposing(false)}
         />

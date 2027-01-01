@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { featureRemovalText, knownFeatureIds, openFeatures, openFirst, withFeatureColors } from "@/lib/feature-view";
+import { featureIdOfNewTask, featureRemovalText, knownFeatureIds, openFeatures, openFirst, withFeatureColors } from "@/lib/feature-view";
 
 const stored = (id: string, name: string, finishedAt: Date | null = null) => ({
   id,
@@ -62,5 +62,24 @@ describe("knownFeatureIds", () => {
   it("is nothing without a filter, or on a project without features", () => {
     expect(knownFeatureIds(undefined, features)).toBeUndefined();
     expect(knownFeatureIds(["none"], [])).toBeUndefined();
+  });
+});
+
+describe("featureIdOfNewTask", () => {
+  const features = withFeatureColors([stored("a", "Checkout", new Date(0)), stored("b", "Onboarding"), stored("c", "Search")]);
+
+  it("is the open feature that the filter names alone", () => {
+    expect(featureIdOfNewTask(["b"], features)).toBe("b");
+  });
+
+  it("is empty for a finished feature, which a task cannot get", () => {
+    expect(featureIdOfNewTask(["a"], features)).toBeNull();
+  });
+
+  it("is empty for No feature, for several features and without a filter", () => {
+    expect(featureIdOfNewTask(["none"], features)).toBeNull();
+    expect(featureIdOfNewTask(["b", "c"], features)).toBeNull();
+    expect(featureIdOfNewTask(["a", "b"], features)).toBeNull();
+    expect(featureIdOfNewTask(undefined, features)).toBeNull();
   });
 });

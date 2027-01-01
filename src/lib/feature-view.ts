@@ -57,3 +57,12 @@ export function knownFeatureIds(
   const known = filter?.filter((id) => entries.some((entry) => entry.id === id)) ?? [];
   return known.length > 0 ? known : undefined;
 }
+
+export function featureIdOfNewTask(
+  filter: readonly string[] | undefined,
+  features: readonly FeatureEntry[],
+): string | null {
+  const known = knownFeatureIds(filter, features);
+  if (known?.length !== 1) return null;
+  return openFeatures(features).find(({ id }) => id === known[0])?.id ?? null;
+}

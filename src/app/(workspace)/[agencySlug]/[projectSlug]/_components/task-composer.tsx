@@ -35,10 +35,12 @@ function StatusLabel({ status }: { status: TaskStatus }) {
 
 export function TaskComposer({
   initialRepositoryId,
+  initialFeatureId,
   onCreate,
   onClose,
 }: {
   initialRepositoryId: string | null;
+  initialFeatureId: string | null;
   onCreate: (task: ComposedTask, form: HTMLElement | null) => Promise<boolean>;
   onClose: () => void;
 }) {
@@ -53,7 +55,7 @@ export function TaskComposer({
   const [status, setStatus] = useState<TaskStatus>("backlog");
   const [priority, setPriority] = useState<TaskPriority>("medium");
   const [repositoryId, setRepositoryId] = useState(initialRepositoryId);
-  const [featureId, setFeatureId] = useState<string | null>(null);
+  const [featureId, setFeatureId] = useState(initialFeatureId);
   const [titleMissing, setTitleMissing] = useState(false);
   const [creating, setCreating] = useState(false);
 
