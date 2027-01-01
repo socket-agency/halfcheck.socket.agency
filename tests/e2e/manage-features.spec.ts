@@ -327,6 +327,53 @@ test("removing a feature says where its tasks go, and moves them there", async (
   await expect(newFeature(ownerPage)).toBeFocused();
 });
 
+test("a removal that ends leaves the form alone that was opened meanwhile", async ({ ownerPage }) => {
+  const feature = await storeFeature(ownerPage, "Checkout");
+  await storeFeature(ownerPage, "Search");
+  const release = await hold(ownerPage, "DELETE", `/features/${feature.id}`);
+  await openByFeature(ownerPage);
+  await choose(ownerPage, feature.name, "Remove");
+  await ownerPage.getByRole("button", { name: "Remove", exact: true }).click();
+  await newFeature(ownerPage).click();
+  await ownerPage.keyboard.type("Half a feature");
+  release();
+  await expect(lane(ownerPage, feature.name)).toHaveCount(0);
+  await ownerPage.keyboard.type(" and more");
+  await expect(nameInput(ownerPage)).toHaveValue("Half a feature and more");
+  await expect(nameInput(ownerPage)).toBeFocused();
+});
+
+test("an addition that ends leaves the form alone that was opened meanwhile", async ({ ownerPage }) => {
+  const feature = await storeFeature(ownerPage, "Checkout");
+  const name = `Search ${stamp()}`;
+  const release = await hold(ownerPage, "POST", "/features");
+  await openByFeature(ownerPage);
+  await newFeature(ownerPage).click();
+  await ownerPage.keyboard.type(name);
+  await ownerPage.keyboard.press("Enter");
+  await choose(ownerPage, feature.name, "Rename");
+  await nameInput(ownerPage).fill("Half a name");
+  release();
+  await expect(lane(ownerPage, name)).toBeVisible();
+  await expect(nameInput(ownerPage)).toHaveValue("Half a name");
+  await expect(nameInput(ownerPage)).toBeFocused();
+});
+
+test("a refused name is reported even when its field is gone", async ({ ownerPage }) => {
+  const feature = await storeFeature(ownerPage, "Checkout");
+  const release = await hold(ownerPage, "POST", "/features");
+  await openByFeature(ownerPage);
+  await newFeature(ownerPage).click();
+  await ownerPage.keyboard.type(feature.name);
+  await ownerPage.keyboard.press("Enter");
+  await choose(ownerPage, feature.name, "Rename");
+  await expect(nameInput(ownerPage)).toBeFocused();
+  release();
+  await expect(ownerPage.getByText("This project already has a feature with this name")).toBeVisible();
+  await expect(ownerPage.getByText(`"${feature.name}" was not saved.`)).toBeVisible();
+  await expect(nameInput(ownerPage)).not.toHaveAttribute("aria-invalid", "true");
+});
+
 test("the keyboard keeps its place when a feature cannot be finished", async ({ ownerPage }) => {
   const feature = await storeFeature(ownerPage, "Checkout");
   await ownerPage.route(`**${API}/features/${feature.id}`, (route) =>

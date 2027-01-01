@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { Loader2 } from "lucide-react";
+import { toast } from "sonner";
 import { DIMMED_WHILE_BUSY } from "@/components/confirm-row";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -60,7 +61,13 @@ export function FeatureNameField({
     try {
       await onSubmit(trimmed);
     } catch (failure) {
-      setRefusal({ message: failure instanceof ApiError ? failure.message : "Could not save the feature" });
+      const message = failure instanceof ApiError ? failure.message : "Could not save the feature";
+      const fieldIsGone = input.current === null;
+      if (fieldIsGone) {
+        toast.error(message, { description: `"${trimmed}" was not saved.` });
+        return;
+      }
+      setRefusal({ message });
       setSaving(false);
     }
   }

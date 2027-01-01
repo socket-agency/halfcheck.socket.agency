@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
 import { ConfirmRow } from "@/components/confirm-row";
@@ -60,6 +60,7 @@ export function FeatureLanes({
   const { role, features } = useProject();
   const writes = useFeatureWrites();
   const [form, setForm] = useState<OpenForm>(CLOSED);
+  const shownForm = useRef(form);
   const [busy, setBusy] = useState(false);
   const focusNext = useFocusNext();
   const canManage = canManageFeatures(role);
@@ -79,7 +80,13 @@ export function FeatureLanes({
   const menuId = (featureId: string) => `${id}-menu-${featureId}`;
   const taskCount = (featureId: string) => tasks.filter((task) => task.featureId === featureId).length;
 
+  useLayoutEffect(() => {
+    shownForm.current = form;
+  }, [form]);
+
   function close(...focusIds: string[]) {
+    const anotherFormIsOpen = shownForm.current !== form;
+    if (anotherFormIsOpen) return;
     focusNext(...focusIds);
     setForm(CLOSED);
   }
