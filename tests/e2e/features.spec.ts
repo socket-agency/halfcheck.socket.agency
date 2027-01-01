@@ -318,6 +318,27 @@ test("a project without features has no feature picker", async ({ ownerPage }) =
   await expect(ownerPage.getByRole("combobox", { name: "Feature" })).toHaveCount(0);
 });
 
+test("a project whose features are all finished shows the feature picker only on a task that has one", async ({ ownerPage }) => {
+  const finished = await storeFeature(ownerPage, `Old login ${stamp()}`);
+  const grouped = await storeTask(ownerPage, { title: `Grouped ${stamp()}`, featureId: finished.id });
+  const plain = await storeTask(ownerPage, { title: `Plain ${stamp()}` });
+  await finishFeature(ownerPage, finished.id);
+  const dialog = ownerPage.getByRole("dialog");
+  const picker = dialog.getByRole("combobox", { name: "Feature" });
+
+  await ownerPage.goto(`${PROJECT}/tasks/${grouped.id}`);
+  await expect(picker).toContainText(`${finished.name} (finished)`);
+
+  await ownerPage.goto(`${PROJECT}/tasks/${plain.id}`);
+  await expect(dialog.getByRole("combobox", { name: "Status" })).toBeVisible();
+  await expect(picker).toHaveCount(0);
+
+  await ownerPage.goto(PROJECT);
+  await ownerPage.getByRole("button", { name: "New task", exact: true }).click();
+  await expect(dialog.getByRole("combobox", { name: "Priority" })).toBeVisible();
+  await expect(picker).toHaveCount(0);
+});
+
 test("a card on the board and a row of All tasks name the feature of the task", async ({ ownerPage }) => {
   const feature = await storeFeature(ownerPage, `Checkout ${stamp()}`);
   const title = `Tagged ${stamp()}`;

@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { openFeatureId } from "@/lib/feature-view";
+import { openFeatureId, openFeatures } from "@/lib/feature-view";
 import { canCreateInColumn } from "@/lib/permissions";
 import { projectRepositoryId } from "@/lib/repository-view";
 import { statusColors, statusLabels } from "@/lib/task-config";
@@ -187,7 +187,7 @@ export function TaskComposer({
               </div>
             ) : null}
 
-            {features.length > 0 ? (
+            {openFeatures(features).length > 0 ? (
               <div className="min-w-0">
                 <label htmlFor={`${id}-feature`} className="sr-only">
                   Feature

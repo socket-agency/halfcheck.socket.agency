@@ -371,7 +371,7 @@ export function TaskDetailDialog({
                 </Field>
               ) : null}
 
-              {features.length > 0 ? (
+              {features.some((feature) => !feature.finished || feature.id === task.featureId) ? (
                 <Field id={`${id}-feature`} label="Feature">
                   <FeaturePicker
                     id={`${id}-feature`}
