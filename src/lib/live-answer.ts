@@ -1,8 +1,17 @@
 export const FAILURES_BEFORE_ERROR = 3;
 export const ANSWER_TIMEOUT_MS = 20_000;
 
-export const answerDeadline = (signal?: AbortSignal): AbortSignal =>
-  AbortSignal.any([AbortSignal.timeout(ANSWER_TIMEOUT_MS), ...(signal ? [signal] : [])]);
+export function answerDeadline(cancel?: AbortSignal): AbortSignal {
+  const deadline = new AbortController();
+  if (cancel?.aborted) {
+    deadline.abort(cancel.reason);
+    return deadline.signal;
+  }
+  const timer = setTimeout(() => deadline.abort(new DOMException("The request took too long", "TimeoutError")), ANSWER_TIMEOUT_MS);
+  deadline.signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
+  cancel?.addEventListener("abort", () => deadline.abort(cancel.reason), { once: true });
+  return deadline.signal;
+}
 
 export type FollowAnswer = "changed" | "unchanged" | "missed" | "ended";
 

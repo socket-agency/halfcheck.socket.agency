@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { createAnswerGuard, keepUnchanged, sameContent } from "@/lib/live-answer";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ANSWER_TIMEOUT_MS, answerDeadline, createAnswerGuard, keepUnchanged, sameContent } from "@/lib/live-answer";
 
 describe("createAnswerGuard", () => {
   it("accepts an answer when nothing happened in between", () => {
@@ -85,5 +85,38 @@ describe("keepUnchanged", () => {
 
   it("drops an item that is gone and adds a new item", () => {
     expect(keepUnchanged([a, b], [{ ...b }, { id: "c", title: "C" }]).map((item) => item.id)).toEqual(["b", "c"]);
+  });
+});
+
+describe("answerDeadline", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("works in a browser that cannot combine signals", () => {
+    vi.stubGlobal("AbortSignal", Object.assign(Object.create(AbortSignal), { any: undefined }));
+    const cancel = new AbortController();
+    const deadline = answerDeadline(cancel.signal);
+    expect(deadline.aborted).toBe(false);
+    cancel.abort();
+    expect(deadline.aborted).toBe(true);
+    expect(answerDeadline().aborted).toBe(false);
+  });
+
+  it("ends a request that takes too long", () => {
+    vi.useFakeTimers();
+    const deadline = answerDeadline();
+    vi.advanceTimersByTime(ANSWER_TIMEOUT_MS - 1);
+    expect(deadline.aborted).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(deadline.aborted).toBe(true);
+    expect((deadline.reason as Error).name).toBe("TimeoutError");
+  });
+
+  it("is already ended for a request that was cancelled before it started", () => {
+    const cancel = new AbortController();
+    cancel.abort();
+    expect(answerDeadline(cancel.signal).aborted).toBe(true);
   });
 });
