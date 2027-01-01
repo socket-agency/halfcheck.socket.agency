@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { useCurrentUser } from "@/components/user-provider";
 import { useTask } from "@/hooks/use-task";
+import { followServer, isUntouched, startDraft, type Draft } from "@/lib/draft";
 import { taskPageUrl } from "@/lib/api-paths";
 import { formatDate } from "@/lib/dates";
 import { canChangeStatus, canDeleteAttachment, canDeleteTask, canEditTask } from "@/lib/permissions";
@@ -59,14 +60,23 @@ export function TaskDetailDialog({
   const contentRef = useRef<HTMLDivElement>(null);
   const [activityKey, setActivityKey] = useState(0);
   const [editingTitle, setEditingTitle] = useState(false);
-  const [titleDraft, setTitleDraft] = useState("");
+  const [titleDraft, setTitleDraft] = useState<Draft>(() => startDraft(""));
   const [editingDescription, setEditingDescription] = useState(false);
-  const [descriptionDraft, setDescriptionDraft] = useState("");
+  const [descriptionDraft, setDescriptionDraft] = useState<Draft>(() => startDraft(""));
   const [saving, setSaving] = useState(false);
   const noteSave = useRef<Promise<boolean>>(Promise.resolve(true));
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [copied, setCopied] = useState(false);
+
+  if (task && editingTitle) {
+    const followed = followServer(titleDraft, task.title);
+    if (followed !== titleDraft) setTitleDraft(followed);
+  }
+  if (task && editingDescription) {
+    const followed = followServer(descriptionDraft, task.description ?? "");
+    if (followed !== descriptionDraft) setDescriptionDraft(followed);
+  }
 
   const canEdit = task ? canEditTask(role, user.id, task) : false;
   const canMove = canChangeStatus(role);
@@ -100,15 +110,16 @@ export function TaskDetailDialog({
 
   async function saveTitle() {
     if (!task) return;
-    const trimmed = titleDraft.trim();
+    const trimmed = titleDraft.text.trim();
     setEditingTitle(false);
+    if (isUntouched(titleDraft)) return;
     if (trimmed && trimmed !== task.title) await save({ title: trimmed });
   }
 
   async function saveDescription() {
     if (!task) return;
-    const value = descriptionDraft.trim() || null;
-    if (value !== (task.description ?? null)) {
+    const value = descriptionDraft.text.trim() || null;
+    if (!isUntouched(descriptionDraft) && value !== (task.description ?? null)) {
       if (!(await save({ description: value }))) return;
     }
     setEditingDescription(false);
@@ -157,6 +168,11 @@ export function TaskDetailDialog({
           </div>
         ) : (
           <div className="flex max-h-[calc(100dvh-2rem)] flex-col">
+            {error ? (
+              <p role="alert" className="border-b border-border bg-primary/10 px-5 py-2 pr-12 text-sm text-primary">
+                {error}
+              </p>
+            ) : null}
             <DialogHeader className="border-b border-border p-5 pr-12 text-left">
               {editingTitle ? (
                 <div>
@@ -166,9 +182,9 @@ export function TaskDetailDialog({
                   <Input
                     id={`${id}-title`}
                     autoFocus
-                    value={titleDraft}
+                    value={titleDraft.text}
                     maxLength={500}
-                    onChange={(event) => setTitleDraft(event.target.value)}
+                    onChange={(event) => setTitleDraft({ ...titleDraft, text: event.target.value })}
                     onBlur={() => void saveTitle()}
                     onKeyDown={(event) => {
                       if (event.key === "Enter") void saveTitle();
@@ -186,7 +202,7 @@ export function TaskDetailDialog({
                     <button
                       type="button"
                       onClick={() => {
-                        setTitleDraft(task.title);
+                        setTitleDraft(startDraft(task.title));
                         setEditingTitle(true);
                       }}
                       className="group/title -mx-1 inline-flex max-w-full items-start gap-2 rounded-md px-1 text-left outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50"
@@ -373,10 +389,10 @@ export function TaskDetailDialog({
                     <Textarea
                       id={`${id}-description`}
                       autoFocus
-                      value={descriptionDraft}
+                      value={descriptionDraft.text}
                       maxLength={10_000}
                       rows={6}
-                      onChange={(event) => setDescriptionDraft(event.target.value)}
+                      onChange={(event) => setDescriptionDraft({ ...descriptionDraft, text: event.target.value })}
                       onKeyDown={(event) => {
                         if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) void saveDescription();
                         if (event.key === "Escape") {
@@ -403,7 +419,7 @@ export function TaskDetailDialog({
                         variant="ghost"
                         size="xs"
                         onClick={() => {
-                          setDescriptionDraft(task.description ?? "");
+                          setDescriptionDraft(startDraft(task.description ?? ""));
                           setEditingDescription(true);
                         }}
                         className="mt-2 text-muted-foreground"
@@ -418,7 +434,7 @@ export function TaskDetailDialog({
                     variant="outline"
                     size="sm"
                     onClick={() => {
-                      setDescriptionDraft("");
+                      setDescriptionDraft(startDraft(""));
                       setEditingDescription(true);
                     }}
                   >

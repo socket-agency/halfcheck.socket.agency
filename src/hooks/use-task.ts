@@ -31,6 +31,7 @@ export function useTask(scope: ProjectScope, taskId: string, initial: Task | nul
   }, [url]);
 
   const savedSinceOpen = useRef(false);
+  const openedWith = useRef(initial);
 
   useEffect(() => {
     let active = true;
@@ -38,8 +39,10 @@ export function useTask(scope: ProjectScope, taskId: string, initial: Task | nul
     apiFetch<{ task: Task }>(url)
       .then(({ task: fresh }) => {
         if (!active || savedSinceOpen.current) return;
-        setTask(fresh);
         setError(null);
+        const shown = openedWith.current;
+        if (shown && Date.parse(String(fresh.updatedAt)) < Date.parse(String(shown.updatedAt))) return;
+        setTask(fresh);
         onFresh(fresh);
       })
       .catch((failure: unknown) => {
@@ -53,11 +56,16 @@ export function useTask(scope: ProjectScope, taskId: string, initial: Task | nul
   const update = useCallback(
     async (updates: UpdateTaskInput): Promise<Task> => {
       savedSinceOpen.current = true;
-      const { task: updated } = await apiFetch<{ task: Task }>(url, { method: "PATCH", json: updates });
-      setTask(updated);
-      return updated;
+      try {
+        const { task: updated } = await apiFetch<{ task: Task }>(url, { method: "PATCH", json: updates });
+        setTask(updated);
+        return updated;
+      } catch (failure) {
+        void refresh();
+        throw failure;
+      }
     },
-    [url],
+    [url, refresh],
   );
 
   const remove = useCallback(async () => {
