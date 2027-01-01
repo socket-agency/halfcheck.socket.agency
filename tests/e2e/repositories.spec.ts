@@ -136,7 +136,7 @@ test("a repository from the settings becomes a slice of the board in the sidebar
   await expect(ownerPage.locator("body")).toHaveAttribute("data-same-document", "yes");
 
   const title = `Swift task ${stamp()}`;
-  await ownerPage.getByRole("button", { name: "New task" }).click();
+  await ownerPage.getByRole("button", { name: "New task", exact: true }).click();
   await ownerPage.getByLabel("Task title").fill(title);
   await ownerPage.getByRole("button", { name: "Add", exact: true }).click();
   await expect(dialog).toContainText(title);

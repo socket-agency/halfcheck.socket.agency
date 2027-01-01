@@ -68,12 +68,38 @@ describe("POST /api/[agencySlug]/[projectSlug]/tasks", () => {
     expect((await response.json()).task.status).toBe("backlog");
   });
 
+  it("puts a new task at the bottom of its column when asked, and on top otherwise", async () => {
+    const ws = await createWorkspace();
+    await seedTask(ws.project.id, { status: "todo", position: 1000 });
+    await seedTask(ws.project.id, { status: "todo", position: 2000 });
+    await seedTask(ws.project.id, { status: "todo", position: 9000, isDeleted: true });
+    await seedTask(ws.project.id, { status: "done", position: 7000 });
+    const positionOf = async (body: Record<string, unknown>) => {
+      const response = await createTask(jsonRequest("/x", { method: "POST", cookie: await cookieFor(ws.owner), body }), listParams(ws));
+      return (await response.json()).task.position;
+    };
+    expect(await positionOf({ title: "Last", status: "todo", place: "bottom" })).toBe(3000);
+    expect(await positionOf({ title: "First", status: "todo" })).toBe(0);
+    expect(await positionOf({ title: "Also first", status: "todo", place: "top" })).toBe(-1000);
+    expect(await positionOf({ title: "Alone", status: "in_review", place: "bottom" })).toBe(1000);
+  });
+
+  it("puts a client's task at the bottom of the backlog, whatever column was asked for", async () => {
+    const ws = await createWorkspace();
+    await seedTask(ws.project.id, { status: "backlog", position: 4000 });
+    await seedTask(ws.project.id, { status: "done", position: 9000 });
+    const body = { title: "Please", status: "done", place: "bottom" };
+    const response = await createTask(jsonRequest("/x", { method: "POST", cookie: await cookieFor(ws.client), body }), listParams(ws));
+    expect((await response.json()).task).toMatchObject({ status: "backlog", position: 5000 });
+  });
+
   it("rejects bad input, people outside the project and strangers", async () => {
     const ws = await createWorkspace();
     const post = async (user: typeof ws.owner, body: unknown) =>
       createTask(jsonRequest("/x", { method: "POST", cookie: await cookieFor(user), body }), listParams(ws));
     expect((await post(ws.owner, { title: "" })).status).toBe(400);
     expect((await post(ws.owner, { title: "x", dueDate: "2026-02-30" })).status).toBe(400);
+    expect((await post(ws.owner, { title: "x", place: "middle" })).status).toBe(400);
     expect((await post(ws.owner, { title: "x", assignedTo: ws.outsider.id })).status).toBe(400);
     expect((await post(ws.outsider, { title: "x" })).status).toBe(404);
   });

@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { taskStatuses } from "@/db/schema";
 import {
   agencyWideRole,
   CLIENT_EDITABLE_FIELDS,
   allowedCreateStatus,
   canChangeStatus,
+  canCreateInColumn,
   canCreateProject,
   canDeleteAttachment,
   canDeleteProject,
@@ -128,6 +130,15 @@ describe("allowedCreateStatus", () => {
     for (const role of ROLES.filter((r) => r !== "client")) {
       expect(allowedCreateStatus(role, "todo")).toBe("todo");
       expect(allowedCreateStatus(role, undefined)).toBe("backlog");
+    }
+  });
+});
+
+describe("canCreateInColumn", () => {
+  it("offers a client the backlog only, and everyone else every column", () => {
+    expect(taskStatuses.filter((status) => canCreateInColumn("client", status))).toEqual(["backlog"]);
+    for (const role of ROLES.filter((r) => r !== "client")) {
+      expect(taskStatuses.filter((status) => canCreateInColumn(role, status)), role).toEqual([...taskStatuses]);
     }
   });
 });

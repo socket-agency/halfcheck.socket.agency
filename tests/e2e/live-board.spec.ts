@@ -44,7 +44,7 @@ async function holdNextTaskList(page: Page) {
 test("a task that is created elsewhere appears on the open board, and a half-typed new task stays", async ({ ownerPage }) => {
   const title = `From elsewhere ${stamp()}`;
   await ownerPage.goto(BOARD);
-  await ownerPage.getByRole("button", { name: "New task" }).click();
+  await ownerPage.getByRole("button", { name: "New task", exact: true }).click();
   const quickAdd = ownerPage.getByLabel("Task title");
   await quickAdd.fill("Half-typed");
 
@@ -61,7 +61,7 @@ test("a list that was asked for before a new task was added does not take the ta
   await ownerPage.goto(BOARD);
   const { held, deliver } = await holdNextTaskList(ownerPage);
   await held;
-  await ownerPage.getByRole("button", { name: "New task" }).click();
+  await ownerPage.getByRole("button", { name: "New task", exact: true }).click();
   await ownerPage.getByLabel("Task title").fill(title);
   await ownerPage.keyboard.press("Enter");
   const description = ownerPage.getByRole("dialog").getByPlaceholder("What is this about? Markdown works.");

@@ -25,7 +25,7 @@ test("a client cannot drag or change status, and quick-adds into the backlog", a
   await expect(clientPage.getByRole("button", { name: /^(Drag|Move) / })).toHaveCount(0);
 
   const title = `Client idea ${stamp()}`;
-  await clientPage.getByRole("button", { name: "New task" }).click();
+  await clientPage.getByRole("button", { name: "New task", exact: true }).click();
   await clientPage.getByLabel("Task title").fill(title);
   await clientPage.getByRole("button", { name: "Add", exact: true }).click();
 

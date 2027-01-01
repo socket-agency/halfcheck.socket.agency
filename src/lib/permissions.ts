@@ -56,6 +56,8 @@ export function allowedCreateStatus(role: Role, requested: TaskStatus | undefine
   return requested ?? "backlog";
 }
 
+export const canCreateInColumn = (role: Role, status: TaskStatus): boolean => allowedCreateStatus(role, status) === status;
+
 /** Clients edit only their own backlog tasks; every other role edits any task. */
 export function canEditTask(
   role: Role,

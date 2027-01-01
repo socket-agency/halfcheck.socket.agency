@@ -28,7 +28,7 @@ import { taskPageUrl } from "@/lib/api-paths";
 import { boardCollision } from "@/lib/board-collision";
 import { dragAnnouncements } from "@/lib/drag-announcements";
 import { computeMove, moveBack, moveToNextColumn, wayBack, type WayBack } from "@/lib/board-move";
-import { canReorder } from "@/lib/permissions";
+import { canCreateInColumn, canReorder } from "@/lib/permissions";
 import { knownRepositoryIds, selectedRepository } from "@/lib/repository-view";
 import { reviewsVisibleTo } from "@/lib/reviews";
 import { statusLabels } from "@/lib/task-config";
@@ -42,6 +42,9 @@ import { TaskCard } from "./task-card";
 import { NEW_TASK_BUTTON_ID, TaskDetailDialog } from "./task-detail-dialog";
 
 const LISTEN_BEFORE_THE_PAGE = { capture: true };
+const LEAVING_EVENTS = ["click", "keydown"] as const;
+
+type NewTask = Parameters<ReturnType<typeof useTasks>["createTask"]>[0];
 
 /** The task id named by the current URL, if the board is showing one. */
 function selectedFromPath(pathname: string): string | null {
@@ -70,6 +73,7 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
   );
   const filtered = hasActiveFilters(filters);
   const repository = selectedRepository(filters.repositoryId, repositories);
+  const shownRepositoryId = repository && repository.id !== NO_REPOSITORY ? repository.id : undefined;
   const visibleTasks = useMemo(() => applyTaskFilters(tasks, filters), [tasks, filters]);
   const selectedTaskId = selectedFromPath(pathname);
   const quickAddId = useId();
@@ -180,35 +184,41 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
     });
   }
 
+  async function addTask(input: NewTask, opensAfter: boolean, form: HTMLElement | null): Promise<boolean> {
+    let left = false;
+    const noteLeaving = (event: Event) => {
+      if (event instanceof KeyboardEvent ? event.key === "Escape" : !form?.contains(event.target as Node)) left = true;
+    };
+    for (const name of LEAVING_EVENTS) window.addEventListener(name, noteLeaving, LISTEN_BEFORE_THE_PAGE);
+    try {
+      const task = await createTask({ repositoryId: shownRepositoryId, ...input });
+      if (opensAfter && !left && window.location.pathname === taskPageUrl(scope, null)) {
+        setJustCreatedId(task.id);
+        openTask(task.id);
+      } else if (opensAfter) {
+        toast.success("Task added");
+      } else if (applyTaskFilters([task], filters).length === 0) {
+        toast.success("Task added", { description: "The filters hide it on this board." });
+      }
+      return true;
+    } catch (failure) {
+      toast.error(failure instanceof Error ? failure.message : "Could not add the task", { description: input.title });
+      return false;
+    } finally {
+      for (const name of LEAVING_EVENTS) window.removeEventListener(name, noteLeaving, LISTEN_BEFORE_THE_PAGE);
+    }
+  }
+
   async function handleQuickAdd(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const trimmed = title.trim();
     if (!trimmed) return;
     setCreating(true);
-    let clickedElsewhere = false;
-    const noteClick = () => {
-      clickedElsewhere = true;
-    };
-    window.addEventListener("click", noteClick, LISTEN_BEFORE_THE_PAGE);
-    try {
-      const task = await createTask({
-        title: trimmed,
-        repositoryId: repository && repository.id !== NO_REPOSITORY ? repository.id : undefined,
-      });
+    if (await addTask({ title: trimmed }, true, event.currentTarget)) {
       setTitle("");
       setAdding(false);
-      if (!clickedElsewhere && window.location.pathname === taskPageUrl(scope, null)) {
-        setJustCreatedId(task.id);
-        openTask(task.id);
-      } else {
-        toast.success("Task added");
-      }
-    } catch (failure) {
-      toast.error(failure instanceof Error ? failure.message : "Could not add the task");
-    } finally {
-      window.removeEventListener("click", noteClick, LISTEN_BEFORE_THE_PAGE);
-      setCreating(false);
     }
+    setCreating(false);
   }
 
   const selectedTask = selectedTaskId ? (tasks.find((task) => task.id === selectedTaskId) ?? null) : null;
@@ -310,6 +320,11 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
                         void setHumanReview(taskId, passed).catch((failure: unknown) =>
                           toast.error(failure instanceof Error ? failure.message : "Could not save the review"),
                         )
+                    : undefined
+                }
+                onAddTask={
+                  canCreateInColumn(role, status)
+                    ? (title, after, draft) => addTask({ title, status, place: "bottom" }, after === "open", draft)
                     : undefined
                 }
                 showRepository={repository === null}

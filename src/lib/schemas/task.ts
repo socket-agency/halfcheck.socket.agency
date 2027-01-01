@@ -47,6 +47,9 @@ export const createTaskSchema = z.object({
 });
 export type CreateTaskInput = z.infer<typeof createTaskSchema>;
 
+export const placedCreateTaskSchema = createTaskSchema.extend({ place: z.enum(["top", "bottom"]).default("top") });
+export type PlacedCreateTaskInput = CreateTaskInput & Partial<Pick<z.infer<typeof placedCreateTaskSchema>, "place">>;
+
 export const updateTaskSchema = z.object({
   title: taskTitleSchema.optional(),
   description: taskDescriptionSchema,

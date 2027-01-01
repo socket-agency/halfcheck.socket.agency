@@ -5,7 +5,7 @@ import { createTask, listTasks } from "@/lib/data/tasks";
 import { dataErrorResponse, jsonError, parseJson } from "@/lib/http";
 import { allowedCreateStatus } from "@/lib/permissions";
 import { seesTaskCreator, visibleReviewFilter, withVisibleReviews } from "@/lib/reviews";
-import { createTaskSchema } from "@/lib/schemas/task";
+import { placedCreateTaskSchema } from "@/lib/schemas/task";
 import { parseTaskFilters } from "@/lib/task-filters";
 
 type Context = { params: Promise<{ agencySlug: string; projectSlug: string }> };
@@ -35,7 +35,7 @@ export async function POST(request: Request, { params }: Context) {
 
   const body = await parseJson(request);
   if (body.error) return body.error;
-  const parsed = createTaskSchema.safeParse(body.data);
+  const parsed = placedCreateTaskSchema.safeParse(body.data);
   if (!parsed.success) return jsonError(400, "Invalid task data", parsed.error.flatten());
 
   try {

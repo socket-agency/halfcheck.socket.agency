@@ -6,7 +6,7 @@ import { apiFetch } from "@/lib/api-client";
 import { projectApi, taskApi, type ProjectScope } from "@/lib/api-paths";
 import { withHumanReview } from "@/lib/reviews";
 import { applyMoveLocally, topOf, mergeColumn, restoreTask, type MoveTarget } from "@/lib/board-move";
-import type { CreateTaskInput } from "@/lib/schemas/task";
+import type { PlacedCreateTaskInput } from "@/lib/schemas/task";
 import type { Task, TaskStatus } from "@/lib/types";
 
 /** The board's task list. Starts from what the server rendered; mutations update it in place. */
@@ -23,7 +23,7 @@ export function useTasks(scope: ProjectScope, initialTasks: Task[]) {
   } = useFollowedList<Task>({ url, field: "tasks", failureText: "Could not load tasks", initial: initialTasks });
 
   const createTask = useCallback(
-    (input: Partial<CreateTaskInput> & { title: string }): Promise<Task> =>
+    (input: Partial<PlacedCreateTaskInput> & { title: string }): Promise<Task> =>
       guard.whileSaving(async () => {
         const { task } = await apiFetch<{ task: Task }>(url, { json: input });
         setTasks((prev) => [...prev, task]);

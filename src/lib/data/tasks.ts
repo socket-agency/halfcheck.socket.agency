@@ -14,7 +14,7 @@ import {
   type TaskCreator,
   type TaskStatus,
 } from "@/db/schema";
-import type { CreateTaskInput, MoveTaskInput, ReviewsInput, TaskFilters, UpdateTaskInput } from "@/lib/schemas/task";
+import type { PlacedCreateTaskInput, MoveTaskInput, ReviewsInput, TaskFilters, UpdateTaskInput } from "@/lib/schemas/task";
 import { NO_REPOSITORY, UNASSIGNED } from "@/lib/schemas/task";
 import { REVIEW_STATUS, reviewsSetBy, type ReviewSetter } from "@/lib/reviews";
 import { logTaskChanges, logTaskEvent } from "@/lib/task-events";
@@ -186,6 +186,14 @@ async function topPosition(projectId: string, status: TaskStatus, executor: Exec
   return row?.min == null ? POSITION_GAP : row.min - POSITION_GAP;
 }
 
+async function bottomPosition(projectId: string, status: TaskStatus, executor: Executor): Promise<number> {
+  const [row] = await executor
+    .select({ max: sql<number | null>`max(${tasks.position})`.mapWith((v) => (v === null ? null : Number(v))) })
+    .from(tasks)
+    .where(and(eq(tasks.projectId, projectId), eq(tasks.status, status), notDeleted));
+  return row?.max == null ? POSITION_GAP : row.max + POSITION_GAP;
+}
+
 /** Only agency staff and project members can be assigned or asked to review. */
 async function assertProjectPerson(
   agencyId: string,
@@ -202,7 +210,7 @@ async function assertProjectPerson(
 /** Derives `team` from the assignee. */
 export async function createTask(
   projectId: string,
-  input: CreateTaskInput,
+  input: PlacedCreateTaskInput,
   actorId: string,
   createdVia: TaskCreator,
 ): Promise<Task> {
@@ -212,7 +220,7 @@ export async function createTask(
 
 export async function createTasks(
   projectId: string,
-  inputs: readonly CreateTaskInput[],
+  inputs: readonly PlacedCreateTaskInput[],
   actorId: string,
   createdVia: TaskCreator,
 ): Promise<Task[]> {
@@ -233,7 +241,7 @@ export async function createTasks(
 async function insertTask(
   agencyId: string,
   projectId: string,
-  input: CreateTaskInput,
+  input: PlacedCreateTaskInput,
   actorId: string,
   createdVia: TaskCreator,
   createdAt: Date,
@@ -256,7 +264,7 @@ async function insertTask(
       team,
       dueDate: input.dueDate ?? null,
       repositoryId: input.repositoryId ?? null,
-      position: await topPosition(projectId, input.status, tx),
+      position: await (input.place === "bottom" ? bottomPosition : topPosition)(projectId, input.status, tx),
       createdBy: actorId,
       createdVia,
       createdAt,

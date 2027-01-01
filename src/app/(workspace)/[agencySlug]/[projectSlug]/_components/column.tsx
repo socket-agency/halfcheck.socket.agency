@@ -18,6 +18,7 @@ import { columnSortLabels, columnSorts, type ColumnSort } from "@/lib/column-sor
 import { statusColors, statusLabels } from "@/lib/task-config";
 import type { Task, TaskStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { ColumnNewTask, type AddToColumn } from "./column-new-task";
 import { TaskCard } from "./task-card";
 
 function SortableCard({
@@ -90,6 +91,7 @@ export function Column({
   onOpen,
   onMoveNext,
   onToggleHumanReview,
+  onAddTask,
   showRepository,
   draggable,
   highlighted = false,
@@ -102,6 +104,7 @@ export function Column({
   onOpen: (taskId: string) => void;
   onMoveNext?: (taskId: string) => void;
   onToggleHumanReview?: (taskId: string, passed: boolean) => void;
+  onAddTask?: AddToColumn;
   showRepository: boolean;
   draggable: boolean;
   highlighted?: boolean;
@@ -161,31 +164,34 @@ export function Column({
           {tasks.length}
         </span>
       </div>
-      <ul
+      <div
         ref={setNodeRef}
         className={cn(
-          "flex min-h-[8rem] flex-1 flex-col gap-2.5 overflow-y-auto rounded-lg p-1 transition-colors",
+          "min-h-[8rem] flex-1 scroll-pb-12 overflow-y-auto rounded-lg p-1 transition-colors",
           highlighted && "bg-primary/5",
         )}
       >
-        <SortableContext
-          items={tasks.map((task) => task.id)}
-          strategy={sort === "manual" ? verticalListSortingStrategy : keepCardsInPlace}
-        >
-          {tasks.map((task) => (
-            <SortableCard
-              key={task.id}
-              task={task}
-              onOpen={onOpen}
-              onMoveNext={onMoveNext}
-              onToggleHumanReview={onToggleHumanReview}
-              showRepository={showRepository}
-              draggable={draggable}
-            />
-          ))}
-        </SortableContext>
-        {tasks.length === 0 ? <li className="px-2 py-3 text-xs text-muted-foreground">{emptyLabel}</li> : null}
-      </ul>
+        <ul className="flex flex-col gap-2.5">
+          <SortableContext
+            items={tasks.map((task) => task.id)}
+            strategy={sort === "manual" ? verticalListSortingStrategy : keepCardsInPlace}
+          >
+            {tasks.map((task) => (
+              <SortableCard
+                key={task.id}
+                task={task}
+                onOpen={onOpen}
+                onMoveNext={onMoveNext}
+                onToggleHumanReview={onToggleHumanReview}
+                showRepository={showRepository}
+                draggable={draggable}
+              />
+            ))}
+          </SortableContext>
+          {tasks.length === 0 ? <li className="px-2 py-3 text-xs text-muted-foreground">{emptyLabel}</li> : null}
+        </ul>
+        {onAddTask ? <ColumnNewTask status={status} onAdd={onAddTask} /> : null}
+      </div>
     </section>
   );
 }

@@ -9,7 +9,7 @@ const DESCRIPTION_PLACEHOLDER = "What is this about? Markdown works.";
 test("closing a task keeps the description that was being typed", async ({ ownerPage }) => {
   const title = `Closed early ${stamp()}`;
   await ownerPage.goto(BOARD);
-  await ownerPage.getByRole("button", { name: "New task" }).click();
+  await ownerPage.getByRole("button", { name: "New task", exact: true }).click();
   await ownerPage.getByLabel("Task title").fill(title);
   await ownerPage.keyboard.press("Enter");
 
@@ -26,7 +26,7 @@ test("closing a task keeps the description that was being typed", async ({ owner
 test("a new task opens by itself with the description ready to type", async ({ ownerPage }) => {
   const title = `Quick task ${stamp()}`;
   await ownerPage.goto(BOARD);
-  await ownerPage.getByRole("button", { name: "New task" }).click();
+  await ownerPage.getByRole("button", { name: "New task", exact: true }).click();
   await ownerPage.getByLabel("Task title").fill(title);
   await ownerPage.keyboard.press("Enter");
 
@@ -71,7 +71,7 @@ test("a new task does not pull back a person who left the board before it was sa
     if (route.request().method() === "POST") await released;
     await route.continue();
   });
-  await ownerPage.getByRole("button", { name: "New task" }).click();
+  await ownerPage.getByRole("button", { name: "New task", exact: true }).click();
   await ownerPage.getByLabel("Task title").fill(`Left behind ${stamp()}`);
   await ownerPage.keyboard.press("Enter");
   await ownerPage.getByRole("navigation", { name: "Agency" }).getByRole("link", { name: "All tasks" }).click();
@@ -188,7 +188,7 @@ test("Escape while editing a description leaves the editor and keeps the task di
 
 async function quickAdd(page: Page, title: string) {
   await page.goto(BOARD);
-  await page.getByRole("button", { name: "New task" }).click();
+  await page.getByRole("button", { name: "New task", exact: true }).click();
   await page.getByLabel("Task title").fill(title);
   await page.getByRole("button", { name: "Add", exact: true }).click();
   const dialog = page.getByRole("dialog");
