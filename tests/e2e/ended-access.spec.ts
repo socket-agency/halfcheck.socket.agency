@@ -1,12 +1,14 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { stamp } from "./helpers";
+import { refusePush, stamp } from "./helpers";
 import { E2E_USERS } from "./users";
 
 const BOARD = "/acme/website-redesign";
 const SEVERAL_FETCHES_MS = 12_000;
 
 const sessionEnded = (page: Page) => page.getByRole("alert").filter({ hasText: "Your session ended. Sign in again, then come back to this tab." });
+
+test.beforeEach(({ ownerPage }) => refusePush(ownerPage));
 
 for (const address of [`${BOARD}?priority=high`, "/acme/all-tasks?priority=high"]) {
   test(`an ended session offers to sign in to ${address} in a new tab`, async ({ ownerPage }) => {

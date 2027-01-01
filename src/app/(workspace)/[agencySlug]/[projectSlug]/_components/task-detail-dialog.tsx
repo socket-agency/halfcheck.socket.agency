@@ -64,13 +64,17 @@ export function TaskDetailDialog({
   onDeleted: (taskId: string) => void;
 }) {
   const user = useCurrentUser();
-  const { scope, role, repositories } = useProject();
+  const { scope, project, role, repositories } = useProject();
   const { task, error, follow: followTask, update, remove } = useTask(scope, taskId, initialTask, onChanged);
   const history = useTaskHistory(scope, taskId);
-  useLiveRefresh(async (signal) => {
-    const answers = await Promise.all([followTask(signal), history.follow(signal)]);
-    return answers.includes("changed") ? "changed" : "unchanged";
-  });
+  useLiveRefresh(
+    async (signal) => {
+      const answers = await Promise.all([followTask(signal), history.follow(signal)]);
+      if (answers.includes("missed")) return "missed";
+      return answers.includes("changed") ? "changed" : "unchanged";
+    },
+    { shows: (projectId) => projectId === project.id },
+  );
   const id = useId();
   const contentRef = useRef<HTMLDivElement>(null);
   const [editingTitle, setEditingTitle] = useState(false);

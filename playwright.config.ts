@@ -39,6 +39,7 @@ export default defineConfig({
       NEXT_PUBLIC_APP_URL: baseURL,
       RESEND_API_KEY: "",
       MAIL_FROM: "",
+      CHANGE_FEED: "memory",
     },
   },
 });

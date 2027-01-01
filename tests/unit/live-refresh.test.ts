@@ -1,5 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BUSY_DELAY_MS, IDLE_DELAY_MS, QUIET_DELAY_MS, STOP_AFTER_MS, refreshDelay, startLiveRefresh } from "@/lib/live-refresh";
+import { createLiveFeed, type LiveFeed } from "@/lib/live-feed";
+import {
+  BUSY_DELAY_MS,
+  CONNECTED_DELAY_MS,
+  IDLE_DELAY_MS,
+  OVERVIEW_PACE,
+  QUIET_DELAY_MS,
+  STOP_AFTER_MS,
+  TICK_SETTLE_MS,
+  refreshDelay,
+  startLiveRefresh,
+  type Refetched,
+} from "@/lib/live-refresh";
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -26,14 +38,14 @@ describe("refreshDelay", () => {
 });
 
 describe("startLiveRefresh", () => {
-  let page: { window: EventTarget; document: FakeDocument };
+  let page: { window: EventTarget; document: FakeDocument; feed: LiveFeed };
   let stop: () => void;
-  const refetch = vi.fn<(signal: AbortSignal) => Promise<boolean | "ended">>();
+  const refetch = vi.fn<(signal: AbortSignal) => Promise<Refetched>>();
 
   beforeEach(() => {
     vi.useFakeTimers();
     refetch.mockReset().mockResolvedValue(false);
-    page = { window: new EventTarget(), document: new FakeDocument() };
+    page = { window: new EventTarget(), document: new FakeDocument(), feed: createLiveFeed() };
     stop = startLiveRefresh(refetch, page);
   });
 
@@ -181,6 +193,128 @@ describe("startLiveRefresh", () => {
     answer(true);
     page.window.dispatchEvent(new Event("focus"));
     page.document.show(true);
+    page.feed.connected();
+    page.feed.changed("p1");
     expect(await callsDuring(MINUTE)).toBe(0);
+  });
+
+  describe("while changes are pushed", () => {
+    const connect = async () => {
+      page.feed.connected();
+      await vi.advanceTimersByTimeAsync(TICK_SETTLE_MS);
+    };
+
+    it("fetches once when the connection opens, because changes may have been missed", async () => {
+      page.feed.connected();
+      expect(await callsDuring(TICK_SETTLE_MS)).toBe(1);
+      expect(await callsDuring(BUSY_DELAY_MS)).toBe(0);
+    });
+
+    it("fetches once when it starts on a connection that is already open", async () => {
+      stop();
+      page.feed.connected();
+      stop = startLiveRefresh(refetch, page);
+      expect(await callsDuring(TICK_SETTLE_MS)).toBe(1);
+      expect(await callsDuring(BUSY_DELAY_MS)).toBe(0);
+    });
+
+    it("fetches at once after a change", async () => {
+      await connect();
+      page.feed.changed("p1");
+      expect(await callsDuring(TICK_SETTLE_MS)).toBe(1);
+    });
+
+    it("makes one fetch of several changes within a short moment", async () => {
+      await connect();
+      for (let change = 0; change < 5; change += 1) page.feed.changed("p1");
+      expect(await callsDuring(SECOND)).toBe(1);
+    });
+
+    it("fetches again after the fetch that was under way when the change came", async () => {
+      await connect();
+      const answer = leaveHanging();
+      page.feed.changed("p1");
+      await callsDuring(TICK_SETTLE_MS);
+      page.feed.changed("p1");
+      expect(await callsDuring(SECOND)).toBe(0);
+      answer(false);
+      expect(await callsDuring(TICK_SETTLE_MS)).toBe(1);
+      expect(await callsDuring(BUSY_DELAY_MS)).toBe(0);
+    });
+
+    it("leaves out a change of a project that is not shown", async () => {
+      stop();
+      stop = startLiveRefresh(refetch, page, { shows: (projectId) => projectId === "p1" });
+      await connect();
+      page.feed.changed("p2");
+      page.feed.changed(null);
+      expect(await callsDuring(SECOND)).toBe(0);
+      page.feed.changed("p1");
+      expect(await callsDuring(SECOND)).toBe(1);
+    });
+
+    it("asks only once a minute on its own, and no more often for a person who acts", async () => {
+      await connect();
+      refetch.mockClear();
+      for (let second = 0; second < (2 * CONNECTED_DELAY_MS) / SECOND; second += 1) {
+        page.window.dispatchEvent(new Event("keydown"));
+        await vi.advanceTimersByTimeAsync(SECOND);
+      }
+      expect(CONNECTED_DELAY_MS).toBe(MINUTE);
+      expect(refetch).toHaveBeenCalledTimes(2);
+    });
+
+    it("tries again soon when an answer could not be used", async () => {
+      await connect();
+      refetch.mockResolvedValueOnce("missed");
+      page.feed.changed("p1");
+      await callsDuring(TICK_SETTLE_MS);
+      expect(await callsDuring(BUSY_DELAY_MS)).toBe(1);
+      expect(await callsDuring(BUSY_DELAY_MS)).toBe(0);
+    });
+
+    it("goes back to asking every few seconds when the connection is lost", async () => {
+      await connect();
+      page.feed.disconnected();
+      expect(await callsDuring(3 * BUSY_DELAY_MS)).toBe(3);
+    });
+
+    it("does not fetch for a change while the tab is hidden or after access has ended", async () => {
+      await connect();
+      page.document.show(false);
+      page.feed.changed("p1");
+      expect(await callsDuring(MINUTE)).toBe(0);
+      refetch.mockResolvedValueOnce("ended");
+      page.document.show(true);
+      await callsDuring(SECOND);
+      page.feed.changed("p1");
+      expect(await callsDuring(MINUTE)).toBe(0);
+    });
+  });
+
+  describe("at the pace of an overview", () => {
+    beforeEach(() => {
+      stop();
+      stop = startLiveRefresh(refetch, page, { pace: OVERVIEW_PACE });
+    });
+
+    it("asks once a minute, connected or not", async () => {
+      expect(await callsDuring(2 * MINUTE)).toBe(2);
+      page.feed.connected();
+      await callsDuring(5 * SECOND);
+      expect(await callsDuring(2 * MINUTE)).toBe(2);
+    });
+
+    it("gathers the changes of a whole second into one fetch", async () => {
+      page.feed.connected();
+      await callsDuring(5 * SECOND);
+      refetch.mockClear();
+      for (let change = 0; change < 5; change += 1) {
+        page.feed.changed("p1");
+        await vi.advanceTimersByTimeAsync(150);
+      }
+      await vi.advanceTimersByTimeAsync(SECOND);
+      expect(refetch).toHaveBeenCalledTimes(1);
+    });
   });
 });

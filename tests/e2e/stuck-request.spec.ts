@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures";
-import { stamp } from "./helpers";
+import { refusePush, stamp } from "./helpers";
 
 const BOARD = "/acme/website-redesign";
 const TASKS_API = `/api${BOARD}/tasks`;
@@ -8,6 +8,8 @@ const LONGER_THAN_A_RECENT_REQUEST_MS = 1_200;
 const ENOUGH_TO_SHOW_AN_ERROR = 3;
 
 const isTaskList = (url: URL) => url.pathname === TASKS_API;
+
+test.beforeEach(({ ownerPage }) => refusePush(ownerPage));
 
 test("coming back to the tab replaces a stuck request at once, and shows no error for it", async ({ ownerPage }) => {
   await ownerPage.goto(BOARD);

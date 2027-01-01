@@ -6,11 +6,13 @@ import { Menu, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Wordmark } from "@/components/wordmark";
+import { useLiveConnection } from "@/hooks/use-live-connection";
 import { useSidebarHidden } from "@/hooks/use-sidebar-hidden";
 import { TASKS_CHANGED_EVENT } from "@/lib/chat-changes";
 import { isSidebarShortcut } from "@/lib/sidebar-preference";
 import { ChatPanel } from "./chat/chat-panel";
 import { Sidebar, SidebarRail } from "./sidebar";
+import { useWorkspace } from "./workspace-provider";
 
 const SIDEBAR_SHORTCUT_LABEL = "Cmd/Ctrl+B";
 const SIDEBAR_TOGGLE_SELECTOR = "[data-sidebar-toggle]";
@@ -29,6 +31,7 @@ export function WorkspaceShell({
   const repositoryFilter = useSearchParams().get("repositoryId") ?? "";
   const sheetClosesWhenThisChanges = `${pathname}?${repositoryFilter}`;
   const router = useRouter();
+  useLiveConnection(useWorkspace().agency.slug);
   const [chatOpen, setChatOpen] = useState(false);
   const [sidebarHidden, setSidebarHidden] = useSidebarHidden(initialSidebarHidden);
   const focusToggleNext = useRef(false);

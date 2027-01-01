@@ -1,10 +1,11 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { stamp } from "./helpers";
+import { refusePush, stamp } from "./helpers";
 
 const BOARD = "/acme/website-redesign";
 const TASKS_API = `/api${BOARD}/tasks`;
 const SEVERAL_FETCHES_MS = 12_000;
+const PUSHED_WITHIN_MS = 2000;
 
 const column = (page: Page, name: string) => page.getByRole("region", { name });
 const cardIn = (page: Page, name: string, title: string) => column(page, name).getByRole("listitem").filter({ hasText: title });
@@ -38,11 +39,35 @@ async function holdNextTaskList(page: Page) {
     },
     { times: 1 },
   );
+  await createElsewhere(page, `Makes the board ask ${stamp()}`);
   return { held, deliver };
 }
 
 const cardBehindTheDialog = (page: Page, name: string, title: string) =>
   page.getByRole("region", { name, includeHidden: true }).getByRole("listitem", { includeHidden: true }).filter({ hasText: title });
+
+async function openAndUpToDate(page: Page, address: string, answered: () => Promise<unknown>) {
+  const upToDate = answered();
+  await page.goto(address);
+  await upToDate;
+}
+
+test("a change made elsewhere is pushed to the open board", async ({ ownerPage }) => {
+  const title = `Pushed ${stamp()}`;
+  await openAndUpToDate(ownerPage, BOARD, () => nextTaskList(ownerPage));
+  const taskId = await createElsewhere(ownerPage, title);
+  await expect(cardIn(ownerPage, "Backlog", title)).toBeVisible({ timeout: PUSHED_WITHIN_MS });
+  await changeElsewhere(ownerPage, taskId, { status: "done" });
+  await expect(cardIn(ownerPage, "Done", title)).toBeVisible({ timeout: PUSHED_WITHIN_MS });
+});
+
+test("the open board still follows when changes cannot be pushed", async ({ ownerPage }) => {
+  await refusePush(ownerPage);
+  const title = `Asked for ${stamp()}`;
+  await ownerPage.goto(BOARD);
+  await createElsewhere(ownerPage, title);
+  await expect(cardIn(ownerPage, "Backlog", title)).toBeVisible({ timeout: SEVERAL_FETCHES_MS });
+});
 
 test("a task that is created elsewhere appears on the open board, and a half-typed new task stays", async ({ ownerPage }) => {
   const title = `From elsewhere ${stamp()}`;
@@ -117,12 +142,15 @@ test("a card that was just moved is not put back while the move is still being s
   await ownerPage.getByRole("button", { name: `Move ${title} to To Do` }).click();
   await expect(cardIn(ownerPage, "To Do", title)).toHaveCount(1);
 
-  await nextTaskList(ownerPage);
+  const asked = nextTaskList(ownerPage);
+  await createElsewhere(ownerPage, `Makes the board ask ${stamp()}`);
+  await asked;
   await nextTaskList(ownerPage);
   await expect(cardIn(ownerPage, "To Do", title)).toHaveCount(1);
+  const askedAfterTheSave = nextTaskList(ownerPage);
   save();
   await expect(ownerPage.getByText("Moved to To Do")).toBeVisible();
-  await nextTaskList(ownerPage);
+  await askedAfterTheSave;
   await expect(cardIn(ownerPage, "To Do", title)).toHaveCount(1);
 });
 
@@ -194,6 +222,7 @@ test("a half-typed due date survives a due date that is set elsewhere", async ({
   await expect(dialog.getByText(/set the due date to/)).toBeVisible({ timeout: SEVERAL_FETCHES_MS });
   await expect(due.getByLabel("Year")).toHaveValue("2031");
 
+  await expect(due.getByRole("button", { name: "Clear due date" })).toBeVisible();
   await due.getByLabel("Month").press("Escape");
   await expect(due.getByLabel("Year")).toHaveValue("2030");
   await expect(due.getByLabel("Day")).toHaveValue("03");

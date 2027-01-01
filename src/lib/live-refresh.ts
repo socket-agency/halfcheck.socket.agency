@@ -1,3 +1,5 @@
+import type { LiveFeed, LiveSignal } from "@/lib/live-feed";
+
 const SECOND_MS = 1000;
 const MINUTE_MS = 60 * SECOND_MS;
 
@@ -7,13 +9,15 @@ export const IDLE_DELAY_MS = 30 * SECOND_MS;
 export const QUIET_AFTER_MS = MINUTE_MS;
 export const IDLE_AFTER_MS = 5 * MINUTE_MS;
 export const STOP_AFTER_MS = 30 * MINUTE_MS;
+export const CONNECTED_DELAY_MS = MINUTE_MS;
+export const TICK_SETTLE_MS = 150;
 const RECENT_REQUEST_MS = SECOND_MS;
 
-export type Refetched = boolean | "ended";
+export type Refetched = boolean | "missed" | "ended";
 
 const RETURN_EVENTS = ["focus", "online"] as const;
-const ACTION_EVENTS = ["pointerdown", "keydown"] as const;
-const LISTEN_BEFORE_THE_PAGE = { capture: true };
+export const ACTION_EVENTS = ["pointerdown", "keydown"] as const;
+export const LISTEN_BEFORE_THE_PAGE = { capture: true };
 
 export function refreshDelay(quietForMs: number): number {
   if (quietForMs >= IDLE_AFTER_MS) return IDLE_DELAY_MS;
@@ -21,13 +25,34 @@ export function refreshDelay(quietForMs: number): number {
   return BUSY_DELAY_MS;
 }
 
+export interface Pace {
+  settleMs: number;
+  delayWithoutPush: (quietForMs: number) => number;
+}
+
+const LIST_PACE: Pace = { settleMs: TICK_SETTLE_MS, delayWithoutPush: refreshDelay };
+export const OVERVIEW_PACE: Pace = { settleMs: SECOND_MS, delayWithoutPush: () => CONNECTED_DELAY_MS };
+
+export interface LiveRefreshOptions {
+  shows?: (projectId: string | null) => boolean;
+  pace?: Pace;
+}
+
 interface Page {
   window: EventTarget;
   document: EventTarget & { readonly hidden: boolean };
+  feed: LiveFeed;
 }
 
-export function startLiveRefresh(refetch: (signal: AbortSignal) => Promise<Refetched>, { window, document }: Page): () => void {
+export function startLiveRefresh(
+  refetch: (signal: AbortSignal) => Promise<Refetched>,
+  { window, document, feed }: Page,
+  { shows = () => true, pace = LIST_PACE }: LiveRefreshOptions = {},
+): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let settling: ReturnType<typeof setTimeout> | undefined;
+  let askAgain = false;
+  let missed = false;
   let delay = BUSY_DELAY_MS;
   let quietSince = Date.now();
   let touchedAt = Date.now();
@@ -35,26 +60,56 @@ export function startLiveRefresh(refetch: (signal: AbortSignal) => Promise<Refet
   let ended = false;
   let underWay: { request: AbortController; startedAt: number } | undefined;
 
+  function nextDelay() {
+    if (!feed.isConnected()) return pace.delayWithoutPush(Date.now() - quietSince);
+    return missed ? BUSY_DELAY_MS : CONNECTED_DELAY_MS;
+  }
+
   function schedule() {
     clearTimeout(timer);
     if (ended || document.hidden) return;
     asleep = Date.now() - touchedAt >= STOP_AFTER_MS;
     if (asleep) return;
-    delay = refreshDelay(Date.now() - quietSince);
+    delay = nextDelay();
     timer = setTimeout(() => void fetchNow(), delay);
   }
 
   async function fetchNow() {
     if (underWay) return;
     clearTimeout(timer);
+    forgetTicks();
     const request = new AbortController();
     underWay = { request, startedAt: Date.now() };
-    const answer = await refetch(request.signal).catch(() => false);
+    const answer = await refetch(request.signal).catch(() => "missed" as const);
     if (request.signal.aborted) return;
     underWay = undefined;
     ended = answer === "ended";
+    missed = answer === "missed";
     if (answer === true) quietSince = Date.now();
+    if (askAgain) askSoon();
     schedule();
+  }
+
+  function forgetTicks() {
+    clearTimeout(settling);
+    settling = undefined;
+    askAgain = false;
+  }
+
+  function askSoon() {
+    if (ended || document.hidden) return;
+    askAgain = underWay !== undefined;
+    if (askAgain || settling !== undefined) return;
+    settling = setTimeout(() => void fetchNow(), pace.settleMs);
+  }
+
+  function onPush(signal: LiveSignal) {
+    if (signal === "connected") askSoon();
+    else if (signal !== "disconnected") {
+      if (shows(signal.changedProjectId)) askSoon();
+      return;
+    }
+    if (!underWay) schedule();
   }
 
   function giveUpRequest() {
@@ -65,6 +120,7 @@ export function startLiveRefresh(refetch: (signal: AbortSignal) => Promise<Refet
   function onReturn() {
     if (document.hidden) {
       clearTimeout(timer);
+      forgetTicks();
       return;
     }
     quietSince = Date.now();
@@ -79,16 +135,20 @@ export function startLiveRefresh(refetch: (signal: AbortSignal) => Promise<Refet
     touchedAt = Date.now();
     if (ended) return;
     if (asleep) void fetchNow();
-    else if (!underWay && delay > BUSY_DELAY_MS) schedule();
+    else if (!underWay && !feed.isConnected() && delay > BUSY_DELAY_MS) schedule();
   }
 
   document.addEventListener("visibilitychange", onReturn);
   for (const name of RETURN_EVENTS) window.addEventListener(name, onReturn);
   for (const name of ACTION_EVENTS) window.addEventListener(name, onAction, LISTEN_BEFORE_THE_PAGE);
+  const stopListening = feed.listen(onPush);
+  if (feed.isConnected()) askSoon();
   schedule();
 
   return () => {
+    stopListening();
     giveUpRequest();
+    forgetTicks();
     clearTimeout(timer);
     document.removeEventListener("visibilitychange", onReturn);
     for (const name of RETURN_EVENTS) window.removeEventListener(name, onReturn);

@@ -11,6 +11,8 @@ export const projectApi = (scope: ProjectScope): string =>
 
 export const allTasksApi = (agencySlug: string): string => `/api/${seg(agencySlug)}/all-tasks`;
 
+export const changesApi = (agencySlug: string): string => `/api/${seg(agencySlug)}/events`;
+
 export const taskApi = (scope: ProjectScope, taskId: string): string =>
   `${projectApi(scope)}/tasks/${seg(taskId)}`;
 

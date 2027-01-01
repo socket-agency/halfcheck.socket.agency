@@ -23,4 +23,11 @@ export async function dragTo(page: Page, source: Locator, target: Locator, offse
   await page.waitForTimeout(100);
 }
 
+export async function refusePush(page: Page) {
+  await page.route(
+    (url) => url.pathname === "/api/acme/events",
+    (route) => route.fulfill({ status: 503, json: { error: "Live updates are not available" } }),
+  );
+}
+
 export const stamp = () => Date.now().toString(36);
