@@ -20,6 +20,8 @@ interface Props {
 
 export const DIMMED_WHILE_BUSY = "aria-disabled:pointer-events-none aria-disabled:opacity-50";
 
+const ANSWER_CLASSES = cn("pointer-coarse:h-11", DIMMED_WHILE_BUSY);
+
 export function ConfirmRow({
   question,
   label = question,
@@ -51,11 +53,11 @@ export function ConfirmRow({
     >
       <span className={cn(size === "xs" ? "text-xs" : "text-sm", questionClassName)}>{question}</span>
       <div className="flex items-center gap-2">
-        <Button size={size} variant="destructive" focusableWhenDisabled disabled={busy} className={DIMMED_WHILE_BUSY} onClick={onConfirm}>
+        <Button size={size} variant="destructive" focusableWhenDisabled disabled={busy} className={ANSWER_CLASSES} onClick={onConfirm}>
           {busy ? <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden /> : null}
           {confirmLabel}
         </Button>
-        <Button ref={keepButton} size={size} variant="ghost" focusableWhenDisabled disabled={busy} className={DIMMED_WHILE_BUSY} onClick={onKeep}>
+        <Button ref={keepButton} size={size} variant="ghost" focusableWhenDisabled disabled={busy} className={ANSWER_CLASSES} onClick={onKeep}>
           {keepLabel}
         </Button>
       </div>

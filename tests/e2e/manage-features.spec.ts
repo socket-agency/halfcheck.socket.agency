@@ -450,7 +450,11 @@ test("the menu of a feature with a long name fits a phone and a finger", async (
     await expect.poll(async () => (await item.boundingBox())!.height).toBeGreaterThanOrEqual(COMFORTABLE_TOUCH_PX);
   }
   await page.getByRole("menuitem", { name: "Remove" }).click();
-  for (const name of ["Remove", "Keep"]) await expect(page.getByRole("button", { name, exact: true })).toBeInViewport(WHOLE);
+  for (const name of ["Remove", "Keep"]) {
+    const answer = page.getByRole("button", { name, exact: true });
+    await expect(answer).toBeInViewport(WHOLE);
+    expect((await answer.boundingBox())!.height).toBeGreaterThanOrEqual(COMFORTABLE_TOUCH_PX);
+  }
   expect(await overflowsSideways(page)).toBe(false);
   await page.context().close();
 });
