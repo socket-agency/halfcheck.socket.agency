@@ -1,22 +1,43 @@
 import { repositoryEntries, type RepositoryEntry } from "@/lib/repository-view";
-import { NO_REPOSITORY } from "@/lib/schemas/task";
+import { NO_FEATURE, NO_REPOSITORY } from "@/lib/schemas/task";
 import { statusLabels } from "@/lib/task-config";
 import { taskStatuses, type TaskStatus } from "@/lib/types";
 
-type InRepository = { repositoryId: string | null };
+export interface LaneEntry {
+  id: string;
+  name: string;
+  color: string;
+}
 
 export interface Lane<T> {
-  repository: RepositoryEntry;
+  entry: LaneEntry;
   count: number;
   cells: Map<TaskStatus, T[]>;
 }
 
-export function laneIdOf({ repositoryId }: InRepository, repositories: readonly RepositoryEntry[]): string {
-  return repositories.some(({ id }) => id === repositoryId) ? repositoryId! : NO_REPOSITORY;
+export interface LaneGrouping<T> {
+  entries: readonly LaneEntry[];
+  laneIdOf: (task: T) => string | null;
+  fieldsOfNewTask: (laneId: string) => { repositoryId: string | null } | { featureId: string | null };
 }
 
-export function repositoryIdOfLane(laneId: string): string | null {
-  return laneId === NO_REPOSITORY ? null : laneId;
+export function storedIdOf(entryId: string): string | null {
+  return entryId === NO_REPOSITORY || entryId === NO_FEATURE ? null : entryId;
+}
+
+const shownEntries = (entries: readonly LaneEntry[], shownIds?: readonly string[]) =>
+  entries.filter(({ id }) => !shownIds || shownIds.includes(id));
+
+export function groupingByRepository(
+  repositories: readonly RepositoryEntry[],
+  shownIds?: readonly string[],
+): LaneGrouping<{ repositoryId: string | null }> {
+  const ids = new Set(repositories.map(({ id }) => id));
+  return {
+    entries: shownEntries(repositoryEntries(repositories), shownIds),
+    laneIdOf: ({ repositoryId }) => (repositoryId !== null && ids.has(repositoryId) ? repositoryId : NO_REPOSITORY),
+    fieldsOfNewTask: (laneId) => ({ repositoryId: storedIdOf(laneId) }),
+  };
 }
 
 const LANE_MARK = "@";
@@ -32,22 +53,16 @@ export function parseCellId(id: unknown): { status: TaskStatus; laneId: string |
   return status ? { status, laneId } : null;
 }
 
-export function cellName(status: TaskStatus, { name }: RepositoryEntry): string {
+export function cellName(status: TaskStatus, { name }: LaneEntry): string {
   return `${statusLabels[status]}, ${name}`;
 }
 
-export function groupIntoLanes<T extends InRepository>(
-  columns: ReadonlyMap<TaskStatus, readonly T[]>,
-  repositories: readonly RepositoryEntry[],
-  shownIds?: readonly string[],
-): Lane<T>[] {
-  const lanes = repositoryEntries(repositories)
-    .filter(({ id }) => !shownIds || shownIds.includes(id))
-    .map((repository): Lane<T> => ({ repository, count: 0, cells: new Map() }));
-  const laneById = new Map(lanes.map((lane) => [lane.repository.id, lane]));
+export function groupIntoLanes<T>(columns: ReadonlyMap<TaskStatus, readonly T[]>, grouping: LaneGrouping<T>): Lane<T>[] {
+  const lanes = grouping.entries.map((entry): Lane<T> => ({ entry, count: 0, cells: new Map() }));
+  const laneById = new Map<string | null, Lane<T>>(lanes.map((lane) => [lane.entry.id, lane]));
   for (const [status, tasks] of columns) {
     for (const task of tasks) {
-      const lane = laneById.get(laneIdOf(task, repositories));
+      const lane = laneById.get(grouping.laneIdOf(task));
       if (!lane) continue;
       lane.count += 1;
       const cell = lane.cells.get(status);

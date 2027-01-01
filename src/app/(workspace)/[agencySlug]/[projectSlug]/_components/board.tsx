@@ -30,7 +30,7 @@ import { knownFeatureIds } from "@/lib/feature-view";
 import { computeMove, moveBack, moveToNextColumn, wayBack, type WayBack } from "@/lib/board-move";
 import { isBusyElsewhere, isNewTaskKey } from "@/lib/new-task-key";
 import { canCreateInColumn, canReorder } from "@/lib/permissions";
-import { knownRepositoryIds, repositoryEntries, selectedRepository } from "@/lib/repository-view";
+import { knownRepositoryIds, selectedRepository } from "@/lib/repository-view";
 import { reviewsVisibleTo } from "@/lib/reviews";
 import { statusLabels } from "@/lib/task-config";
 import { applyTaskFilters, compareByPlace, hasActiveFilters } from "@/lib/task-filters";
@@ -41,7 +41,7 @@ import { columnSortLabels, sortColumn } from "@/lib/column-sort";
 import { useBoardView } from "@/hooks/use-board-view";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { markStoredLanesScript } from "@/lib/board-view";
-import { cellName, groupIntoLanes, laneIdOf, parseCellId, repositoryIdOfLane } from "@/lib/board-lanes";
+import { cellName, groupingByRepository, groupIntoLanes, parseCellId, storedIdOf } from "@/lib/board-lanes";
 import { BoardLanes } from "./board-lanes";
 import { Column, ColumnCards, ColumnHeader, type ColumnCardsProps, type ColumnHeaderProps } from "./column";
 import { useProject } from "./project-provider";
@@ -85,7 +85,7 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
   );
   const filtered = hasActiveFilters(filters);
   const repository = selectedRepository(filters.repositoryId, repositories);
-  const shownRepositoryId = repository ? repositoryIdOfLane(repository.id) : null;
+  const shownRepositoryId = repository ? storedIdOf(repository.id) : null;
   const visibleTasks = useMemo(() => applyTaskFilters(tasks, filters), [tasks, filters]);
   const selectedTaskId = selectedFromPath(pathname);
   const dragContextId = useId();
@@ -101,6 +101,10 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
   const untilHydrated = hydrated ? undefined : HIDDEN_WHILE_LANES_LOAD;
   const view = hasRepositories ? chosenView : "columns";
   const showRepository = view === "columns" && repository === null;
+  const grouping = useMemo(
+    () => (view === "lanes" ? groupingByRepository(repositories, filters.repositoryId) : null),
+    [view, repositories, filters.repositoryId],
+  );
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -108,9 +112,12 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
   );
 
   const announcements = useMemo(() => {
-    const laneNameOf = (task: Task) => repositoryEntries(repositories).find(({ id }) => id === laneIdOf(task, repositories))!.name;
-    return dragAnnouncements(tasks, view === "lanes" ? laneNameOf : undefined);
-  }, [tasks, view, repositories]);
+    if (!grouping) return dragAnnouncements(tasks);
+    return dragAnnouncements(tasks, (task) => {
+      const laneId = grouping.laneIdOf(task);
+      return grouping.entries.find(({ id }) => id === laneId)?.name ?? null;
+    });
+  }, [tasks, grouping]);
 
   useLiveRefresh(follow, { shows: ({ projectId }) => projectId === project.id });
   useTasksChanged(() => void refresh());
@@ -121,10 +128,7 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
     for (const status of taskStatuses) groups.set(status, sortColumn(groups.get(status) ?? [], sorts[status] ?? "manual"));
     return groups;
   }, [visibleTasks, sorts]);
-  const lanes = useMemo(
-    () => (view === "lanes" ? groupIntoLanes(byStatus, repositories, filters.repositoryId) : []),
-    [view, byStatus, repositories, filters.repositoryId],
-  );
+  const lanes = useMemo(() => (grouping ? groupIntoLanes(byStatus, grouping) : []), [grouping, byStatus]);
 
   useEffect(() => {
     if (justCreatedId === null || selectedTaskId !== justCreatedId) return;
@@ -180,10 +184,9 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
       return;
     }
 
-    const shownCards =
-      view === "lanes"
-        ? lanes.find((lane) => lane.repository.id === laneIdOf(task, repositories))?.cells.get(target.status)
-        : byStatus.get(target.status);
+    const shownCards = grouping
+      ? lanes.find((lane) => lane.entry.id === grouping.laneIdOf(task))?.cells.get(target.status)
+      : byStatus.get(target.status);
     const move = computeMove({
       taskId,
       fromStatus: task.status,
@@ -257,7 +260,7 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
     onSortChange: (sort) => setSort(status, sort),
   });
 
-  const activeLaneId = activeTask && view === "lanes" ? laneIdOf(activeTask, repositories) : undefined;
+  const activeLaneId = activeTask && grouping ? grouping.laneIdOf(activeTask) : undefined;
 
   const cardsOf = (status: TaskStatus, laneId?: string): ColumnCardsProps => ({
     status,
@@ -276,7 +279,7 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
     onAddTask: canCreateInColumn(role, status)
       ? (title, after, draft) =>
           addTask(
-            { title, status, place: "bottom", ...(laneId ? { repositoryId: repositoryIdOfLane(laneId) } : {}) },
+            { title, status, place: "bottom", ...(laneId ? grouping?.fieldsOfNewTask(laneId) : {}) },
             after === "open",
             draft,
           )
@@ -341,7 +344,7 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
           onDragEnd={(event) => void handleDragEnd(event)}
           onDragCancel={endDrag}
         >
-          {view === "lanes" ? (
+          {grouping ? (
             <BoardLanes
               lanes={lanes}
               collapsedLanes={collapsedLanes}
@@ -350,8 +353,8 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
               renderHeader={(status) => <ColumnHeader {...headerOf(status)} />}
               renderCell={(status, lane) => (
                 <ColumnCards
-                  {...cardsOf(status, lane.repository.id)}
-                  name={cellName(status, lane.repository)}
+                  {...cardsOf(status, lane.entry.id)}
+                  name={cellName(status, lane.entry)}
                   tasks={lane.cells.get(status) ?? []}
                 />
               )}

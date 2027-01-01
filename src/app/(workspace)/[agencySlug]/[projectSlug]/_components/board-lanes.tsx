@@ -22,7 +22,7 @@ function LaneHeader({
 }) {
   const label = (
     <>
-      <RepositoryLabel repository={lane.repository} />
+      <RepositoryLabel repository={lane.entry} />
       <span className="shrink-0 text-xs font-normal tabular-nums text-muted-foreground">
         {lane.count}
         <span className="sr-only"> {lane.count === 1 ? "task" : "tasks"}</span>
@@ -65,7 +65,7 @@ export function BoardLanes({
 }: {
   lanes: Lane<Task>[];
   collapsedLanes: readonly string[];
-  draggedLaneId?: string;
+  draggedLaneId?: string | null;
   onCollapse: (laneId: string, collapsed: boolean) => void;
   renderHeader: (status: TaskStatus) => ReactNode;
   renderCell: (status: TaskStatus, lane: Lane<Task>) => ReactNode;
@@ -81,7 +81,7 @@ export function BoardLanes({
         ))}
       </div>
       {lanes.map((lane) => {
-        const { id, name } = lane.repository;
+        const { id, name } = lane.entry;
         const open = !collapsible || !collapsedLanes.includes(id);
         const cellsId = `lane-${id}-cells`;
         return (
@@ -104,7 +104,7 @@ export function BoardLanes({
                 <div
                   key={status}
                   role="group"
-                  aria-label={cellName(status, lane.repository)}
+                  aria-label={cellName(status, lane.entry)}
                   className="flex w-72 shrink-0 flex-col"
                 >
                   {renderCell(status, lane)}

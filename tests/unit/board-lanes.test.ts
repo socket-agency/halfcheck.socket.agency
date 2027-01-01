@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cellId, groupIntoLanes, parseCellId } from "@/lib/board-lanes";
+import { cellId, groupingByRepository, groupIntoLanes, parseCellId } from "@/lib/board-lanes";
 import { withColors } from "@/lib/repository-view";
 import type { TaskStatus } from "@/lib/types";
 
@@ -19,12 +19,12 @@ const idsIn = (lane: ReturnType<typeof groupIntoLanes<Card>>[number], status: Ta
 
 describe("groupIntoLanes", () => {
   it("makes one lane per repository in the order of the list, and General last", () => {
-    const lanes = groupIntoLanes(columns, repositories);
-    expect(lanes.map(({ repository }) => repository.name)).toEqual(["API", "Web", "General"]);
+    const lanes = groupIntoLanes(columns, groupingByRepository(repositories));
+    expect(lanes.map(({ entry }) => entry.name)).toEqual(["API", "Web", "General"]);
   });
 
   it("keeps the order of each column inside a lane", () => {
-    const [api, web, general] = groupIntoLanes(columns, repositories);
+    const [api, web, general] = groupIntoLanes(columns, groupingByRepository(repositories));
     expect(idsIn(web, "todo")).toEqual(["w1", "w2"]);
     expect(idsIn(api, "todo")).toEqual(["a1"]);
     expect(idsIn(api, "done")).toEqual(["a2"]);
@@ -32,18 +32,18 @@ describe("groupIntoLanes", () => {
   });
 
   it("counts the tasks of a lane over all its columns, and keeps a lane without tasks", () => {
-    const lanes = groupIntoLanes(new Map([["todo", [card("a1", "api")]], ["done", [card("a2", "api")]]]), repositories);
+    const lanes = groupIntoLanes(new Map([["todo", [card("a1", "api")]], ["done", [card("a2", "api")]]]), groupingByRepository(repositories));
     expect(lanes.map(({ count }) => count)).toEqual([2, 0, 0]);
   });
 
   it("shows only the lanes that the filter names", () => {
-    const names = (filter: string[]) => groupIntoLanes(columns, repositories, filter).map(({ repository }) => repository.name);
+    const names = (filter: string[]) => groupIntoLanes(columns, groupingByRepository(repositories, filter)).map(({ entry }) => entry.name);
     expect(names(["web"])).toEqual(["Web"]);
     expect(names(["none", "api"])).toEqual(["API", "General"]);
   });
 
   it("puts a task of a repository that this tab does not know yet into General", () => {
-    const lanes = groupIntoLanes(new Map([["todo", [card("n1", "new")]]]), repositories);
+    const lanes = groupIntoLanes(new Map([["todo", [card("n1", "new")]]]), groupingByRepository(repositories));
     expect(idsIn(lanes[2], "todo")).toEqual(["n1"]);
   });
 });

@@ -7,7 +7,7 @@ type Dragged = { active: { id: DragId } };
 type DraggedOver = Dragged & { over: { id: DragId } | null };
 type Announced = Pick<Task, "id" | "title" | "status">;
 
-export function dragAnnouncements<T extends Announced>(tasks: readonly T[], laneNameOf?: (task: T) => string) {
+export function dragAnnouncements<T extends Announced>(tasks: readonly T[], laneNameOf?: (task: T) => string | null) {
   const find = (id: DragId) => tasks.find((task) => task.id === id);
   const named = (id: DragId) => {
     const task = find(id);
