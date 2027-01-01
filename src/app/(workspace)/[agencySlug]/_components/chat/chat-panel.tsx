@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
@@ -92,22 +93,24 @@ export function ChatPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
               <History />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-64">
-              <DropdownMenuLabel>Previous chats</DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              {history.loading ? (
-                <DropdownMenuItem disabled>Loading…</DropdownMenuItem>
-              ) : history.error ? (
-                <DropdownMenuItem onClick={() => void history.refresh()}>{history.error} Try again</DropdownMenuItem>
-              ) : history.conversations.length === 0 ? (
-                <DropdownMenuItem disabled>Nothing yet</DropdownMenuItem>
-              ) : (
-                history.conversations.map((conversation) => (
-                  <DropdownMenuItem key={conversation.id} onClick={() => void openConversation(conversation.id)}>
-                    <span className="min-w-0 flex-1 truncate">{conversation.title ?? "Untitled chat"}</span>
-                    <span className="shrink-0 text-xs text-muted-foreground">{formatRelativeTime(conversation.updatedAt)}</span>
-                  </DropdownMenuItem>
-                ))
-              )}
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>Previous chats</DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                {history.loading ? (
+                  <DropdownMenuItem disabled>Loading…</DropdownMenuItem>
+                ) : history.error ? (
+                  <DropdownMenuItem onClick={() => void history.refresh()}>{history.error} Try again</DropdownMenuItem>
+                ) : history.conversations.length === 0 ? (
+                  <DropdownMenuItem disabled>Nothing yet</DropdownMenuItem>
+                ) : (
+                  history.conversations.map((conversation) => (
+                    <DropdownMenuItem key={conversation.id} onClick={() => void openConversation(conversation.id)}>
+                      <span className="min-w-0 flex-1 truncate">{conversation.title ?? "Untitled chat"}</span>
+                      <span className="shrink-0 text-xs text-muted-foreground">{formatRelativeTime(conversation.updatedAt)}</span>
+                    </DropdownMenuItem>
+                  ))
+                )}
+              </DropdownMenuGroup>
             </DropdownMenuContent>
           </DropdownMenu>
           <Button variant="ghost" size="icon-sm" aria-label="New chat" onClick={() => setChat(newChat())}>
