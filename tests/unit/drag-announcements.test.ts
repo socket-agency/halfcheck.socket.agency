@@ -1,0 +1,51 @@
+import { describe, expect, it } from "vitest";
+import { dragAnnouncements } from "@/lib/drag-announcements";
+
+const tasks = [
+  { id: "3f2c", title: "Fix the login form", status: "todo" as const },
+  { id: "9a1b", title: "Write the docs", status: "in_progress" as const },
+];
+const announce = dragAnnouncements(tasks);
+const active = { id: "3f2c" };
+
+describe("what a screen reader hears during a drag", () => {
+  it("names the task that was picked up", () => {
+    expect(announce.onDragStart({ active })).toBe('Picked up "Fix the login form".');
+  });
+
+  it("names the column that the task is over", () => {
+    expect(announce.onDragOver({ active, over: { id: "in_review" } })).toBe('"Fix the login form" is over the column In Review.');
+  });
+
+  it("names the task and the column when the task is over another task", () => {
+    expect(announce.onDragOver({ active, over: { id: "9a1b" } })).toBe('"Fix the login form" is over "Write the docs" in the column In Progress.');
+  });
+
+  it("says when the task is over no column", () => {
+    expect(announce.onDragOver({ active, over: null })).toBe('"Fix the login form" is over no column.');
+  });
+
+  it("names the column of the drop", () => {
+    expect(announce.onDragEnd({ active, over: { id: "done" } })).toBe('"Fix the login form" was dropped in the column Done.');
+    expect(announce.onDragEnd({ active, over: { id: "9a1b" } })).toBe('"Fix the login form" was dropped at "Write the docs" in the column In Progress.');
+  });
+
+  it("says that a drop outside the board moves nothing", () => {
+    expect(announce.onDragEnd({ active, over: null })).toBe('"Fix the login form" was dropped outside the columns and stays where it was.');
+  });
+
+  it("says that a cancelled drag moves nothing", () => {
+    expect(announce.onDragCancel({ active, over: null })).toBe('Moving "Fix the login form" was cancelled.');
+  });
+
+  it("never reads an id aloud", () => {
+    const unknown = { id: "77aa-unknown" };
+    const heard = [
+      announce.onDragStart({ active: unknown }),
+      announce.onDragOver({ active: unknown, over: { id: "5bb0-gone" } }),
+      announce.onDragEnd({ active: unknown, over: { id: "5bb0-gone" } }),
+      announce.onDragCancel({ active: unknown, over: null }),
+    ].join(" ");
+    expect(heard).not.toMatch(/77aa|5bb0/);
+  });
+});

@@ -22,6 +22,7 @@ import { useTasks } from "@/hooks/use-tasks";
 import { useUrlFilters } from "@/hooks/use-url-filters";
 import { taskPageUrl } from "@/lib/api-paths";
 import { boardCollision } from "@/lib/board-collision";
+import { dragAnnouncements } from "@/lib/drag-announcements";
 import { computeMove, moveBack, moveToNextColumn, wayBack, type WayBack } from "@/lib/board-move";
 import { canReorder } from "@/lib/permissions";
 import { reviewsVisibleTo } from "@/lib/reviews";
@@ -73,6 +74,8 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
+
+  const announcements = useMemo(() => dragAnnouncements(tasks), [tasks]);
 
   const byStatus = useMemo(() => {
     const groups = new Map<TaskStatus, Task[]>(taskStatuses.map((status) => [status, []]));
@@ -244,6 +247,7 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
           id={dragContextId}
           sensors={sensors}
           collisionDetection={boardCollision}
+          accessibility={{ announcements }}
           onDragStart={handleDragStart}
           onDragOver={handleDragOver}
           onDragEnd={(event) => void handleDragEnd(event)}
