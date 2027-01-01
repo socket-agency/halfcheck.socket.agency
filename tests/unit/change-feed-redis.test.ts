@@ -108,6 +108,16 @@ describe("the change feed over the REST protocol of the store", () => {
     await vi.waitFor(() => expect(onChange.mock.calls).toEqual([[change]]));
   });
 
+  it("skips a message that it cannot read and keeps the subscription", async () => {
+    const onChange = vi.fn();
+    const onLost = vi.fn();
+    await feed().subscribe("agency-1", onChange, onLost);
+    connectionOf("agency-1").write("data: message,changes:agency-1,not json\n\n");
+    connectionOf("agency-1").write(`data: message,changes:agency-1,${JSON.stringify(change)}\n\n`);
+    await vi.waitFor(() => expect(onChange.mock.calls).toEqual([[change]]));
+    expect(onLost).not.toHaveBeenCalled();
+  });
+
   it("refuses to subscribe when the store closes before it confirms", async () => {
     confirms = false;
     const onLost = vi.fn();

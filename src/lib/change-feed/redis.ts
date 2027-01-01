@@ -52,6 +52,14 @@ function parseData(data: string) {
   return { type, payload: data.slice(`${type},${channel},`.length) };
 }
 
+function readChange(payload: string): Change | undefined {
+  try {
+    return JSON.parse(payload) as Change;
+  } catch {
+    return undefined;
+  }
+}
+
 export function createRedisFeed(store: Store): ChangeFeed {
   const redis = new Redis({ ...store, retry: false, signal: () => AbortSignal.timeout(PUBLISH_TIMEOUT_MS) });
 
@@ -75,7 +83,8 @@ export function createRedisFeed(store: Store): ChangeFeed {
         const receive = (data: string) => {
           if (connection.signal.aborted) return;
           const { type, payload } = parseData(data);
-          if (type === "message") onChange(JSON.parse(payload) as Change);
+          const change = type === "message" ? readChange(payload) : undefined;
+          if (change) onChange(change);
           if (type !== "subscribe") return;
           subscribed = true;
           clearTimeout(deadline);
