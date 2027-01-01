@@ -65,7 +65,7 @@ export function FeatureNameField({
   }
 
   return (
-    <div ref={field} onKeyDown={handleKeyDown} className={cn("space-y-1.5", className)}>
+    <div ref={field} data-own-enter onKeyDown={handleKeyDown} className={cn("space-y-1.5", className)}>
       <div className="flex flex-wrap items-center gap-2">
         <label htmlFor={`${id}-name`} className="sr-only">
           Feature name
@@ -79,14 +79,14 @@ export function FeatureNameField({
           required
           maxLength={60}
           readOnly={saving}
-          placeholder="Name, such as New checkout"
+          placeholder="Feature name"
           value={name}
           onChange={(event) => setName(event.target.value)}
           aria-invalid={refusal ? true : undefined}
           aria-describedby={refusal ? `${id}-refusal` : undefined}
-          className="w-64 max-w-full pointer-coarse:h-11"
+          className="w-64 max-w-full max-sm:w-44 pointer-coarse:h-11"
         />
-        <Button type="button" disabled={saving} onClick={() => void submit()} className="hover:bg-primary/90 pointer-coarse:h-11">
+        <Button type="button" variant="secondary" disabled={saving} onClick={() => void submit()} className="pointer-coarse:h-11">
           {saving ? <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden /> : null}
           {submitLabel}
         </Button>

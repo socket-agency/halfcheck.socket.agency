@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { openFeatureId, openFeatures } from "@/lib/feature-view";
-import { canCreateInColumn } from "@/lib/permissions";
+import { canCreateInColumn, canManageFeatures } from "@/lib/permissions";
 import { projectRepositoryId } from "@/lib/repository-view";
 import { statusColors, statusLabels } from "@/lib/task-config";
 import { taskPriorities, taskStatuses, type TaskPriority, type TaskStatus } from "@/lib/types";
@@ -89,8 +89,9 @@ export function TaskComposer({
   }
 
   function submitFromAnyField(event: React.KeyboardEvent<HTMLFormElement>) {
-    const inThisForm = event.currentTarget.contains(event.target as Node);
-    if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey) || !inThisForm) return;
+    const target = event.target as Element;
+    const isForThisForm = event.currentTarget.contains(target) && target.closest("[data-own-enter]") === null;
+    if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey) || !isForThisForm) return;
     event.preventDefault();
     event.stopPropagation();
     event.currentTarget.requestSubmit();
@@ -187,7 +188,7 @@ export function TaskComposer({
               </div>
             ) : null}
 
-            {openFeatures(features).length > 0 ? (
+            {canManageFeatures(role) || openFeatures(features).length > 0 ? (
               <div className="min-w-0">
                 <label htmlFor={`${id}-feature`} className="sr-only">
                   Feature

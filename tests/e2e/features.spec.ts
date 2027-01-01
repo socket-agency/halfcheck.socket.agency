@@ -229,7 +229,7 @@ test("the feature of a task is chosen in the open task, where a finished feature
   await expect(picker).toContainText(`${finished.name} (finished)`);
 
   await picker.click();
-  await expect(ownerPage.getByRole("option")).toHaveText(["No feature", open.name]);
+  await expect(ownerPage.getByRole("option")).toHaveText(["No feature", open.name, "New feature..."]);
   await ownerPage.getByRole("option", { name: open.name }).click();
   await expect(picker).toContainText(open.name);
   await expect(dialog).toContainText(`changed the feature from ${finished.name} to ${open.name}`);
@@ -249,7 +249,7 @@ test("a new task gets the feature that was chosen in the composer", async ({ own
   await ownerPage.getByRole("button", { name: "New task", exact: true }).click();
   await ownerPage.getByLabel("Task title").fill(`Composed ${stamp()}`);
   await ownerPage.getByRole("combobox", { name: "Feature" }).click();
-  await expect(ownerPage.getByRole("option")).toHaveText(["No feature", open.name]);
+  await expect(ownerPage.getByRole("option")).toHaveText(["No feature", open.name, "New feature..."]);
   await ownerPage.getByRole("option", { name: open.name }).click();
   await ownerPage.getByRole("button", { name: "Create", exact: true }).click();
   await expect(ownerPage).toHaveURL(/\/tasks\/[0-9a-f-]{36}$/);
@@ -311,30 +311,30 @@ test("an open task keeps its feature when the feature is finished after it was c
   await expect(picker).toContainText(`${feature.name} (finished)`);
 });
 
-test("a project without features has no feature picker", async ({ ownerPage }) => {
+test("a project without features has no feature picker for a person who cannot add one", async ({ ownerPage, memberPage }) => {
   const task = await storeTask(ownerPage, { title: `Plain ${stamp()}` });
-  await ownerPage.goto(`${PROJECT}/tasks/${task.id}`);
-  await expect(ownerPage.getByRole("dialog").getByRole("combobox", { name: "Status" })).toBeVisible();
-  await expect(ownerPage.getByRole("combobox", { name: "Feature" })).toHaveCount(0);
+  await memberPage.goto(`${PROJECT}/tasks/${task.id}`);
+  await expect(memberPage.getByRole("dialog").getByRole("combobox", { name: "Status" })).toBeVisible();
+  await expect(memberPage.getByRole("combobox", { name: "Feature" })).toHaveCount(0);
 });
 
-test("a project whose features are all finished shows the feature picker only on a task that has one", async ({ ownerPage }) => {
+test("a project whose features are all finished shows such a person the feature picker only on a task that has one", async ({ ownerPage, memberPage }) => {
   const finished = await storeFeature(ownerPage, `Old login ${stamp()}`);
   const grouped = await storeTask(ownerPage, { title: `Grouped ${stamp()}`, featureId: finished.id });
   const plain = await storeTask(ownerPage, { title: `Plain ${stamp()}` });
   await finishFeature(ownerPage, finished.id);
-  const dialog = ownerPage.getByRole("dialog");
+  const dialog = memberPage.getByRole("dialog");
   const picker = dialog.getByRole("combobox", { name: "Feature" });
 
-  await ownerPage.goto(`${PROJECT}/tasks/${grouped.id}`);
+  await memberPage.goto(`${PROJECT}/tasks/${grouped.id}`);
   await expect(picker).toContainText(`${finished.name} (finished)`);
 
-  await ownerPage.goto(`${PROJECT}/tasks/${plain.id}`);
+  await memberPage.goto(`${PROJECT}/tasks/${plain.id}`);
   await expect(dialog.getByRole("combobox", { name: "Status" })).toBeVisible();
   await expect(picker).toHaveCount(0);
 
-  await ownerPage.goto(PROJECT);
-  await ownerPage.getByRole("button", { name: "New task", exact: true }).click();
+  await memberPage.goto(PROJECT);
+  await memberPage.getByRole("button", { name: "New task", exact: true }).click();
   await expect(dialog.getByRole("combobox", { name: "Priority" })).toBeVisible();
   await expect(picker).toHaveCount(0);
 });

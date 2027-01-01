@@ -380,3 +380,78 @@ test("a person who does not manage the project can read the finished features bu
   await expect(finishedRows(memberPage)).toContainText(feature.name);
   await expect(finishedRows(memberPage).getByRole("button")).toHaveCount(0);
 });
+
+test("the owner adds a feature from an open task, which then belongs to it", async ({ ownerPage }) => {
+  const name = `Checkout ${stamp()}`;
+  const task = await storeTask(ownerPage, `Picked ${stamp()}`);
+  await ownerPage.goto(`${PROJECT}/tasks/${task}`);
+  const dialog = ownerPage.getByRole("dialog");
+  const picker = dialog.getByRole("combobox", { name: "Feature" });
+  await picker.click();
+  await expect(ownerPage.getByRole("option")).toHaveText(["No feature", "New feature..."]);
+  await ownerPage.getByRole("option", { name: "New feature..." }).click();
+  await expect(nameInput(ownerPage)).toBeFocused();
+  await ownerPage.keyboard.press("Escape");
+  await expect(picker).toBeFocused();
+  await expect(picker).toContainText("No feature");
+
+  await picker.press("Enter");
+  await expect(ownerPage.getByRole("option", { name: "No feature" })).toBeFocused();
+  await ownerPage.keyboard.press("End");
+  await expect(ownerPage.getByRole("option", { name: "New feature..." })).toBeFocused();
+  await ownerPage.keyboard.press("Enter");
+  await expect(nameInput(ownerPage)).toBeFocused();
+  await ownerPage.keyboard.type("No feature");
+  await ownerPage.keyboard.press("Enter");
+  await expect(dialog.getByText("choose another name")).toBeVisible();
+  await nameInput(ownerPage).fill(name);
+  await ownerPage.keyboard.press("Enter");
+  await expect(picker).toContainText(name);
+  await expect(picker).toBeFocused();
+  await expect(dialog).toContainText(`changed the feature from No feature to ${name}`);
+  await ownerPage.reload();
+  await expect(picker).toContainText(name);
+});
+
+test("the owner adds a feature from the composer, and the new task gets it", async ({ ownerPage }) => {
+  const name = `Search ${stamp()}`;
+  const title = `Composed ${stamp()}`;
+  await ownerPage.goto(PROJECT);
+  await ownerPage.getByRole("button", { name: "New task", exact: true }).click();
+  await ownerPage.getByLabel("Task title").fill(title);
+  const dialog = ownerPage.getByRole("dialog");
+  const picker = dialog.getByRole("combobox", { name: "Feature" });
+  await picker.click();
+  await ownerPage.getByRole("option", { name: "New feature..." }).click();
+  await ownerPage.keyboard.type(name);
+  await ownerPage.keyboard.press("ControlOrMeta+Enter");
+  await expect(picker).toContainText(name);
+  await expect(dialog.getByLabel("Task title")).toHaveValue(title);
+  await ownerPage.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(ownerPage.getByRole("dialog", { name: title }).getByRole("combobox", { name: "Feature" })).toContainText(name);
+});
+
+test("adding a feature from an open task fits a phone and a finger", async ({ browser, ownerPage }) => {
+  const task = await storeTask(ownerPage, `Picked ${stamp()}`);
+  const page = await phonePage(browser);
+  await page.goto(`${PROJECT}/tasks/${task}`);
+  await page.getByRole("combobox", { name: "Feature" }).click();
+  await page.getByRole("option", { name: "New feature..." }).click();
+  for (const control of [nameInput(page), page.getByRole("button", { name: "Add", exact: true }), page.getByRole("button", { name: "Cancel", exact: true })]) {
+    await expect(control).toBeInViewport(WHOLE);
+    expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(COMFORTABLE_TOUCH_PX);
+  }
+  expect(await overflowsSideways(page)).toBe(false);
+  await page.context().close();
+});
+
+test("a person who does not manage the project is offered only the open features", async ({ ownerPage, memberPage }) => {
+  const feature = await storeFeature(ownerPage, "Checkout");
+  const task = await storeTask(ownerPage, `Picked ${stamp()}`);
+  await ownerPage.goto(`${PROJECT}/tasks/${task}`);
+  await ownerPage.getByRole("combobox", { name: "Feature" }).click();
+  await expect(ownerPage.getByRole("option")).toHaveText(["No feature", feature.name, "New feature..."]);
+  await memberPage.goto(`${PROJECT}/tasks/${task}`);
+  await memberPage.getByRole("combobox", { name: "Feature" }).click();
+  await expect(memberPage.getByRole("option")).toHaveText(["No feature", feature.name]);
+});

@@ -20,7 +20,7 @@ import { useTaskHistory } from "@/hooks/use-task-history";
 import { followServer, isUntouched, startDraft, type Draft } from "@/lib/draft";
 import { taskPageUrl } from "@/lib/api-paths";
 import { formatDate } from "@/lib/dates";
-import { canChangeStatus, canDeleteAttachment, canDeleteTask, canEditTask } from "@/lib/permissions";
+import { canChangeStatus, canDeleteAttachment, canDeleteTask, canEditTask, canManageFeatures } from "@/lib/permissions";
 import { reviewsVisibleTo } from "@/lib/reviews";
 import type { UpdateTaskInput } from "@/lib/schemas/task";
 import { creatorLabels, nextStatus, statusColors, statusLabels, teamLabels } from "@/lib/task-config";
@@ -371,12 +371,12 @@ export function TaskDetailDialog({
                 </Field>
               ) : null}
 
-              {features.some((feature) => !feature.finished || feature.id === task.featureId) ? (
+              {canManageFeatures(role) || features.some((feature) => !feature.finished || feature.id === task.featureId) ? (
                 <Field id={`${id}-feature`} label="Feature">
                   <FeaturePicker
                     id={`${id}-feature`}
                     value={task.featureId}
-                    onChange={(featureId) => void save({ featureId })}
+                    onChange={(featureId) => save({ featureId })}
                     disabled={!canEdit || saving}
                   />
                 </Field>
