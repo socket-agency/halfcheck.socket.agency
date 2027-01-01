@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
-import { countTasksByRepository, listRepositories } from "@/lib/data/repositories";
+import { countTasksByRepository } from "@/lib/data/repositories";
 import { redirectFromFormerSlug } from "@/lib/former-slug-redirect";
 import { canDeleteProject, canEditProject, canManageRepositories } from "@/lib/permissions";
 import { getProject, getWorkspace } from "@/lib/workspace";
@@ -24,10 +24,7 @@ export default async function ProjectSettingsPage({
     return <AccessDenied agencySlug={ws.agency.slug} what="this project's settings" who="the project manager or an agency owner" />;
   }
 
-  const [repositories, taskCounts] = await Promise.all([
-    listRepositories(ctx.project.id),
-    countTasksByRepository(ctx.project.id),
-  ]);
+  const taskCounts = await countTasksByRepository(ctx.project.id);
 
   return (
     <div className="mx-auto w-full max-w-xl space-y-8 p-4 sm:p-6">
@@ -50,7 +47,7 @@ export default async function ProjectSettingsPage({
         {canManageRepositories(ctx.role) ? (
           <RepositoriesPanel
             scope={{ agencySlug: ws.agency.slug, projectSlug: ctx.project.slug }}
-            repositories={repositories.map(({ id, name, remote }) => ({ id, name, remote, taskCount: taskCounts.get(id) ?? 0 }))}
+            repositories={ctx.project.repositories.map(({ id, name, remote }) => ({ id, name, remote, taskCount: taskCounts.get(id) ?? 0 }))}
           />
         ) : null}
       </ProjectSettingsForm>

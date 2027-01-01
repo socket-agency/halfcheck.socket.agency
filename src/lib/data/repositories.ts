@@ -1,4 +1,4 @@
-import { and, asc, count, eq, isNotNull, sql } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { db, type Executor } from "@/db";
 import { notDeleted, repositories, tasks, type Repository } from "@/db/schema";
 import { normalizeRemote } from "@/lib/git-remote";
@@ -10,6 +10,8 @@ import { definedEntries } from "./shared";
 const REMOTE_CONSTRAINT = "repositories_project_remote";
 
 const notFound = () => new DataError("not_found", "Repository not found");
+
+const inListOrder = [asc(repositories.position), asc(repositories.name), asc(repositories.id)];
 
 const inProject = (projectId: string, repositoryId: string) =>
   and(eq(repositories.projectId, projectId), eq(repositories.id, repositoryId));
@@ -39,7 +41,16 @@ export async function listRepositories(projectId: string, executor: Executor = d
     .select()
     .from(repositories)
     .where(eq(repositories.projectId, projectId))
-    .orderBy(asc(repositories.position), asc(repositories.name), asc(repositories.id));
+    .orderBy(...inListOrder);
+}
+
+export async function listRepositoriesOfProjects(projectIds: string[]): Promise<Repository[]> {
+  if (projectIds.length === 0) return [];
+  return db
+    .select()
+    .from(repositories)
+    .where(inArray(repositories.projectId, projectIds))
+    .orderBy(...inListOrder);
 }
 
 export async function countTasksByRepository(projectId: string): Promise<Map<string, number>> {

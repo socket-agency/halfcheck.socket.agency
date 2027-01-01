@@ -1,0 +1,40 @@
+"use client";
+
+import { RepositoryLabel } from "@/components/repository-tag";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { GENERAL_ENTRY } from "@/lib/repository-view";
+import { useProject } from "./project-provider";
+
+export function RepositoryPicker({
+  id,
+  value,
+  onChange,
+  disabled,
+}: {
+  id: string;
+  value: string | null;
+  onChange: (repositoryId: string | null) => void;
+  disabled?: boolean;
+}) {
+  const { repositories } = useProject();
+  const entryOf = (repositoryId: string | null) =>
+    repositories.find((repository) => repository.id === repositoryId) ?? GENERAL_ENTRY;
+
+  return (
+    <Select value={value} onValueChange={(next) => onChange(next)} disabled={disabled}>
+      <SelectTrigger id={id} size="sm" className="max-w-48">
+        <SelectValue>{(current: string | null) => <RepositoryLabel repository={entryOf(current)} />}</SelectValue>
+      </SelectTrigger>
+      <SelectContent align="start" className="w-max max-w-72">
+        <SelectItem value={null}>
+          <RepositoryLabel repository={GENERAL_ENTRY} className="max-w-56" />
+        </SelectItem>
+        {repositories.map((repository) => (
+          <SelectItem key={repository.id} value={repository.id}>
+            <RepositoryLabel repository={repository} className="max-w-56" />
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}

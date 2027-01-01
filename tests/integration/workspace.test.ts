@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { getProject, getWorkspace } from "@/lib/workspace";
-import { createAgency, createProject, createWorkspace, addAgencyMember } from "../helpers/factories";
+import { createAgency, createProject, createRepository, createWorkspace, addAgencyMember } from "../helpers/factories";
 
 describe("getWorkspace", () => {
   it("gives agency staff every project, their agency role and the agencies they can switch to", async () => {
@@ -28,6 +28,20 @@ describe("getWorkspace", () => {
     expect(ws?.agencyRole).toBeNull();
     expect(ws?.role).toBe("client");
     expect(ws?.projects.map((p) => p.id)).toEqual([project.id]);
+  });
+
+  it("lists the repositories of every project that the person sees, in their order", async () => {
+    const { agency, project, owner, client } = await createWorkspace();
+    const hidden = await createProject(agency.id, { name: "Hidden", slug: "hidden" });
+    await createProject(agency.id, { name: "Plain", slug: "plain" });
+    await createRepository(project.id, { name: "Web", position: 2 });
+    await createRepository(project.id, { name: "iOS", position: 1 });
+    await createRepository(hidden.id, { name: "Secret" });
+    const namesFor = async (userId: string) =>
+      Object.fromEntries((await getWorkspace(userId, agency.slug))!.projects.map((p) => [p.slug, p.repositories.map((r) => r.name)]));
+
+    expect(await namesFor(owner.id)).toEqual({ [project.slug]: ["iOS", "Web"], hidden: ["Secret"], plain: [] });
+    expect(await namesFor(client.id)).toEqual({ [project.slug]: ["iOS", "Web"] });
   });
 
   it("is null for people outside the agency", async () => {

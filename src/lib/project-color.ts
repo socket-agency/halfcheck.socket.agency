@@ -1,3 +1,5 @@
+import { NO_REPOSITORY } from "@/lib/schemas/task";
+
 /** A warm-to-cool ramp that sits next to the ember brand without fighting it. */
 export const PROJECT_COLORS = [
   "#F0A868", // amber
@@ -21,4 +23,8 @@ export function projectColor(key: string): ProjectColor {
     hash = Math.imul(hash, 0x01000193);
   }
   return PROJECT_COLORS[(hash >>> 0) % PROJECT_COLORS.length];
+}
+
+export function repositoryColor(repositoryId: string): string {
+  return repositoryId === NO_REPOSITORY ? "var(--muted-foreground)" : projectColor(repositoryId);
 }

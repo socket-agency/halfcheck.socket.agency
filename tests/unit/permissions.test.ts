@@ -15,6 +15,7 @@ import {
   canManageProjectMembers,
   canManageRepositories,
   canReorder,
+  canSetTaskRepository,
   canViewDashboard,
   effectiveRole,
   filterClientUpdates,
@@ -75,6 +76,10 @@ const MATRIX: Record<string, [(role: EffectiveRole) => boolean, Record<Effective
   "add, rename and remove repositories": [
     canManageRepositories,
     { owner: true, manager: true, member: false, contributor: false, client: false },
+  ],
+  "say which repository a task is about": [
+    canSetTaskRepository,
+    { owner: true, manager: true, member: true, contributor: true, client: false },
   ],
   "delete project": [
     canDeleteProject,

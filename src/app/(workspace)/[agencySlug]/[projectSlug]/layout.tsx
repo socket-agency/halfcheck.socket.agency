@@ -28,6 +28,7 @@ export default async function ProjectLayout({
     },
     role: ctx.role,
     people: ctx.people,
+    repositories: ctx.project.repositories.map(({ id, name }) => ({ id, name })),
   };
 
   return <ProjectProvider value={value}>{children}</ProjectProvider>;

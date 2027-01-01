@@ -15,7 +15,7 @@ import { useTask } from "@/hooks/use-task";
 import { followServer, isUntouched, startDraft, type Draft } from "@/lib/draft";
 import { taskPageUrl } from "@/lib/api-paths";
 import { formatDate } from "@/lib/dates";
-import { canChangeStatus, canDeleteAttachment, canDeleteTask, canEditTask } from "@/lib/permissions";
+import { canChangeStatus, canDeleteAttachment, canDeleteTask, canEditTask, canSetTaskRepository } from "@/lib/permissions";
 import { reviewsVisibleTo } from "@/lib/reviews";
 import type { UpdateTaskInput } from "@/lib/schemas/task";
 import { creatorLabels, nextStatus, statusColors, statusLabels, teamLabels } from "@/lib/task-config";
@@ -25,6 +25,7 @@ import { DateField } from "./date-field";
 import { DeployNoteInput } from "./deploy-note-input";
 import { MemberPicker } from "./member-picker";
 import { useProject } from "./project-provider";
+import { RepositoryPicker } from "./repository-picker";
 import { ReviewChecks } from "./review-marks";
 import { TaskActivity } from "./task-activity";
 import { TaskAttachments } from "./task-attachments";
@@ -54,7 +55,7 @@ export function TaskDetailDialog({
   onDeleted: (taskId: string) => void;
 }) {
   const user = useCurrentUser();
-  const { scope, role } = useProject();
+  const { scope, role, repositories } = useProject();
   const { task, error, update, remove } = useTask(scope, taskId, initialTask, onChanged);
   const id = useId();
   const contentRef = useRef<HTMLDivElement>(null);
@@ -329,6 +330,17 @@ export function TaskDetailDialog({
               <Field id={`${id}-reviewer`} label="Reviewer">
                 <MemberPicker id={`${id}-reviewer`} value={task.reviewerId} onChange={(userId) => void save({ reviewerId: userId })} disabled={!canEdit || saving} placeholder="No reviewer" />
               </Field>
+
+              {repositories.length > 0 ? (
+                <Field id={`${id}-repository`} label="Repository">
+                  <RepositoryPicker
+                    id={`${id}-repository`}
+                    value={task.repositoryId}
+                    onChange={(repositoryId) => void save({ repositoryId })}
+                    disabled={!canEdit || !canSetTaskRepository(role) || saving}
+                  />
+                </Field>
+              ) : null}
 
               <div className="flex flex-col gap-1">
                 <span className="flex items-center gap-1 text-[11px] font-medium text-muted-foreground">

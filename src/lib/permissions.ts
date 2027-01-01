@@ -50,6 +50,7 @@ export const canViewDashboard = roleIn(["owner", "manager", "member"]);
 export const canDeleteTask = roleIn(["owner", "manager", "member"]);
 export const canChangeStatus = roleIn(["owner", "manager", "member", "contributor"]);
 export const canReorder = canChangeStatus;
+export const canSetTaskRepository = canChangeStatus;
 
 /** Clients create into the backlog only; everyone else chooses. */
 export function allowedCreateStatus(role: Role, requested: TaskStatus | undefined): TaskStatus {

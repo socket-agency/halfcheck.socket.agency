@@ -24,7 +24,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { UserAvatar } from "@/components/user-avatar";
 import { useComments } from "@/hooks/use-comments";
 import { useTaskEvents } from "@/hooks/use-task-events";
-import { isMigrationArchive, personRefText, resolvePersonRef } from "@/lib/activity-text";
+import { isMigrationArchive, personRefText, repositoryText, resolvePersonRef } from "@/lib/activity-text";
 import { formatRelativeTime } from "@/lib/dates";
 import {
   priorityColors,
@@ -77,7 +77,7 @@ function Colored({ color, children }: { color: string; children: React.ReactNode
 }
 
 function EventDescription({ event }: { event: TaskEventWithActor }) {
-  const { peopleById } = useProject();
+  const { peopleById, repositoryNames } = useProject();
   const actor = <span className="font-medium text-foreground">{event.actorName ?? "System"}</span>;
   const meta = (event.metadata ?? null) as Record<string, unknown> | null;
   const nameById = new Map([...peopleById].map(([id, person]) => [id, person.name]));
@@ -174,6 +174,13 @@ function EventDescription({ event }: { event: TaskEventWithActor }) {
         </>
       );
     }
+    case "repository_changed":
+      return (
+        <>
+          {actor} moved this to{" "}
+          <span className="font-medium text-foreground">{repositoryText(event.newValue, repositoryNames)}</span>
+        </>
+      );
     case "attachment_added":
       return (
         <>
