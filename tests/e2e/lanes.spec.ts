@@ -136,6 +136,18 @@ test("the column headers stay in sight while the lanes scroll, and order the car
   await expect(sort).toBeInViewport({ ratio: 1 });
 });
 
+test("the column headers and the names of the lanes stand where the columns stood", async ({ ownerPage }) => {
+  const api = await addRepository(ownerPage, "API");
+  await ownerPage.goto(BOARD);
+  const header = ownerPage.getByRole("heading", { name: "Backlog" });
+  const before = await header.boundingBox();
+  await viewButton(ownerPage, "Lanes").click();
+  await expect(lane(ownerPage, api.name)).toBeVisible();
+  expect(await header.boundingBox()).toEqual(before);
+  const edgeOf = async (locator: ReturnType<Page["locator"]>) => (await locator.boundingBox())!.x;
+  expect(await edgeOf(lane(ownerPage, api.name).getByRole("heading"))).toBe(await edgeOf(lane(ownerPage, api.name)));
+});
+
 test("a card in a lane steps forward inside its lane, and a change made elsewhere arrives", async ({ ownerPage }) => {
   const api = await addRepository(ownerPage, "API");
   const suffix = stamp();

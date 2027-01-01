@@ -309,7 +309,7 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
         <RefreshError error={error} onRetry={() => void refresh()} className="mx-4 mt-4 rounded-lg px-3 py-2 sm:mx-6" />
       ) : null}
 
-      <div className={cn("min-h-0 flex-1 overflow-x-auto p-4 sm:p-6", view === "lanes" && "scroll-pt-14", untilHydrated)}>
+      <div className={cn("min-h-0 flex-1 overflow-x-auto p-4 sm:p-6", view === "lanes" && "scroll-pt-18", untilHydrated)}>
         <DndContext
           id={dragContextId}
           sensors={sensors}

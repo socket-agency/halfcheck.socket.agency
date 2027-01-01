@@ -30,7 +30,7 @@ function LaneHeader({
     </>
   );
   return (
-    <h2 className="sticky left-4 mb-1 w-fit max-w-[calc(100vw-2rem)] sm:left-6">
+    <h2 className="sticky left-0 mb-1 w-fit max-w-[calc(100vw-2rem)]">
       {onToggle ? (
         <button
           type="button"
@@ -71,7 +71,7 @@ export function BoardLanes({
   const collapsible = lanes.length > 1;
   return (
     <div className="w-max min-w-full pb-16">
-      <div className="sticky top-0 z-10 -mt-2 flex gap-4 bg-background pt-2 pb-3">
+      <div className="sticky -top-4 z-10 -mt-4 flex gap-4 bg-background pt-4 pb-3 sm:-top-6 sm:-mt-6 sm:pt-6">
         {taskStatuses.map((status) => (
           <div key={status} className="w-72 shrink-0">
             {renderHeader(status)}
