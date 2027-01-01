@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback } from "react";
 import { upload } from "@vercel/blob/client";
+import { useFollowedList } from "@/hooks/use-followed-list";
 import { apiFetch } from "@/lib/api-client";
 import { taskApi, type ProjectScope } from "@/lib/api-paths";
 import { attachmentBlobPath } from "@/lib/attachments";
@@ -23,26 +24,12 @@ export function uploadToTaskFolder(
 }
 
 export function useAttachments(scope: ProjectScope, taskId: string) {
-  const [attachments, setAttachments] = useState<Attachment[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const url = `${taskApi(scope, taskId)}/attachments`;
-
-  const refresh = useCallback(async () => {
-    try {
-      const data = await apiFetch<{ attachments: Attachment[] }>(url);
-      setAttachments(data.attachments);
-      setError(null);
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Could not load attachments");
-    } finally {
-      setLoading(false);
-    }
-  }, [url]);
-
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
+  const { items: attachments, loading, error, guard, setItems, follow } = useFollowedList<Attachment>({
+    url,
+    field: "attachments",
+    failureText: "Could not load attachments",
+  });
 
   /**
    * Streams the file straight to the blob store under the task's folder (the
@@ -52,22 +39,25 @@ export function useAttachments(scope: ProjectScope, taskId: string) {
   const uploadAttachment = useCallback(
     async (file: File, contentType: string, onProgress?: (percentage: number) => void): Promise<Attachment> => {
       const blob = await uploadToTaskFolder(taskId, url, file, contentType, onProgress);
-      const { attachment } = await apiFetch<{ attachment: Attachment }>(url, {
-        json: { url: blob.url, filename: file.name },
+      return guard.whileSaving(async () => {
+        const { attachment } = await apiFetch<{ attachment: Attachment }>(url, {
+          json: { url: blob.url, filename: file.name },
+        });
+        setItems((prev) => [...prev, attachment]);
+        return attachment;
       });
-      setAttachments((prev) => [...prev, attachment]);
-      return attachment;
     },
-    [taskId, url],
+    [taskId, url, guard, setItems],
   );
 
   const deleteAttachment = useCallback(
-    async (attachmentId: string) => {
-      await apiFetch(`${url}/${encodeURIComponent(attachmentId)}`, { method: "DELETE" });
-      setAttachments((prev) => prev.filter((candidate) => candidate.id !== attachmentId));
-    },
-    [url],
+    (attachmentId: string) =>
+      guard.whileSaving(async () => {
+        await apiFetch(`${url}/${encodeURIComponent(attachmentId)}`, { method: "DELETE" });
+        setItems((prev) => prev.filter((candidate) => candidate.id !== attachmentId));
+      }),
+    [url, guard, setItems],
   );
 
-  return { attachments, loading, error, refresh, uploadAttachment, deleteAttachment };
+  return { attachments, loading, error, follow, uploadAttachment, deleteAttachment };
 }

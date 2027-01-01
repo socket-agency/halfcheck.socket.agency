@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronUp, Download, FileIcon, Loader2, Paperclip, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { useAttachments } from "@/hooks/use-attachments";
+import type { TaskHistory } from "@/hooks/use-task-history";
 import { attachmentFileUrl } from "@/lib/api-paths";
 import { MAX_ATTACHMENT_BYTES } from "@/lib/attachments";
 import { inferContentType } from "@/lib/mime";
@@ -74,16 +74,18 @@ function Thumbnail({
 
 export function TaskAttachments({
   taskId,
+  files,
   canDelete,
   pasteTarget,
 }: {
   taskId: string;
+  files: TaskHistory["files"];
   canDelete: (attachment: Attachment) => boolean;
   /** The element whose paste events should drop files here (the dialog), so the board does not react. */
   pasteTarget: React.RefObject<HTMLElement | null>;
 }) {
   const { scope } = useProject();
-  const { attachments, loading, error, uploadAttachment, deleteAttachment } = useAttachments(scope, taskId);
+  const { attachments, loading, error, uploadAttachment, deleteAttachment } = files;
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploads, setUploads] = useState<Map<string, number>>(new Map());
   const [expandedId, setExpandedId] = useState<string | null>(null);

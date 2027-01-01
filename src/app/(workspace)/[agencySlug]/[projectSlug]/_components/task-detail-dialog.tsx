@@ -13,7 +13,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { useCurrentUser } from "@/components/user-provider";
 import { useFocusNext } from "@/hooks/use-focus-next";
+import { useLiveRefresh } from "@/hooks/use-live-refresh";
 import { useTask } from "@/hooks/use-task";
+import { useTaskHistory } from "@/hooks/use-task-history";
 import { followServer, isUntouched, startDraft, type Draft } from "@/lib/draft";
 import { taskPageUrl } from "@/lib/api-paths";
 import { formatDate } from "@/lib/dates";
@@ -58,10 +60,14 @@ export function TaskDetailDialog({
 }) {
   const user = useCurrentUser();
   const { scope, role, repositories } = useProject();
-  const { task, error, update, remove } = useTask(scope, taskId, initialTask, onChanged);
+  const { task, error, follow: followTask, update, remove } = useTask(scope, taskId, initialTask, onChanged);
+  const history = useTaskHistory(scope, taskId);
+  useLiveRefresh(async () => {
+    const answers = await Promise.all([followTask(), history.follow()]);
+    return answers.includes("changed") ? "changed" : "unchanged";
+  });
   const id = useId();
   const contentRef = useRef<HTMLDivElement>(null);
-  const [activityKey, setActivityKey] = useState(0);
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState<Draft>(() => startDraft(""));
   const [editingDescription, setEditingDescription] = useState(false);
@@ -90,7 +96,7 @@ export function TaskDetailDialog({
     try {
       const updated = await update(updates);
       onChanged(updated);
-      setActivityKey((k) => k + 1);
+      void history.events.refresh();
       return true;
     } catch (failure) {
       toast.error(failure instanceof Error ? failure.message : "Could not save the change");
@@ -463,11 +469,12 @@ export function TaskDetailDialog({
 
               <TaskAttachments
                 taskId={taskId}
+                files={history.files}
                 pasteTarget={contentRef}
                 canDelete={(attachment) => attachment.uploadedBy === user.id || canDeleteAttachment(role, user.id, task)}
               />
 
-              <TaskActivity taskId={taskId} refreshKey={activityKey} />
+              <TaskActivity events={history.events} comments={history.comments} />
             </div>
 
             {canDeleteTask(role) ? (

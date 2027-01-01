@@ -13,6 +13,8 @@ const split = (iso: string | null): Parts => {
   return { year, month, day };
 };
 
+const sameParts = (a: Parts, b: Parts) => a.year === b.year && a.month === b.month && a.day === b.day;
+
 /**
  * Three numeric segments (year, month, day).
  * Typing the full width of a segment moves to the next.
@@ -32,9 +34,10 @@ export function DateField({
 }) {
   const [parts, setParts] = useState<Parts>(() => split(value));
   const [committed, setCommitted] = useState(value);
+  const [editing, setEditing] = useState(false);
   if (value !== committed) {
     setCommitted(value);
-    setParts(split(value));
+    if (!editing || sameParts(parts, split(committed))) setParts(split(value));
   }
   const monthRef = useRef<HTMLInputElement>(null);
   const dayRef = useRef<HTMLInputElement>(null);
@@ -57,6 +60,7 @@ export function DateField({
 
   function leave(event: React.FocusEvent<HTMLDivElement>) {
     if (event.currentTarget.contains(event.relatedTarget)) return;
+    setEditing(false);
     commit(parts, "done");
   }
 
@@ -77,6 +81,7 @@ export function DateField({
     <div
       role="group"
       aria-label={label}
+      onFocus={() => setEditing(true)}
       onBlur={leave}
       onKeyDown={(event) => {
         if (event.key === "Enter") commit(parts, "done");

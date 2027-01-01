@@ -127,3 +127,53 @@ test("a task that is created elsewhere appears in the list of all tasks", async 
   await changeElsewhere(ownerPage, taskId, { status: "done" });
   await expect(row).toContainText("Done", { timeout: SEVERAL_FETCHES_MS });
 });
+
+test("an open task follows changes from elsewhere, and keeps what is being typed", async ({ ownerPage }) => {
+  const title = `Open while changing ${stamp()}`;
+  const taskId = await createElsewhere(ownerPage, title);
+  await ownerPage.goto(`${BOARD}/tasks/${taskId}`);
+  const dialog = ownerPage.getByRole("dialog");
+  await expect(dialog.getByRole("status")).toHaveCount(0);
+
+  await dialog.getByRole("button", { name: "Add a description" }).click();
+  const description = dialog.getByPlaceholder("What is this about? Markdown works.");
+  await description.fill("My half-written description");
+  const comment = dialog.getByLabel("Comment", { exact: true });
+  await comment.fill("My half-written comment");
+
+  await changeElsewhere(ownerPage, taskId, { title: `${title}, renamed`, description: "Written elsewhere", priority: "urgent" });
+  const posted = await ownerPage.request.post(`${TASKS_API}/${taskId}/comments`, { data: { body: "A comment from elsewhere" } });
+  expect(posted.ok()).toBe(true);
+
+  await expect(dialog.getByRole("heading", { name: `${title}, renamed` })).toBeVisible({ timeout: SEVERAL_FETCHES_MS });
+  await expect(dialog.getByLabel("Priority")).toContainText("Urgent");
+  await expect(dialog.getByText("A comment from elsewhere")).toBeVisible({ timeout: SEVERAL_FETCHES_MS });
+  await expect(dialog.getByText("renamed the task")).toBeVisible();
+  await expect(description).toHaveValue("My half-written description");
+  await expect(comment).toHaveValue("My half-written comment");
+  await expect(comment).toBeFocused();
+});
+
+test("a half-typed due date survives a due date that is set elsewhere", async ({ ownerPage }) => {
+  const taskId = await createElsewhere(ownerPage, `Two due dates ${stamp()}`);
+  await ownerPage.goto(`${BOARD}/tasks/${taskId}`);
+  const dialog = ownerPage.getByRole("dialog");
+  const due = dialog.getByRole("group", { name: "Due date" });
+  await due.getByLabel("Year").pressSequentially("2031");
+  await changeElsewhere(ownerPage, taskId, { dueDate: "2030-02-03" });
+  await expect(dialog.getByText(/set the due date to/)).toBeVisible({ timeout: SEVERAL_FETCHES_MS });
+  await expect(due.getByLabel("Year")).toHaveValue("2031");
+
+  await due.getByLabel("Month").press("Escape");
+  await expect(due.getByLabel("Year")).toHaveValue("2030");
+  await expect(due.getByLabel("Day")).toHaveValue("03");
+});
+
+test("an open task that is deleted elsewhere says so", async ({ ownerPage }) => {
+  const taskId = await createElsewhere(ownerPage, `Gone while open ${stamp()}`);
+  await ownerPage.goto(`${BOARD}/tasks/${taskId}`);
+  const dialog = ownerPage.getByRole("dialog");
+  await expect(dialog.getByRole("button", { name: "Delete task" })).toBeVisible();
+  expect((await ownerPage.request.delete(`${TASKS_API}/${taskId}`)).ok()).toBe(true);
+  await expect(dialog.getByRole("alert").filter({ hasText: "This task no longer exists." })).toBeVisible({ timeout: SEVERAL_FETCHES_MS });
+});

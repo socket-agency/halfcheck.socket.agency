@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import {
   ArrowRight,
   Calendar,
@@ -22,8 +22,7 @@ import { Button } from "@/components/ui/button";
 import { Markdown } from "@/components/ui/markdown";
 import { Textarea } from "@/components/ui/textarea";
 import { UserAvatar } from "@/components/user-avatar";
-import { useComments } from "@/hooks/use-comments";
-import { useTaskEvents } from "@/hooks/use-task-events";
+import type { TaskHistory } from "@/hooks/use-task-history";
 import { isMigrationArchive, personRefText, repositoryText, resolvePersonRef } from "@/lib/activity-text";
 import { formatRelativeTime } from "@/lib/dates";
 import {
@@ -238,17 +237,10 @@ function CommentRow({ comment }: { comment: CommentWithAuthor }) {
   );
 }
 
-export function TaskActivity({ taskId, refreshKey }: { taskId: string; refreshKey: number }) {
-  const { scope } = useProject();
-  const events = useTaskEvents(scope, taskId);
-  const comments = useComments(scope, taskId);
+export function TaskActivity({ events, comments }: Pick<TaskHistory, "events" | "comments">) {
   const commentId = useId();
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
-  const reloadEvents = events.refresh;
-  useEffect(() => {
-    if (refreshKey > 0) void reloadEvents();
-  }, [refreshKey, reloadEvents]);
 
   const timeline = useMemo<TimelineItem[]>(() => {
     const items: TimelineItem[] = [
