@@ -152,7 +152,7 @@ function RailLink({
             aria-label={label}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "flex size-8 items-center justify-center rounded-lg outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50",
+              "flex size-8 shrink-0 items-center justify-center rounded-lg outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50",
               active ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-accent hover:text-foreground",
             )}
           />
@@ -165,7 +165,6 @@ function RailLink({
   );
 }
 
-/** The hidden sidebar: the same pages and projects as icons, each named by a tooltip. */
 export function SidebarRail({ onShow, showHint }: { onShow: () => void; showHint: string }) {
   const user = useCurrentUser();
   const { agency, role, projects, ownProjectSlug } = useWorkspace();
@@ -178,7 +177,16 @@ export function SidebarRail({ onShow, showHint }: { onShow: () => void; showHint
     <div className="flex h-full min-h-0 flex-col items-center">
       <div className="pt-3 pb-2">
         <Tooltip>
-          <TooltipTrigger render={<Button variant="ghost" size="icon-sm" aria-label="Show sidebar" onClick={onShow} />}>
+          <TooltipTrigger render={
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Show sidebar"
+                aria-keyshortcuts="Meta+B Control+B"
+                data-sidebar-toggle
+                onClick={onShow}
+              />
+            }>
             <PanelLeftOpen />
           </TooltipTrigger>
           <TooltipContent side="right">{showHint}</TooltipContent>
@@ -258,7 +266,16 @@ export function Sidebar({ onHide, hideHint }: { onHide?: () => void; hideHint?: 
           {onHide ? (
             <Tooltip>
               <TooltipTrigger
-                render={<Button variant="ghost" size="icon-sm" aria-label="Hide sidebar" onClick={onHide} />}
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="Hide sidebar"
+                    aria-keyshortcuts="Meta+B Control+B"
+                    data-sidebar-toggle
+                    onClick={onHide}
+                  />
+                }
               >
                 <PanelLeftClose />
               </TooltipTrigger>

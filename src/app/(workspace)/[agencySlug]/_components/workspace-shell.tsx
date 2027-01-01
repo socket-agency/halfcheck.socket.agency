@@ -1,16 +1,20 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Menu, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Wordmark } from "@/components/wordmark";
-import { isSidebarShortcut, sidebarCookie } from "@/lib/sidebar-preference";
+import { useSidebarHidden } from "@/hooks/use-sidebar-hidden";
+import { isSidebarShortcut } from "@/lib/sidebar-preference";
 import { ChatPanel } from "./chat/chat-panel";
 import { Sidebar, SidebarRail } from "./sidebar";
 
 const SIDEBAR_SHORTCUT_LABEL = "Cmd/Ctrl+B";
+const SIDEBAR_TOGGLE_SELECTOR = "[data-sidebar-toggle]";
+const APPLE_PLATFORM = /Mac|iPhone|iPad/;
+const FIXED_SIDEBAR_WIDTH = "(min-width: 1024px)";
 
 /** Fixed sidebar from `lg` up; a top bar with a slide-in sheet below that. */
 export function WorkspaceShell({
@@ -23,33 +27,40 @@ export function WorkspaceShell({
   // Keyed by path so the sheet remounts closed after every navigation.
   const pathname = usePathname();
   const [chatOpen, setChatOpen] = useState(false);
-  const [sidebarHidden, setSidebarHidden] = useState(initialSidebarHidden);
+  const [sidebarHidden, setSidebarHidden] = useSidebarHidden(initialSidebarHidden);
+  const focusToggleNext = useRef(false);
 
-  const toggleSidebar = useCallback(() => setSidebarHidden((hidden) => !hidden), []);
+  const toggleFromButton = useCallback(() => {
+    focusToggleNext.current = true;
+    setSidebarHidden(!sidebarHidden);
+  }, [setSidebarHidden, sidebarHidden]);
 
   useEffect(() => {
-    document.cookie = sidebarCookie(sidebarHidden);
+    if (!focusToggleNext.current) return;
+    focusToggleNext.current = false;
+    document.querySelector<HTMLElement>(SIDEBAR_TOGGLE_SELECTOR)?.focus();
   }, [sidebarHidden]);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (!isSidebarShortcut(event)) return;
+      const apple = APPLE_PLATFORM.test(navigator.platform);
+      if (!isSidebarShortcut(event, { apple }) || !window.matchMedia(FIXED_SIDEBAR_WIDTH).matches) return;
       event.preventDefault();
-      toggleSidebar();
+      setSidebarHidden(!sidebarHidden);
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [toggleSidebar]);
+  }, [setSidebarHidden, sidebarHidden]);
 
   return (
     <div className="flex h-dvh overflow-hidden">
       {sidebarHidden ? (
         <aside className="hidden w-12 shrink-0 border-r border-border bg-card lg:block">
-          <SidebarRail onShow={toggleSidebar} showHint={`Show sidebar (${SIDEBAR_SHORTCUT_LABEL})`} />
+          <SidebarRail onShow={toggleFromButton} showHint={`Show sidebar (${SIDEBAR_SHORTCUT_LABEL})`} />
         </aside>
       ) : (
         <aside className="hidden w-60 shrink-0 border-r border-border bg-card lg:block">
-          <Sidebar onHide={toggleSidebar} hideHint={`Hide sidebar (${SIDEBAR_SHORTCUT_LABEL})`} />
+          <Sidebar onHide={toggleFromButton} hideHint={`Hide sidebar (${SIDEBAR_SHORTCUT_LABEL})`} />
         </aside>
       )}
 

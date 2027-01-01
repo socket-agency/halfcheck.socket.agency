@@ -49,3 +49,21 @@ test("the task list filters and sorts through the URL", async ({ memberPage }) =
   await memberPage.getByRole("button", { name: "Clear" }).click();
   await expect(memberPage).not.toHaveURL(/priority=/);
 });
+
+test("a hidden sidebar stays hidden after a reload and still leads to every page", async ({ ownerPage }) => {
+  await ownerPage.goto("/acme");
+  await ownerPage.getByRole("button", { name: "Hide sidebar" }).click();
+  const show = ownerPage.getByRole("button", { name: "Show sidebar" });
+  await expect(show).toBeFocused();
+  await expect(ownerPage.getByRole("button", { name: /Current agency/ })).toHaveCount(0);
+
+  await ownerPage.reload();
+  await expect(show).toBeVisible();
+  await ownerPage.getByRole("navigation", { name: "Agency" }).getByRole("link", { name: "All tasks" }).click();
+  await expect(ownerPage).toHaveURL(/\/acme\/all-tasks$/);
+  await expect(show).toBeVisible();
+
+  await show.click();
+  await expect(ownerPage.getByRole("button", { name: "Hide sidebar" })).toBeFocused();
+  await expect(ownerPage.getByRole("button", { name: /Current agency/ })).toBeVisible();
+});

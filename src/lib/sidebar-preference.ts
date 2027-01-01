@@ -12,14 +12,15 @@ export function sidebarCookie(hidden: boolean): string {
   return `${SIDEBAR_COOKIE}=${hidden ? HIDDEN : SHOWN}; path=/; max-age=${ONE_YEAR_IN_SECONDS}; samesite=lax`;
 }
 
-export function isSidebarShortcut(event: {
-  key: string;
-  metaKey: boolean;
-  ctrlKey: boolean;
-  altKey: boolean;
-  shiftKey: boolean;
-}): boolean {
-  return (
-    event.key.toLowerCase() === "b" && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey
-  );
+export function sidebarHiddenInCookies(cookies: string): boolean {
+  const entry = cookies.split(";").map((part) => part.trim().split("=")).find(([name]) => name === SIDEBAR_COOKIE);
+  return isSidebarHidden(entry?.[1]);
+}
+
+export function isSidebarShortcut(
+  event: { key: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean; repeat: boolean },
+  { apple }: { apple: boolean },
+): boolean {
+  const modifier = apple ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+  return event.key.toLowerCase() === "b" && modifier && !event.altKey && !event.shiftKey && !event.repeat;
 }
