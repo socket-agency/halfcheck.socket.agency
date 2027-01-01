@@ -1,12 +1,12 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { del } from "@vercel/blob";
 import { db } from "@/db";
-import { agencies, attachments, projectFormerSlugs, projectMembers, projects, tasks, type Project } from "@/db/schema";
+import { attachments, projectFormerSlugs, projectMembers, projects, tasks, type Project } from "@/db/schema";
 import { isUniqueViolation } from "@/lib/http";
 import { effectiveRole, isAgencyStaff, type EffectiveRole } from "@/lib/permissions";
 import type { CreateProjectInput, UpdateProjectInput } from "@/lib/schemas/project";
 import { DataError } from "./errors";
-import { agencyRoleOf, definedEntries } from "./shared";
+import { agencyRoleOf, definedEntries, lockAgency } from "./shared";
 
 /** `formerSlugs` are the slugs that the project had before; each still leads to it. */
 export type ProjectWithRole = Project & { role: EffectiveRole; formerSlugs: string[] };
@@ -22,7 +22,7 @@ type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
  * so without the lock two requests at the same moment could each pass the other table's check.
  */
 async function lockAgencySlugs(tx: Transaction, agencyId: string): Promise<void> {
-  await tx.select({ id: agencies.id }).from(agencies).where(eq(agencies.id, agencyId)).for("update");
+  await lockAgency(agencyId, tx);
 }
 
 /** Agency staff see every project; everyone else only the ones they belong to. */

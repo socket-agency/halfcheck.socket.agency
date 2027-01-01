@@ -35,6 +35,10 @@ export const publicUserColumns = {
 
 export const liveUser = eq(users.isDeleted, false);
 
+export async function lockAgency(agencyId: string, tx: Executor): Promise<void> {
+  await tx.select({ id: agencies.id }).from(agencies).where(eq(agencies.id, agencyId)).for("update");
+}
+
 export async function agencyRoleOf(
   agencyId: string,
   userId: string,

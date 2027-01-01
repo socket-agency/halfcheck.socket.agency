@@ -1,5 +1,5 @@
 import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
-import { db } from "@/db";
+import { db, type Executor } from "@/db";
 import {
   agencyMembers,
   projectMembers,
@@ -12,7 +12,7 @@ import { isUniqueViolation } from "@/lib/http";
 import { effectiveRole, type EffectiveRole } from "@/lib/permissions";
 import type { AddAgencyMemberInput, AddProjectMemberInput } from "@/lib/schemas/member";
 import { DataError } from "./errors";
-import { liveUser, publicUserColumns } from "./shared";
+import { agencyRoleOf, liveUser, lockAgency, publicUserColumns } from "./shared";
 import { cancelInvitesFor, retirePendingInvites } from "./invites";
 import { findAccountForMembership } from "./users";
 
@@ -81,8 +81,8 @@ export async function addAgencyMember(agencyId: string, input: AddAgencyMemberIn
   }
 }
 
-async function countOtherOwners(agencyId: string, userId: string): Promise<number> {
-  const rows = await db
+async function countOtherOwners(agencyId: string, userId: string, executor: Executor): Promise<number> {
+  const rows = await executor
     .select({ id: agencyMembers.id })
     .from(agencyMembers)
     .innerJoin(users, eq(agencyMembers.userId, users.id))
@@ -97,31 +97,30 @@ async function countOtherOwners(agencyId: string, userId: string): Promise<numbe
   return rows.length;
 }
 
-async function assertNotLastOwner(agencyId: string, userId: string): Promise<void> {
-  const [current] = await db
-    .select({ role: agencyMembers.role })
-    .from(agencyMembers)
-    .where(and(eq(agencyMembers.agencyId, agencyId), eq(agencyMembers.userId, userId)))
-    .limit(1);
-  if (current?.role === "owner" && (await countOtherOwners(agencyId, userId)) === 0) {
+async function assertNotLastOwner(agencyId: string, userId: string, tx: Executor): Promise<void> {
+  await lockAgency(agencyId, tx);
+  const role = await agencyRoleOf(agencyId, userId, tx);
+  if (role === "owner" && (await countOtherOwners(agencyId, userId, tx)) === 0) {
     throw new DataError("conflict", "An agency needs at least one owner");
   }
 }
 
 export async function updateAgencyMemberRole(agencyId: string, userId: string, role: AgencyRole): Promise<void> {
-  if (role !== "owner") await assertNotLastOwner(agencyId, userId);
-  const [updated] = await db
-    .update(agencyMembers)
-    .set({ role })
-    .where(and(eq(agencyMembers.agencyId, agencyId), eq(agencyMembers.userId, userId)))
-    .returning({ id: agencyMembers.id });
-  if (!updated) throw new DataError("not_found", "Not a member of this agency");
+  await db.transaction(async (tx) => {
+    if (role !== "owner") await assertNotLastOwner(agencyId, userId, tx);
+    const [updated] = await tx
+      .update(agencyMembers)
+      .set({ role })
+      .where(and(eq(agencyMembers.agencyId, agencyId), eq(agencyMembers.userId, userId)))
+      .returning({ id: agencyMembers.id });
+    if (!updated) throw new DataError("not_found", "Not a member of this agency");
+  });
 }
 
 /** Leaving the agency also leaves every project in it, so "Remove" means no access at all. */
 export async function removeAgencyMember(agencyId: string, userId: string): Promise<boolean> {
-  await assertNotLastOwner(agencyId, userId);
   return db.transaction(async (tx) => {
+    await assertNotLastOwner(agencyId, userId, tx);
     const [removed] = await tx
       .delete(agencyMembers)
       .where(and(eq(agencyMembers.agencyId, agencyId), eq(agencyMembers.userId, userId)))

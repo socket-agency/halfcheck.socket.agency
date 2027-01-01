@@ -73,6 +73,18 @@ describe("agency members", () => {
     expect((await listAgencyMembers(agency.id)).map((m) => m.userId)).toEqual([member.id]);
   });
 
+  it("keeps an owner when two owners demote or remove each other at the same moment", async () => {
+    const both = async (act: (agencyId: string, userId: string) => Promise<unknown>) => {
+      const { agency, owner, member } = await createWorkspace();
+      await updateAgencyMemberRole(agency.id, member.id, "owner");
+      const results = await Promise.allSettled([act(agency.id, owner.id), act(agency.id, member.id)]);
+      expect(results.map((result) => result.status).sort()).toEqual(["fulfilled", "rejected"]);
+      expect((await listAgencyMembers(agency.id)).filter((m) => m.role === "owner")).toHaveLength(1);
+    };
+    await both((agencyId, userId) => updateAgencyMemberRole(agencyId, userId, "member"));
+    await both(removeAgencyMember);
+  });
+
   it("reports unknown members on remove and role change", async () => {
     const { agency, outsider } = await createWorkspace();
     expect(await removeAgencyMember(agency.id, outsider.id)).toBe(false);
