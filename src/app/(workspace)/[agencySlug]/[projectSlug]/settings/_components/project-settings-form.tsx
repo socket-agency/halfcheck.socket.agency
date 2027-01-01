@@ -31,10 +31,12 @@ export function ProjectSettingsForm({
   agencySlug,
   project,
   canDelete,
+  children,
 }: {
   agencySlug: string;
   project: ProjectFields;
   canDelete: boolean;
+  children?: React.ReactNode;
 }) {
   const id = useId();
   const router = useRouter();
@@ -212,6 +214,8 @@ export function ProjectSettingsForm({
           </DialogFooter>
         </DialogContent>
       </AlertDialog>
+
+      {children}
 
       <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border p-4">
         <div className="space-y-1">

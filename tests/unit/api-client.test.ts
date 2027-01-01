@@ -56,6 +56,14 @@ describe("apiFetch", () => {
     await expect(failure).rejects.toMatchObject({ status: 409, message: "Slug is taken" });
   });
 
+  it("says which field the server refused, when the server names the field", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ error: "Taken", details: { field: "remote" } }, 409)));
+    await expect(apiFetch("/api/x")).rejects.toMatchObject({ message: "Taken", field: "remote" });
+
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ error: "Invalid", details: { fieldErrors: {} } }, 400)));
+    await expect(apiFetch("/api/x")).rejects.toMatchObject({ message: "Invalid", field: null });
+  });
+
   it("falls back to the status text when the error body is not JSON", async () => {
     vi.stubGlobal(
       "fetch",

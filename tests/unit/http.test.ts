@@ -82,4 +82,9 @@ describe("dataErrorResponse", () => {
       expect(await response.json()).toEqual({ error: `msg ${code}` });
     }
   });
+
+  it("names the field that the failure is about", async () => {
+    const response = dataErrorResponse(new DataError("conflict", "Taken", "remote"));
+    expect(await response.json()).toEqual({ error: "Taken", details: { field: "remote" } });
+  });
 });

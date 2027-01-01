@@ -1,11 +1,13 @@
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, count, eq, isNotNull, sql } from "drizzle-orm";
 import { db, type Executor } from "@/db";
-import { repositories, type Repository } from "@/db/schema";
+import { notDeleted, repositories, tasks, type Repository } from "@/db/schema";
 import { normalizeRemote } from "@/lib/git-remote";
-import { isUniqueViolation } from "@/lib/http";
+import { isUniqueViolation, pgErrorConstraint } from "@/lib/http";
 import type { CreateRepositoryInput, UpdateRepositoryInput } from "@/lib/schemas/repository";
 import { DataError } from "./errors";
 import { definedEntries } from "./shared";
+
+const REMOTE_CONSTRAINT = "repositories_project_remote";
 
 const notFound = () => new DataError("not_found", "Repository not found");
 
@@ -16,7 +18,7 @@ function storedRemote(remote: string | null | undefined): string | null | undefi
   if (typeof remote !== "string") return remote;
   const normalized = normalizeRemote(remote);
   if (normalized === null) {
-    throw new DataError("invalid", "That is not a git remote; use an address such as git@github.com:org/repo.git");
+    throw new DataError("invalid", "That is not a git remote; use an address such as git@github.com:org/repo.git", "remote");
   }
   return normalized;
 }
@@ -25,8 +27,10 @@ async function refusingDuplicates<T>(write: () => Promise<T>): Promise<T> {
   try {
     return await write();
   } catch (err) {
-    if (isUniqueViolation(err)) throw new DataError("conflict", "This project already has a repository with this name or remote");
-    throw err;
+    if (!isUniqueViolation(err)) throw err;
+    throw pgErrorConstraint(err) === REMOTE_CONSTRAINT
+      ? new DataError("conflict", "Another repository of this project already has this remote", "remote")
+      : new DataError("conflict", "This project already has a repository with this name", "name");
   }
 }
 
@@ -36,6 +40,15 @@ export async function listRepositories(projectId: string, executor: Executor = d
     .from(repositories)
     .where(eq(repositories.projectId, projectId))
     .orderBy(asc(repositories.position), asc(repositories.name), asc(repositories.id));
+}
+
+export async function countTasksByRepository(projectId: string): Promise<Map<string, number>> {
+  const rows = await db
+    .select({ repositoryId: tasks.repositoryId, tasks: count() })
+    .from(tasks)
+    .where(and(eq(tasks.projectId, projectId), isNotNull(tasks.repositoryId), notDeleted))
+    .groupBy(tasks.repositoryId);
+  return new Map(rows.flatMap((row) => (row.repositoryId === null ? [] : [[row.repositoryId, row.tasks] as const])));
 }
 
 async function lastPosition(projectId: string, executor: Executor): Promise<number> {

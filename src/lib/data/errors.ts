@@ -5,6 +5,7 @@ export class DataError extends Error {
   constructor(
     public readonly code: DataErrorCode,
     message: string,
+    public readonly field?: string,
   ) {
     super(message);
     this.name = "DataError";

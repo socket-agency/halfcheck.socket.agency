@@ -1,11 +1,13 @@
 /** A failed `apiFetch`. `status` is 0 when the request never reached the server. */
 export class ApiError extends Error {
   readonly status: number;
+  readonly field: string | null;
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, field: string | null = null) {
     super(message);
     this.name = "ApiError";
     this.status = status;
+    this.field = field;
   }
 }
 
@@ -15,16 +17,22 @@ type ApiInit = Omit<RequestInit, "body"> & {
   body?: BodyInit | null;
 };
 
-async function readError(response: Response): Promise<string> {
+function refusedField(details: unknown): string | null {
+  const field = typeof details === "object" && details !== null ? (details as { field?: unknown }).field : undefined;
+  return typeof field === "string" ? field : null;
+}
+
+async function readError(response: Response): Promise<ApiError> {
   try {
     const data: unknown = await response.json();
     if (data && typeof data === "object" && typeof (data as { error?: unknown }).error === "string") {
-      return (data as { error: string }).error;
+      const { error, details } = data as { error: string; details?: unknown };
+      return new ApiError(response.status, error, refusedField(details));
     }
   } catch {
     // not JSON
   }
-  return response.statusText || `Request failed with status ${response.status}`;
+  return new ApiError(response.status, response.statusText || `Request failed with status ${response.status}`);
 }
 
 /**
@@ -50,7 +58,7 @@ export async function apiFetch<T = unknown>(url: string, init: ApiInit = {}): Pr
     throw new ApiError(0, "Could not reach the server");
   }
 
-  if (!response.ok) throw new ApiError(response.status, await readError(response));
+  if (!response.ok) throw await readError(response);
   if (response.status === 204) return undefined as T;
   const text = await response.text();
   return (text ? JSON.parse(text) : undefined) as T;

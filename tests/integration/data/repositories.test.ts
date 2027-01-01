@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { repositories, tasks } from "@/db/schema";
 import { deleteProject } from "@/lib/data/projects";
-import { createRepository, deleteRepository, listRepositories, updateRepository } from "@/lib/data/repositories";
+import { countTasksByRepository, createRepository, deleteRepository, listRepositories, updateRepository } from "@/lib/data/repositories";
 import { createProject, createRepository as seedRepository, createTask, createWorkspace } from "../../helpers/factories";
 
 const UNKNOWN_ID = "00000000-0000-4000-a000-000000000000";
@@ -17,6 +17,22 @@ describe("listRepositories", () => {
     await seedRepository(ws.project.id, { name: "API", position: 2 });
     await seedRepository((await createProject(ws.agency.id)).id, { name: "Elsewhere" });
     expect(await namesOf(ws.project.id)).toEqual(["iOS", "API", "Web"]);
+  });
+});
+
+describe("countTasksByRepository", () => {
+  it("counts the live tasks of each repository of one project", async () => {
+    const ws = await createWorkspace();
+    const api = await seedRepository(ws.project.id, { name: "API" });
+    const web = await seedRepository(ws.project.id, { name: "Web" });
+    const other = await createProject(ws.agency.id);
+    await createTask(other.id, { repositoryId: (await seedRepository(other.id)).id });
+    await createTask(ws.project.id, { repositoryId: api.id });
+    await createTask(ws.project.id, { repositoryId: api.id, status: "done" });
+    await createTask(ws.project.id, { repositoryId: api.id, isDeleted: true });
+    await createTask(ws.project.id, { repositoryId: web.id, isDeleted: true });
+    await createTask(ws.project.id);
+    expect(await countTasksByRepository(ws.project.id)).toEqual(new Map([[api.id, 2]]));
   });
 });
 

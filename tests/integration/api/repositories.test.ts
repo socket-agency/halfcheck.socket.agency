@@ -65,6 +65,22 @@ describe("POST /api/[agencySlug]/[projectSlug]/repositories", () => {
   });
 });
 
+describe("a refused repository", () => {
+  it("says which field is wrong, and why", async () => {
+    const ws = await createWorkspace();
+    await createRepository(ws.project.id, { name: "API", remote: "github.com/Org/api" });
+    const web = await createRepository(ws.project.id, { name: "Web" });
+    const takenName = { error: "This project already has a repository with this name", details: { field: "name" } };
+    const takenRemote = { error: "Another repository of this project already has this remote", details: { field: "remote" } };
+
+    expect(await (await create(ws, ws.owner, { name: "api" })).json()).toEqual(takenName);
+    expect(await (await create(ws, ws.owner, { name: "Backend", remote: "git@github.com:Org/api.git" })).json()).toEqual(takenRemote);
+    expect(await (await patch(ws, ws.owner, web.id, { name: "API" })).json()).toEqual(takenName);
+    expect(await (await patch(ws, ws.owner, web.id, { remote: "github.com/Org/api" })).json()).toEqual(takenRemote);
+    expect(await (await patch(ws, ws.owner, web.id, { remote: "/Users/me/web" })).json()).toMatchObject({ details: { field: "remote" } });
+  });
+});
+
 describe("PATCH and DELETE /api/[agencySlug]/[projectSlug]/repositories/[repositoryId]", () => {
   it("rename a repository, and delete it", async () => {
     const ws = await createWorkspace();

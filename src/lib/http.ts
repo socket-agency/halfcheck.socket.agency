@@ -17,13 +17,17 @@ export async function parseJson(
   }
 }
 
-/** Postgres SQLSTATE of a failed query, unwrapping drizzle's query error. */
-export function pgErrorCode(err: unknown): string | undefined {
+function pgErrorDetail(err: unknown, key: "code" | "constraint"): string | undefined {
   if (typeof err !== "object" || err === null) return undefined;
-  const { code, cause } = err as { code?: unknown; cause?: { code?: unknown } };
-  const found = code ?? cause?.code;
+  const { [key]: own, cause } = err as { code?: unknown; constraint?: unknown; cause?: { code?: unknown; constraint?: unknown } };
+  const found = own ?? cause?.[key];
   return typeof found === "string" ? found : undefined;
 }
+
+/** Postgres SQLSTATE of a failed query, unwrapping drizzle's query error. */
+export const pgErrorCode = (err: unknown) => pgErrorDetail(err, "code");
+
+export const pgErrorConstraint = (err: unknown) => pgErrorDetail(err, "constraint");
 
 export function isUniqueViolation(err: unknown): boolean {
   return pgErrorCode(err) === "23505";
@@ -38,5 +42,5 @@ const DATA_ERROR_STATUS: Record<DataErrorCode, number> = {
 
 /** The HTTP answer for a business-rule failure raised by the data layer. */
 export function dataErrorResponse(err: DataError): NextResponse {
-  return jsonError(DATA_ERROR_STATUS[err.code], err.message);
+  return jsonError(DATA_ERROR_STATUS[err.code], err.message, err.field === undefined ? undefined : { field: err.field });
 }
