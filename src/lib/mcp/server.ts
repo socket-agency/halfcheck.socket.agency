@@ -238,6 +238,7 @@ function registerRepositoryTool(server: McpServer, ctx: McpContext) {
     server,
     "create_repository",
     "Add a git repository to a project, so that tasks can be filed under it. Call list_repositories first and add a repository only when none has your remote. " +
+      "If a repository with the same name is listed without a remote, do not add another: ask a manager to set its remote in the project settings. " +
       "Pass the output of `git remote get-url origin` as `remote`; it is stored as host/path, without credentials. " +
       "Only for an agency owner or a manager of the project",
     { projectSlug: projectSlugField, ...createRepositorySchema.shape },
