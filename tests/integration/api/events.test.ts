@@ -126,6 +126,29 @@ describe("GET /api/[agencySlug]/events", () => {
     log.mockRestore();
   });
 
+  it.each([
+    ["while the stream is open", false],
+    ["while the access is being read", true],
+  ])("ends when the feed is lost %s, so that the browser connects again", async (_, early) => {
+    const log = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const ws = await createWorkspace();
+    let lose: (reason: Error) => void = () => undefined;
+    vi.mocked(changeFeed.subscribe).mockImplementationOnce(async (_agencyId, _onChange, onLost) => {
+      lose = onLost;
+      if (early) lose(new Error("closed"));
+      return () => undefined;
+    });
+    const { seen, reading } = await connect(ws, ws.client);
+    if (!early) {
+      expect(seen.ended).toBe(false);
+      lose(new Error("closed"));
+    }
+    await vi.waitFor(() => expect(seen.ended).toBe(true));
+    await reading;
+    expect(log).toHaveBeenCalledTimes(1);
+    log.mockRestore();
+  });
+
   describe("its connection to the feed", () => {
     const unsubscribe = vi.fn();
     let ws: Workspace;

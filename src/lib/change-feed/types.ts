@@ -5,5 +5,5 @@ export interface Change {
 
 export interface ChangeFeed {
   publish(agencyId: string, change: Change): Promise<void>;
-  subscribe(agencyId: string, onChange: (change: Change) => void): Promise<() => void>;
+  subscribe(agencyId: string, onChange: (change: Change) => void, onLost: (reason: Error) => void): Promise<() => void>;
 }

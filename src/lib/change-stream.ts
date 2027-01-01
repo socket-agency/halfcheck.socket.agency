@@ -54,5 +54,5 @@ export function changeStream(viewer: Viewer, { signal, onClose }: { signal: Abor
     }
   }
 
-  return { body, receive };
+  return { body, receive, end };
 }

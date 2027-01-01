@@ -16,10 +16,19 @@ export async function GET(request: Request, { params }: Context) {
   const { agency, session } = access;
 
   const early: Change[] = [];
-  let receive: (change: Change) => void = (change) => early.push(change);
+  let stream: ReturnType<typeof changeStream> | undefined;
+  let lost = false;
   let unsubscribe: () => void;
   try {
-    unsubscribe = await changeFeed.subscribe(agency.id, (change) => receive(change));
+    unsubscribe = await changeFeed.subscribe(
+      agency.id,
+      (change) => (stream ? stream.receive(change) : early.push(change)),
+      (reason) => {
+        console.warn("The change feed was lost", reason);
+        lost = true;
+        stream?.end();
+      },
+    );
   } catch (err) {
     console.error("Could not subscribe to changes", err);
     return jsonError(503, "Live updates are not available");
@@ -27,15 +36,15 @@ export async function GET(request: Request, { params }: Context) {
 
   try {
     const { agencyRole, projectRoles } = await resolveMembershipInAgency(session.userId, agency.id);
-    const stream = changeStream(
+    stream = changeStream(
       {
         userId: session.userId,
         seesProject: (projectId) => isAgencyStaff(agencyRole) || Object.hasOwn(projectRoles, projectId),
       },
       { signal: request.signal, onClose: unsubscribe },
     );
-    receive = stream.receive;
-    early.forEach(receive);
+    early.forEach(stream.receive);
+    if (lost) stream.end();
     return new Response(stream.body, {
       headers: {
         "Content-Type": "text/event-stream; charset=utf-8",

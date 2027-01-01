@@ -9,6 +9,8 @@ describe("the change feed over the REST protocol of the store", () => {
   let server: Server;
   let url: string;
   let down = false;
+  let confirms = true;
+  const subscribeRequests: unknown[] = [];
   const subscribers = new Map<string, Set<ServerResponse>>();
   const commands: unknown[] = [];
 
@@ -20,6 +22,8 @@ describe("the change feed over the REST protocol of the store", () => {
 
   beforeEach(async () => {
     down = false;
+    confirms = true;
+    subscribeRequests.length = 0;
     subscribers.clear();
     commands.length = 0;
     server = createServer((request, response) => {
@@ -27,6 +31,8 @@ describe("the change feed over the REST protocol of the store", () => {
       if (down) return response.writeHead(500).end(JSON.stringify({ error: "down" }));
       if (path.startsWith("/subscribe/")) {
         const channel = path.slice("/subscribe/".length);
+        subscribeRequests.push({ method: request.method, ...request.headers });
+        if (!confirms) return response.writeHead(200, { "Content-Type": "text/event-stream" }).end();
         const open = subscribers.get(channel) ?? new Set();
         subscribers.set(channel, open.add(response));
         request.socket.on("close", () => open.delete(response));
@@ -55,8 +61,8 @@ describe("the change feed over the REST protocol of the store", () => {
   it("brings a published change to the subscribers of the same agency only", async () => {
     const here = vi.fn();
     const elsewhere = vi.fn();
-    await feed().subscribe("agency-1", here);
-    await feed().subscribe("agency-2", elsewhere);
+    await feed().subscribe("agency-1", here, vi.fn());
+    await feed().subscribe("agency-2", elsewhere, vi.fn());
     await feed().publish("agency-1", change);
     await vi.waitFor(() => expect(here.mock.calls).toEqual([[change]]));
     expect(elsewhere).not.toHaveBeenCalled();
@@ -64,14 +70,60 @@ describe("the change feed over the REST protocol of the store", () => {
   });
 
   it("closes the connection to the store when it is no longer needed", async () => {
-    const stop = await feed().subscribe("agency-1", vi.fn());
+    const onLost = vi.fn();
+    const stop = await feed().subscribe("agency-1", vi.fn(), onLost);
     expect(subscribers.get("changes:agency-1")?.size).toBe(1);
     stop();
     await vi.waitFor(() => expect(subscribers.get("changes:agency-1")?.size).toBe(0));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(onLost).not.toHaveBeenCalled();
+  });
+
+  const connectionOf = (agencyId: string) => [...(subscribers.get(`changes:${agencyId}`) ?? [])][0];
+
+  it.each<[string, (connection: ServerResponse) => void]>([
+    ["the store ends the subscription", (connection) => connection.end()],
+    ["the connection to the store breaks", (connection) => connection.destroy()],
+  ])("says once that the subscription is lost when %s", async (_, lose) => {
+    const onLost = vi.fn();
+    const onChange = vi.fn();
+    await feed().subscribe("agency-1", onChange, onLost);
+    await feed().publish("agency-1", change);
+    await vi.waitFor(() => expect(onChange).toHaveBeenCalledTimes(1));
+    expect(onLost).not.toHaveBeenCalled();
+    lose(connectionOf("agency-1"));
+    await vi.waitFor(() => expect(onLost).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(onLost).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads a message that arrives in pieces", async () => {
+    const onChange = vi.fn();
+    await feed().subscribe("agency-1", onChange, vi.fn());
+    const message = `data: message,changes:agency-1,${JSON.stringify(change)}\n\n`;
+    connectionOf("agency-1").write(message.slice(0, 40));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(onChange).not.toHaveBeenCalled();
+    connectionOf("agency-1").write(message.slice(40));
+    await vi.waitFor(() => expect(onChange.mock.calls).toEqual([[change]]));
+  });
+
+  it("refuses to subscribe when the store closes before it confirms", async () => {
+    confirms = false;
+    const onLost = vi.fn();
+    await expect(feed().subscribe("agency-1", vi.fn(), onLost)).rejects.toThrow("closed");
+    expect(onLost).not.toHaveBeenCalled();
+  });
+
+  it("asks the store the way its own library does", async () => {
+    await feed().subscribe("agency-1", vi.fn(), vi.fn());
+    expect(subscribeRequests).toEqual([
+      expect.objectContaining({ method: "POST", authorization: "Bearer t", accept: "text/event-stream", "upstash-encoding": "base64" }),
+    ]);
   });
 
   it("refuses to subscribe when the store is down", async () => {
     down = true;
-    await expect(feed().subscribe("agency-1", vi.fn())).rejects.toThrow("down");
+    await expect(feed().subscribe("agency-1", vi.fn(), vi.fn())).rejects.toThrow("down");
   });
 });
