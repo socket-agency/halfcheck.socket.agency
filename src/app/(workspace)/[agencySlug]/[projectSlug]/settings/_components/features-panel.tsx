@@ -56,18 +56,23 @@ export function FeaturesPanel({ scope, features }: { scope: ProjectScope; featur
     setOpen(next);
   }
 
+  function keepFocusWhileRowsMove() {
+    const focused = document.activeElement?.id;
+    if (focused) focusNext(focused);
+  }
+
   async function send<T>(
     request: () => Promise<T>,
     applied: (current: FeatureRow[], answer: T) => FeatureRow[],
     done: string,
-    focusId: string,
+    settle: () => void,
   ) {
     setBusy(true);
     try {
       const answer = await request();
       setRows((current) => applied(current, answer));
       toast.success(done);
-      show(CLOSED, focusId);
+      settle();
       startTransition(() => router.refresh());
     } finally {
       setBusy(false);
@@ -85,7 +90,7 @@ export function FeaturesPanel({ scope, features }: { scope: ProjectScope; featur
       () => apiFetch<{ feature: Feature }>(apiUrl, { json: { name } }),
       (current, { feature }) => [...current, withAnswer({ id: feature.id, name, finished: false, taskCount: 0 }, feature)],
       `${name} added`,
-      addButtonId,
+      () => show(CLOSED, addButtonId),
     );
 
   const rename = (row: FeatureRow, name: string) =>
@@ -93,7 +98,7 @@ export function FeaturesPanel({ scope, features }: { scope: ProjectScope; featur
       () => apiFetch<{ feature: Feature }>(rowUrl(row.id), { method: "PATCH", json: { name } }),
       replaceRow,
       `${name} saved`,
-      renameButtonId(row.id),
+      () => show(CLOSED, renameButtonId(row.id)),
     );
 
   const setFinished = (row: FeatureRow, finished: boolean) =>
@@ -101,7 +106,7 @@ export function FeaturesPanel({ scope, features }: { scope: ProjectScope; featur
       () => apiFetch<{ feature: Feature }>(rowUrl(row.id), { method: "PATCH", json: { finished } }),
       replaceRow,
       finished ? `${row.name} marked finished` : `${row.name} reopened`,
-      finishButtonId(row.id),
+      keepFocusWhileRowsMove,
     ).catch(showFailure("Could not change the feature"));
 
   const remove = (row: FeatureRow) =>
@@ -109,7 +114,7 @@ export function FeaturesPanel({ scope, features }: { scope: ProjectScope; featur
       () => apiFetch(rowUrl(row.id), { method: "DELETE" }),
       (current) => current.filter((candidate) => candidate.id !== row.id),
       `${row.name} removed`,
-      addButtonId,
+      () => show(CLOSED, addButtonId),
     ).catch(showFailure("Could not remove the feature"));
 
   return (

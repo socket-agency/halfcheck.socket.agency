@@ -100,6 +100,43 @@ test("the owner adds, renames, finishes, reopens and removes a feature in the pr
   await expect(section(ownerPage).getByRole("button", { name: "Add a feature" })).toBeFocused();
 });
 
+test("finishing and reopening a feature keep the text in an open form, and the place of the person who types it", async ({ ownerPage }) => {
+  const finishing = await storeFeature(ownerPage, `Checkout ${stamp()}`);
+  const renaming = await storeFeature(ownerPage, `Onboarding ${stamp()}`);
+  await storeFeature(ownerPage, `Search ${stamp()}`);
+  await ownerPage.goto(SETTINGS);
+  const finish = section(ownerPage).getByRole("button", { name: `Mark finished: ${finishing.name}` });
+  const reopen = section(ownerPage).getByRole("button", { name: `Reopen: ${finishing.name}` });
+
+  await section(ownerPage).getByRole("button", { name: `Rename ${renaming.name}` }).click();
+  await nameInput(ownerPage).fill("Half a new name");
+  await finish.click();
+  await expect(reopen).toBeFocused();
+  await expect(nameInput(ownerPage)).toHaveValue("Half a new name");
+
+  let answer = () => {};
+  const released = new Promise<void>((resolve) => (answer = resolve));
+  await ownerPage.route(`**/api${PROJECT}/features/${finishing.id}`, async (route) => {
+    await released;
+    await route.continue();
+  });
+  await reopen.click();
+  await nameInput(ownerPage).focus();
+  await ownerPage.keyboard.press("End");
+  await ownerPage.keyboard.type(" and more");
+  answer();
+  await expect(finish).toBeVisible();
+  await expect(nameInput(ownerPage)).toHaveValue("Half a new name and more");
+  await expect(nameInput(ownerPage)).toBeFocused();
+  await ownerPage.keyboard.press("Escape");
+
+  await section(ownerPage).getByRole("button", { name: "Add a feature" }).click();
+  await nameInput(ownerPage).fill("Half a feature");
+  await finish.click();
+  await expect(reopen).toBeVisible();
+  await expect(nameInput(ownerPage)).toHaveValue("Half a feature");
+});
+
 test("the features list shows a change at once and keeps it when the page data arrives", async ({ ownerPage }) => {
   const name = `At once ${stamp()}`;
   await ownerPage.goto(SETTINGS);
