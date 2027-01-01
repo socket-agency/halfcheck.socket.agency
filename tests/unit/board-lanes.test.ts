@@ -1,0 +1,49 @@
+import { describe, expect, it } from "vitest";
+import { groupIntoLanes } from "@/lib/board-lanes";
+import { withColors } from "@/lib/repository-view";
+import type { TaskStatus } from "@/lib/types";
+
+const repositories = withColors([
+  { id: "api", name: "API" },
+  { id: "web", name: "Web" },
+]);
+
+type Card = { id: string; repositoryId: string | null };
+const card = (id: string, repositoryId: string | null): Card => ({ id, repositoryId });
+const columns = new Map<TaskStatus, Card[]>([
+  ["todo", [card("w1", "web"), card("a1", "api"), card("g1", null), card("w2", "web")]],
+  ["done", [card("a2", "api")]],
+]);
+const idsIn = (lane: ReturnType<typeof groupIntoLanes<Card>>[number], status: TaskStatus) =>
+  lane.cells.get(status)?.map(({ id }) => id) ?? [];
+
+describe("groupIntoLanes", () => {
+  it("makes one lane per repository in the order of the list, and General last", () => {
+    const lanes = groupIntoLanes(columns, repositories);
+    expect(lanes.map(({ repository }) => repository.name)).toEqual(["API", "Web", "General"]);
+  });
+
+  it("keeps the order of each column inside a lane", () => {
+    const [api, web, general] = groupIntoLanes(columns, repositories);
+    expect(idsIn(web, "todo")).toEqual(["w1", "w2"]);
+    expect(idsIn(api, "todo")).toEqual(["a1"]);
+    expect(idsIn(api, "done")).toEqual(["a2"]);
+    expect(idsIn(general, "todo")).toEqual(["g1"]);
+  });
+
+  it("counts the tasks of a lane over all its columns, and keeps a lane without tasks", () => {
+    const lanes = groupIntoLanes(new Map([["todo", [card("a1", "api")]], ["done", [card("a2", "api")]]]), repositories);
+    expect(lanes.map(({ count }) => count)).toEqual([2, 0, 0]);
+  });
+
+  it("shows only the lanes that the filter names", () => {
+    const names = (filter: string[]) => groupIntoLanes(columns, repositories, filter).map(({ repository }) => repository.name);
+    expect(names(["web"])).toEqual(["Web"]);
+    expect(names(["none", "api"])).toEqual(["API", "General"]);
+  });
+
+  it("puts a task of a repository that this tab does not know yet into General", () => {
+    const lanes = groupIntoLanes(new Map([["todo", [card("n1", "new")]]]), repositories);
+    expect(idsIn(lanes[2], "todo")).toEqual(["n1"]);
+  });
+});

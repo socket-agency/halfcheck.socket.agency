@@ -83,24 +83,74 @@ function SortableCard({
 
 const keepCardsInPlace = () => null;
 
-export function Column({
-  status,
-  tasks,
-  sort,
-  onSortChange,
-  onOpen,
-  onMoveNext,
-  onToggleHumanReview,
-  onAddTask,
-  showRepository,
-  draggable,
-  highlighted = false,
-  emptyLabel = "Nothing here yet.",
-}: {
+export interface ColumnHeaderProps {
   status: TaskStatus;
-  tasks: Task[];
+  count: number;
   sort: ColumnSort;
   onSortChange: (sort: ColumnSort) => void;
+}
+
+export function ColumnHeader({ status, count, sort, onSortChange }: ColumnHeaderProps) {
+  const headingId = `column-${status}`;
+  const sortHintId = `column-${status}-sort-hint`;
+  return (
+    <div className="flex items-center gap-2 rounded-lg bg-card py-1 pr-3 pl-1 text-sm font-medium">
+      <DropdownMenu>
+        <div className="group/sort relative flex max-w-full min-w-0 items-center gap-2 rounded-md px-2 py-1 hover:bg-accent has-[button:focus-visible]:ring-3 has-[button:focus-visible]:ring-ring/50 has-data-popup-open:bg-accent">
+          <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: statusColors[status] }} />
+          <h2 id={headingId} className="truncate">
+            {statusLabels[status]}
+          </h2>
+          {sort === "manual" ? (
+            <ChevronDown
+              aria-hidden
+              className="size-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover/sort:opacity-100 group-has-[button:focus-visible]/sort:opacity-100 group-has-data-popup-open/sort:opacity-100 [@media(hover:none)]:opacity-100"
+            />
+          ) : (
+            <span className="flex min-w-0 items-center gap-1 text-xs font-normal text-muted-foreground">
+              <ArrowDownWideNarrow aria-hidden className="size-3.5 shrink-0" />
+              <span className="truncate">{columnSortLabels[sort]}</span>
+            </span>
+          )}
+          <DropdownMenuTrigger
+            aria-label={`${statusLabels[status]}: order of the cards, ${columnSortLabels[sort]}`}
+            className="absolute inset-0 rounded-md outline-none"
+          />
+        </div>
+        <DropdownMenuContent align="start" className="min-w-52">
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>Order of the cards</DropdownMenuLabel>
+            <DropdownMenuRadioGroup
+              value={sort}
+              onValueChange={(value) => onSortChange(value as ColumnSort)}
+              aria-describedby={sortHintId}
+            >
+              {columnSorts.map((option) => (
+                <DropdownMenuRadioItem key={option} value={option}>
+                  {columnSortLabels[option]}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuGroup>
+          <p id={sortHintId} className="max-w-52 px-2 pt-1 pb-1.5 text-xs text-muted-foreground">
+            {sort === "manual"
+              ? "Drag cards to arrange them. Another order only changes what you see in this browser."
+              : "A card dropped here takes its place by this order. Choose Manual order to arrange cards by hand."}
+          </p>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <span className="ml-auto rounded-full bg-accent px-2 py-0.5 text-xs tabular-nums text-muted-foreground">
+        {count}
+      </span>
+    </div>
+  );
+}
+
+export interface ColumnCardsProps {
+  status: TaskStatus;
+  name: string;
+  tasks: Task[];
+  sort: ColumnSort;
   onOpen: (taskId: string) => void;
   onMoveNext?: (taskId: string) => void;
   onToggleHumanReview?: (taskId: string, passed: boolean) => void;
@@ -109,89 +159,63 @@ export function Column({
   draggable: boolean;
   highlighted?: boolean;
   emptyLabel?: string;
-}) {
+  className?: string;
+}
+
+export function ColumnCards({
+  status,
+  name,
+  tasks,
+  sort,
+  onOpen,
+  onMoveNext,
+  onToggleHumanReview,
+  onAddTask,
+  showRepository,
+  draggable,
+  highlighted = false,
+  emptyLabel = "Nothing here yet.",
+  className,
+}: ColumnCardsProps) {
   const { setNodeRef } = useDroppable({ id: status, disabled: !draggable });
-  const headingId = `column-${status}`;
-  const sortHintId = `column-${status}-sort-hint`;
   return (
-    <section aria-labelledby={headingId} className="flex w-72 shrink-0 flex-col">
-      <div className="mb-3 flex items-center gap-2 rounded-lg bg-card py-1 pr-3 pl-1 text-sm font-medium">
-        <DropdownMenu>
-          <div className="group/sort relative flex max-w-full min-w-0 items-center gap-2 rounded-md px-2 py-1 hover:bg-accent has-[button:focus-visible]:ring-3 has-[button:focus-visible]:ring-ring/50 has-data-popup-open:bg-accent">
-            <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: statusColors[status] }} />
-            <h2 id={headingId} className="truncate">
-              {statusLabels[status]}
-            </h2>
-            {sort === "manual" ? (
-              <ChevronDown
-                aria-hidden
-                className="size-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover/sort:opacity-100 group-has-[button:focus-visible]/sort:opacity-100 group-has-data-popup-open/sort:opacity-100 [@media(hover:none)]:opacity-100"
-              />
-            ) : (
-              <span className="flex min-w-0 items-center gap-1 text-xs font-normal text-muted-foreground">
-                <ArrowDownWideNarrow aria-hidden className="size-3.5 shrink-0" />
-                <span className="truncate">{columnSortLabels[sort]}</span>
-              </span>
-            )}
-            <DropdownMenuTrigger
-              aria-label={`${statusLabels[status]}: order of the cards, ${columnSortLabels[sort]}`}
-              className="absolute inset-0 rounded-md outline-none"
+    <div
+      ref={setNodeRef}
+      className={cn(
+        "flex-1 rounded-lg p-1 transition-colors",
+        highlighted && "bg-primary/5",
+        className,
+      )}
+    >
+      <ul className="flex flex-col gap-2.5">
+        <SortableContext
+          items={tasks.map((task) => task.id)}
+          strategy={sort === "manual" ? verticalListSortingStrategy : keepCardsInPlace}
+        >
+          {tasks.map((task) => (
+            <SortableCard
+              key={task.id}
+              task={task}
+              onOpen={onOpen}
+              onMoveNext={onMoveNext}
+              onToggleHumanReview={onToggleHumanReview}
+              showRepository={showRepository}
+              draggable={draggable}
             />
-          </div>
-          <DropdownMenuContent align="start" className="min-w-52">
-            <DropdownMenuGroup>
-              <DropdownMenuLabel>Order of the cards</DropdownMenuLabel>
-              <DropdownMenuRadioGroup
-                value={sort}
-                onValueChange={(value) => onSortChange(value as ColumnSort)}
-                aria-describedby={sortHintId}
-              >
-                {columnSorts.map((option) => (
-                  <DropdownMenuRadioItem key={option} value={option}>
-                    {columnSortLabels[option]}
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-            </DropdownMenuGroup>
-            <p id={sortHintId} className="max-w-52 px-2 pt-1 pb-1.5 text-xs text-muted-foreground">
-              {sort === "manual"
-                ? "Drag cards to arrange them. Another order only changes what you see in this browser."
-                : "A card dropped here takes its place by this order. Choose Manual order to arrange cards by hand."}
-            </p>
-          </DropdownMenuContent>
-        </DropdownMenu>
-        <span className="ml-auto rounded-full bg-accent px-2 py-0.5 text-xs tabular-nums text-muted-foreground">
-          {tasks.length}
-        </span>
-      </div>
-      <div
-        ref={setNodeRef}
-        className={cn(
-          "min-h-[8rem] flex-1 scroll-pb-12 overflow-y-auto rounded-lg p-1 transition-colors",
-          highlighted && "bg-primary/5",
-        )}
-      >
-        <ul className="flex flex-col gap-2.5">
-          <SortableContext
-            items={tasks.map((task) => task.id)}
-            strategy={sort === "manual" ? verticalListSortingStrategy : keepCardsInPlace}
-          >
-            {tasks.map((task) => (
-              <SortableCard
-                key={task.id}
-                task={task}
-                onOpen={onOpen}
-                onMoveNext={onMoveNext}
-                onToggleHumanReview={onToggleHumanReview}
-                showRepository={showRepository}
-                draggable={draggable}
-              />
-            ))}
-          </SortableContext>
-          {tasks.length === 0 ? <li className="px-2 py-3 text-xs text-muted-foreground">{emptyLabel}</li> : null}
-        </ul>
-        {onAddTask ? <ColumnNewTask status={status} onAdd={onAddTask} /> : null}
-      </div>
+          ))}
+        </SortableContext>
+        {tasks.length === 0 ? <li className="px-2 py-3 text-xs text-muted-foreground">{emptyLabel}</li> : null}
+      </ul>
+      {onAddTask ? <ColumnNewTask columnName={name} onAdd={onAddTask} /> : null}
+    </div>
+  );
+}
+
+export function Column({ header, cards }: { header: ColumnHeaderProps; cards: ColumnCardsProps }) {
+  return (
+    <section aria-labelledby={`column-${header.status}`} className="flex w-72 shrink-0 flex-col gap-3">
+      <ColumnHeader {...header} />
+      <ColumnCards {...cards} className="min-h-[8rem] scroll-pb-12 overflow-y-auto" />
     </section>
   );
 }

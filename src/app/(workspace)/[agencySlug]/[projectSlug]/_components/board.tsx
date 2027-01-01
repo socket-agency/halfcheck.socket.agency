@@ -34,14 +34,22 @@ import { reviewsVisibleTo } from "@/lib/reviews";
 import { statusLabels } from "@/lib/task-config";
 import { NO_REPOSITORY, applyTaskFilters, compareByPlace, hasActiveFilters } from "@/lib/task-filters";
 import { taskStatuses, type Task, type TaskStatus } from "@/lib/types";
+import { cn } from "@/lib/utils";
 import { useColumnSorts } from "@/hooks/use-column-sorts";
 import { columnSortLabels, sortColumn } from "@/lib/column-sort";
-import { Column } from "./column";
+import { useBoardView } from "@/hooks/use-board-view";
+import { useHydrated } from "@/hooks/use-hydrated";
+import { markStoredLanesScript } from "@/lib/board-view";
+import { cellName, groupIntoLanes } from "@/lib/board-lanes";
+import { BoardLanes } from "./board-lanes";
+import { Column, ColumnCards, ColumnHeader, type ColumnCardsProps, type ColumnHeaderProps } from "./column";
 import { useProject } from "./project-provider";
 import { TaskCard } from "./task-card";
 import { TaskComposer } from "./task-composer";
 import { NEW_TASK_BUTTON_ID, TaskDetailDialog } from "./task-detail-dialog";
+import { ViewSwitch } from "./view-switch";
 
+const HIDDEN_WHILE_LANES_LOAD = "group-data-[stored-view=lanes]/board:invisible";
 const LISTEN_BEFORE_THE_PAGE = { capture: true };
 const LEAVING_EVENTS = ["click", "keydown"] as const;
 
@@ -84,6 +92,12 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
   const [overStatus, setOverStatus] = useState<TaskStatus | null>(null);
   const draggable = canReorder(role);
   const { sorts, setSort } = useColumnSorts(project.id);
+  const { view: chosenView, setView } = useBoardView(project.id);
+  const hasRepositories = repositories.length > 0;
+  const hydrated = useHydrated();
+  const untilHydrated = hydrated ? undefined : HIDDEN_WHILE_LANES_LOAD;
+  const view = hasRepositories ? chosenView : "columns";
+  const showRepository = view === "columns" && repository === null;
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -101,6 +115,10 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
     for (const status of taskStatuses) groups.set(status, sortColumn(groups.get(status) ?? [], sorts[status] ?? "manual"));
     return groups;
   }, [visibleTasks, sorts]);
+  const lanes = useMemo(
+    () => (view === "lanes" ? groupIntoLanes(byStatus, repositories, filters.repositoryId) : []),
+    [view, byStatus, repositories, filters.repositoryId],
+  );
 
   useEffect(() => {
     if (justCreatedId === null || selectedTaskId !== justCreatedId) return;
@@ -222,8 +240,38 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
   const selectedTask = selectedTaskId ? (tasks.find((task) => task.id === selectedTaskId) ?? null) : null;
   const activeTask = activeId ? (tasks.find((task) => task.id === activeId) ?? null) : null;
 
+  const headerOf = (status: TaskStatus): ColumnHeaderProps => ({
+    status,
+    count: byStatus.get(status)?.length ?? 0,
+    sort: sorts[status] ?? "manual",
+    onSortChange: (sort) => setSort(status, sort),
+  });
+
+  const cardsOf = (status: TaskStatus): ColumnCardsProps => ({
+    status,
+    name: statusLabels[status],
+    tasks: byStatus.get(status) ?? [],
+    sort: sorts[status] ?? "manual",
+    onOpen: openTask,
+    onMoveNext: draggable ? (taskId) => void handleMoveNext(taskId) : undefined,
+    onToggleHumanReview: draggable
+      ? (taskId, passed) =>
+          void setHumanReview(taskId, passed).catch((failure: unknown) =>
+            toast.error(failure instanceof Error ? failure.message : "Could not save the review"),
+          )
+      : undefined,
+    onAddTask: canCreateInColumn(role, status)
+      ? (title, after, draft) => addTask({ title, status, place: "bottom" }, after === "open", draft)
+      : undefined,
+    showRepository,
+    draggable,
+    emptyLabel: filtered ? "No matches" : "Nothing here yet.",
+    highlighted: overStatus === status && activeTask?.status !== status,
+  });
+
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className="group/board flex h-full min-h-0 flex-col" suppressHydrationWarning>
+      {hasRepositories && !hydrated ? <script dangerouslySetInnerHTML={{ __html: markStoredLanesScript(project.id) }} /> : null}
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-6">
         <div className="flex min-w-0 items-center gap-3">
           <h1 className="flex min-w-0 items-center gap-2 text-lg font-semibold">
@@ -239,10 +287,13 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
             {filtered ? `${visibleTasks.length} of ${tasks.length}` : tasks.length} {tasks.length === 1 ? "task" : "tasks"}
           </span>
         </div>
-        <Button id={NEW_TASK_BUTTON_ID} variant="outline" aria-keyshortcuts="N" onClick={() => setComposing(true)}>
-          <Plus aria-hidden data-icon="inline-start" />
-          New task
-        </Button>
+        <div className="flex items-center gap-2">
+          {hasRepositories ? <ViewSwitch view={view} onChange={setView} className={untilHydrated} /> : null}
+          <Button id={NEW_TASK_BUTTON_ID} variant="outline" aria-keyshortcuts="N" onClick={() => setComposing(true)}>
+            <Plus aria-hidden data-icon="inline-start" />
+            New task
+          </Button>
+        </div>
       </header>
 
       <div className="border-b border-border px-4 py-2 sm:px-6">
@@ -253,7 +304,7 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
         <RefreshError error={error} onRetry={() => void refresh()} className="mx-4 mt-4 rounded-lg px-3 py-2 sm:mx-6" />
       ) : null}
 
-      <div className="min-h-0 flex-1 overflow-x-auto p-4 sm:p-6">
+      <div className={cn("min-h-0 flex-1 overflow-x-auto p-4 sm:p-6", view === "lanes" && "scroll-pt-14", untilHydrated)}>
         <DndContext
           id={dragContextId}
           sensors={sensors}
@@ -264,40 +315,31 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
           onDragEnd={(event) => void handleDragEnd(event)}
           onDragCancel={endDrag}
         >
-          <div className="flex h-full gap-4">
-            {taskStatuses.map((status) => (
-              <Column
-                key={status}
-                status={status}
-                tasks={byStatus.get(status) ?? []}
-                sort={sorts[status] ?? "manual"}
-                onSortChange={(sort) => setSort(status, sort)}
-                onOpen={openTask}
-                onMoveNext={draggable ? (taskId) => void handleMoveNext(taskId) : undefined}
-                onToggleHumanReview={
-                  draggable
-                    ? (taskId, passed) =>
-                        void setHumanReview(taskId, passed).catch((failure: unknown) =>
-                          toast.error(failure instanceof Error ? failure.message : "Could not save the review"),
-                        )
-                    : undefined
-                }
-                onAddTask={
-                  canCreateInColumn(role, status)
-                    ? (title, after, draft) => addTask({ title, status, place: "bottom" }, after === "open", draft)
-                    : undefined
-                }
-                showRepository={repository === null}
-                draggable={draggable}
-                emptyLabel={filtered ? "No matches" : "Nothing here yet."}
-                highlighted={overStatus === status && activeTask?.status !== status}
-              />
-            ))}
-          </div>
+          {view === "lanes" ? (
+            <BoardLanes
+              lanes={lanes}
+              renderHeader={(status) => <ColumnHeader {...headerOf(status)} />}
+              renderCell={(status, lane) => (
+                <ColumnCards
+                  {...cardsOf(status)}
+                  name={cellName(status, lane.repository)}
+                  tasks={lane.cells.get(status) ?? []}
+                  onAddTask={undefined}
+                  draggable={false}
+                />
+              )}
+            />
+          ) : (
+            <div className="flex h-full gap-4">
+              {taskStatuses.map((status) => (
+                <Column key={status} header={headerOf(status)} cards={cardsOf(status)} />
+              ))}
+            </div>
+          )}
           <DragOverlay>
             {activeTask ? (
               <div className="w-72 rotate-1 opacity-95">
-                <TaskCard task={activeTask} onOpen={() => {}} showRepository={repository === null} dragging />
+                <TaskCard task={activeTask} onOpen={() => {}} showRepository={showRepository} dragging />
               </div>
             ) : null}
           </DragOverlay>

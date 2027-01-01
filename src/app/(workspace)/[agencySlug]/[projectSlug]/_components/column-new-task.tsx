@@ -4,14 +4,12 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { useFocusNext } from "@/hooks/use-focus-next";
-import { statusLabels } from "@/lib/task-config";
-import type { TaskStatus } from "@/lib/types";
 
 export type AfterAdding = "open" | "another";
 
 export type AddToColumn = (title: string, after: AfterAdding, draft: HTMLElement | null) => Promise<boolean>;
 
-export function ColumnNewTask({ status, onAdd }: { status: TaskStatus; onAdd: AddToColumn }) {
+export function ColumnNewTask({ columnName, onAdd }: { columnName: string; onAdd: AddToColumn }) {
   const id = useId();
   const draftRef = useRef<HTMLDivElement>(null);
   const [drafting, setDrafting] = useState(false);
@@ -72,7 +70,7 @@ export function ColumnNewTask({ status, onAdd }: { status: TaskStatus; onAdd: Ad
         <button
           id={`${id}-button`}
           type="button"
-          aria-label={`New task in ${statusLabels[status]}`}
+          aria-label={`New task in ${columnName}`}
           onClick={() => setDrafting(true)}
           className="flex h-8 w-full items-center gap-1.5 rounded-lg px-2 text-sm text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:h-11"
         >
