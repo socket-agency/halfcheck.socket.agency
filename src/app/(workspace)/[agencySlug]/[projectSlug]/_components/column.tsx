@@ -28,6 +28,7 @@ function SortableCard({
   onMoveNext,
   onToggleHumanReview,
   showRepository,
+  showFeature,
   draggable,
   droppable,
 }: {
@@ -36,6 +37,7 @@ function SortableCard({
   onMoveNext?: (taskId: string) => void;
   onToggleHumanReview?: (taskId: string, passed: boolean) => void;
   showRepository: boolean;
+  showFeature: boolean;
   draggable: boolean;
   droppable: boolean;
 }) {
@@ -61,6 +63,7 @@ function SortableCard({
         onMoveNext={isDragging ? undefined : onMoveNext}
         onToggleHumanReview={isDragging ? undefined : onToggleHumanReview}
         showRepository={showRepository}
+        showFeature={showFeature}
         dragging={isDragging}
         handle={
           draggable ? (
@@ -159,6 +162,7 @@ export interface ColumnCardsProps {
   onToggleHumanReview?: (taskId: string, passed: boolean) => void;
   onAddTask?: AddToColumn;
   showRepository: boolean;
+  showFeature: boolean;
   draggable: boolean;
   laneId?: string;
   droppable: boolean;
@@ -177,6 +181,7 @@ export function ColumnCards({
   onToggleHumanReview,
   onAddTask,
   showRepository,
+  showFeature,
   draggable,
   laneId,
   droppable,
@@ -207,6 +212,7 @@ export function ColumnCards({
               onMoveNext={onMoveNext}
               onToggleHumanReview={onToggleHumanReview}
               showRepository={showRepository}
+              showFeature={showFeature}
               draggable={draggable}
               droppable={droppable}
             />

@@ -16,6 +16,7 @@ import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
 import { RefreshError } from "@/components/refresh-error";
+import { FeatureLabel } from "@/components/feature-tag";
 import { RepositoryLabel } from "@/components/repository-tag";
 import { TaskFilterBar } from "@/components/task-filter-bar";
 import { Button } from "@/components/ui/button";
@@ -26,7 +27,7 @@ import { useUrlFilters } from "@/hooks/use-url-filters";
 import { taskPageUrl } from "@/lib/api-paths";
 import { boardCollision } from "@/lib/board-collision";
 import { dragAnnouncements } from "@/lib/drag-announcements";
-import { knownFeatureIds } from "@/lib/feature-view";
+import { knownFeatureIds, openFeatures } from "@/lib/feature-view";
 import { computeMove, moveBack, moveToNextColumn, wayBack, type WayBack } from "@/lib/board-move";
 import { isBusyElsewhere, isNewTaskKey } from "@/lib/new-task-key";
 import { canCreateInColumn, canReorder } from "@/lib/permissions";
@@ -40,8 +41,8 @@ import { useColumnSorts } from "@/hooks/use-column-sorts";
 import { columnSortLabels, sortColumn } from "@/lib/column-sort";
 import { useBoardView } from "@/hooks/use-board-view";
 import { useHydrated } from "@/hooks/use-hydrated";
-import { markStoredLanesScript } from "@/lib/board-view";
-import { cellName, groupingByRepository, groupIntoLanes, parseCellId, storedIdOf } from "@/lib/board-lanes";
+import { availableViews, markStoredLanesScript } from "@/lib/board-view";
+import { cellName, groupingByFeature, groupingByRepository, groupIntoLanes, parseCellId, storedIdOf } from "@/lib/board-lanes";
 import { BoardLanes } from "./board-lanes";
 import { Column, ColumnCards, ColumnHeader, type ColumnCardsProps, type ColumnHeaderProps } from "./column";
 import { useProject } from "./project-provider";
@@ -50,7 +51,7 @@ import { TaskComposer } from "./task-composer";
 import { NEW_TASK_BUTTON_ID, TaskDetailDialog } from "./task-detail-dialog";
 import { ViewSwitch } from "./view-switch";
 
-const HIDDEN_WHILE_LANES_LOAD = "group-data-[stored-view=lanes]/board:invisible";
+const HIDDEN_WHILE_LANES_LOAD = "group-data-[stored-view]/board:invisible";
 const LISTEN_BEFORE_THE_PAGE = { capture: true };
 const LEAVING_EVENTS = ["click", "keydown"] as const;
 
@@ -95,16 +96,17 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
   const [overStatus, setOverStatus] = useState<TaskStatus | null>(null);
   const draggable = canReorder(role);
   const { sorts, setSort } = useColumnSorts(project.id);
-  const { view: chosenView, setView, collapsedLanes, setLaneCollapsed } = useBoardView(project.id);
-  const hasRepositories = repositories.length > 0;
+  const views = availableViews(repositories.length > 0, openFeatures(features).length > 0);
+  const { view, setView, collapsedLanes, setLaneCollapsed } = useBoardView(project.id, views);
+  const hasViews = views.length > 1;
   const hydrated = useHydrated();
   const untilHydrated = hydrated ? undefined : HIDDEN_WHILE_LANES_LOAD;
-  const view = hasRepositories ? chosenView : "columns";
-  const showRepository = view === "columns" && repository === null;
-  const grouping = useMemo(
-    () => (view === "lanes" ? groupingByRepository(repositories, filters.repositoryId) : null),
-    [view, repositories, filters.repositoryId],
-  );
+  const showRepository = view !== "lanes" && repository === null;
+  const showFeature = view !== "features";
+  const grouping = useMemo(() => {
+    if (view === "lanes") return groupingByRepository(repositories, filters.repositoryId);
+    return view === "features" ? groupingByFeature(features, filters.featureId) : null;
+  }, [view, repositories, features, filters.repositoryId, filters.featureId]);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -255,7 +257,9 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
 
   const headerOf = (status: TaskStatus): ColumnHeaderProps => ({
     status,
-    count: byStatus.get(status)?.length ?? 0,
+    count: grouping
+      ? lanes.reduce((count, lane) => count + (lane.cells.get(status)?.length ?? 0), 0)
+      : (byStatus.get(status)?.length ?? 0),
     sort: sorts[status] ?? "manual",
     onSortChange: (sort) => setSort(status, sort),
   });
@@ -285,6 +289,7 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
           )
       : undefined,
     showRepository,
+    showFeature,
     draggable,
     droppable: draggable && (activeLaneId === undefined || activeLaneId === laneId),
     emptyLabel: filtered ? "No matches" : "Nothing here yet.",
@@ -293,7 +298,7 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
 
   return (
     <div className="group/board flex h-full min-h-0 flex-col" suppressHydrationWarning>
-      {hasRepositories && !hydrated ? <script dangerouslySetInnerHTML={{ __html: markStoredLanesScript(project.id) }} /> : null}
+      {hasViews && !hydrated ? <script dangerouslySetInnerHTML={{ __html: markStoredLanesScript(project.id, views) }} /> : null}
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-6">
         <div className="flex min-w-0 items-center gap-3">
           <h1 className="flex min-w-0 items-center gap-2 text-lg font-semibold">
@@ -310,7 +315,7 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
           </span>
         </div>
         <div className="flex items-center gap-2">
-          {hasRepositories ? <ViewSwitch view={view} onChange={setView} className={untilHydrated} /> : null}
+          {hasViews ? <ViewSwitch view={view} available={views} onChange={setView} className={untilHydrated} /> : null}
           <Button id={NEW_TASK_BUTTON_ID} variant="outline" aria-keyshortcuts="N" onClick={() => setComposing(true)}>
             <Plus aria-hidden data-icon="inline-start" />
             New task
@@ -333,7 +338,7 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
         <RefreshError error={error} onRetry={() => void refresh()} className="mx-4 mt-4 rounded-lg px-3 py-2 sm:mx-6" />
       ) : null}
 
-      <div className={cn("min-h-0 flex-1 overflow-x-auto p-4 sm:p-6", view === "lanes" && "scroll-pt-18", untilHydrated)}>
+      <div className={cn("min-h-0 flex-1 overflow-x-auto p-4 sm:p-6", grouping && "scroll-pt-18", untilHydrated)}>
         <DndContext
           id={dragContextId}
           sensors={sensors}
@@ -346,10 +351,14 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
         >
           {grouping ? (
             <BoardLanes
+              key={view}
               lanes={lanes}
               collapsedLanes={collapsedLanes}
               draggedLaneId={activeLaneId}
               onCollapse={setLaneCollapsed}
+              renderLaneName={(entry) =>
+                view === "features" ? <FeatureLabel feature={entry} /> : <RepositoryLabel repository={entry} />
+              }
               renderHeader={(status) => <ColumnHeader {...headerOf(status)} />}
               renderCell={(status, lane) => (
                 <ColumnCards
@@ -369,7 +378,7 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
           <DragOverlay>
             {activeTask ? (
               <div className="w-72 rotate-1 opacity-95">
-                <TaskCard task={activeTask} onOpen={() => {}} showRepository={showRepository} dragging />
+                <TaskCard task={activeTask} onOpen={() => {}} showRepository={showRepository} showFeature={showFeature} dragging />
               </div>
             ) : null}
           </DragOverlay>

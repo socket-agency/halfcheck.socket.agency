@@ -2,8 +2,7 @@
 
 import type { ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
-import { RepositoryLabel } from "@/components/repository-tag";
-import { cellName, type Lane } from "@/lib/board-lanes";
+import { cellName, type Lane, type LaneEntry } from "@/lib/board-lanes";
 import { taskStatuses, type Task, type TaskStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -11,18 +10,20 @@ const HEADER_CLASSES = "flex h-8 max-w-full min-w-0 items-center gap-2 rounded-m
 
 function LaneHeader({
   lane,
+  name,
   open,
   cellsId,
   onToggle,
 }: {
   lane: Lane<Task>;
+  name: ReactNode;
   open: boolean;
   cellsId: string;
   onToggle?: () => void;
 }) {
   const label = (
     <>
-      <RepositoryLabel repository={lane.entry} />
+      {name}
       <span className="shrink-0 text-xs font-normal tabular-nums text-muted-foreground">
         {lane.count}
         <span className="sr-only"> {lane.count === 1 ? "task" : "tasks"}</span>
@@ -60,6 +61,7 @@ export function BoardLanes({
   collapsedLanes,
   draggedLaneId,
   onCollapse,
+  renderLaneName,
   renderHeader,
   renderCell,
 }: {
@@ -67,6 +69,7 @@ export function BoardLanes({
   collapsedLanes: readonly string[];
   draggedLaneId?: string | null;
   onCollapse: (laneId: string, collapsed: boolean) => void;
+  renderLaneName: (entry: LaneEntry) => ReactNode;
   renderHeader: (status: TaskStatus) => ReactNode;
   renderCell: (status: TaskStatus, lane: Lane<Task>) => ReactNode;
 }) {
@@ -80,6 +83,11 @@ export function BoardLanes({
           </div>
         ))}
       </div>
+      {lanes.length === 0 ? (
+        <p className="sticky left-0 w-fit max-w-[calc(100vw-2rem)] px-2 text-sm text-muted-foreground">
+          The filter names only finished features, which have no row here. Their tasks are in the Columns view.
+        </p>
+      ) : null}
       {lanes.map((lane) => {
         const { id, name } = lane.entry;
         const open = !collapsible || !collapsedLanes.includes(id);
@@ -95,6 +103,7 @@ export function BoardLanes({
           >
             <LaneHeader
               lane={lane}
+              name={renderLaneName(lane.entry)}
               open={open}
               cellsId={cellsId}
               onToggle={collapsible ? () => onCollapse(id, open) : undefined}

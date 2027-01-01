@@ -2,15 +2,17 @@
 
 import { useId, useRef } from "react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { boardViewHints, boardViewLabels, boardViews, viewAfterKey, type BoardView } from "@/lib/board-view";
+import { boardViewHints, boardViewLabels, viewAfterKey, type BoardView } from "@/lib/board-view";
 import { cn } from "@/lib/utils";
 
 export function ViewSwitch({
   view,
+  available,
   onChange,
   className,
 }: {
   view: BoardView;
+  available: readonly BoardView[];
   onChange: (view: BoardView) => void;
   className?: string;
 }) {
@@ -18,7 +20,7 @@ export function ViewSwitch({
   const buttons = useRef(new Map<BoardView, HTMLButtonElement>());
 
   function handleKeyDown(event: React.KeyboardEvent) {
-    const next = viewAfterKey(event, view);
+    const next = viewAfterKey(event, view, available);
     if (!next) return;
     event.preventDefault();
     onChange(next);
@@ -32,7 +34,7 @@ export function ViewSwitch({
       onKeyDown={handleKeyDown}
       className={cn("flex shrink-0 rounded-lg border border-input p-0.5", className)}
     >
-      {boardViews.map((option) => (
+      {available.map((option) => (
         <Tooltip key={option}>
           <TooltipTrigger
             render={

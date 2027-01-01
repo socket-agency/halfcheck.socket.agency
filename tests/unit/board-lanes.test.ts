@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { cellId, groupingByRepository, groupIntoLanes, parseCellId } from "@/lib/board-lanes";
+import { cellId, groupingByFeature, groupingByRepository, groupIntoLanes, parseCellId } from "@/lib/board-lanes";
+import { withFeatureColors } from "@/lib/feature-view";
 import { withColors } from "@/lib/repository-view";
 import type { TaskStatus } from "@/lib/types";
 
@@ -45,6 +46,57 @@ describe("groupIntoLanes", () => {
   it("puts a task of a repository that this tab does not know yet into General", () => {
     const lanes = groupIntoLanes(new Map([["todo", [card("n1", "new")]]]), groupingByRepository(repositories));
     expect(idsIn(lanes[2], "todo")).toEqual(["n1"]);
+  });
+});
+
+describe("the grouping by feature", () => {
+  const features = withFeatureColors([
+    { id: "login", name: "Login", finishedAt: null },
+    { id: "old", name: "Old search", finishedAt: "2027-01-01T00:00:00Z" },
+    { id: "checkout", name: "Checkout", finishedAt: null },
+  ]);
+  type Grouped = { id: string; featureId: string | null };
+  const grouped = new Map<TaskStatus, Grouped[]>([
+    ["todo", [{ id: "c1", featureId: "checkout" }, { id: "o1", featureId: "old" }, { id: "n1", featureId: null }, { id: "c2", featureId: "checkout" }]],
+    ["done", [{ id: "l1", featureId: "login" }]],
+  ]);
+  const lanesOf = (shownIds?: string[]) => groupIntoLanes(grouped, groupingByFeature(features, shownIds));
+  const names = (shownIds?: string[]) => lanesOf(shownIds).map(({ entry }) => entry.name);
+  const cardsIn = (lanes: ReturnType<typeof lanesOf>) =>
+    lanes.map(({ cells }) => [...cells.values()].flat().map(({ id }) => id));
+
+  it("makes one lane per open feature in the order of the list, and No feature last", () => {
+    expect(names()).toEqual(["Login", "Checkout", "No feature"]);
+    expect(cardsIn(lanesOf())).toEqual([["l1"], ["c1", "c2"], ["n1"]]);
+  });
+
+  it("puts a task of a finished feature in no lane, also when the filter names that feature", () => {
+    expect(cardsIn(lanesOf()).flat()).not.toContain("o1");
+    expect(lanesOf(["old"])).toEqual([]);
+    expect(groupingByFeature(features).laneIdOf({ featureId: "old" })).toBeNull();
+  });
+
+  it("shows only the lanes that the filter names", () => {
+    expect(names(["checkout"])).toEqual(["Checkout"]);
+    expect(names(["none", "login"])).toEqual(["Login", "No feature"]);
+  });
+
+  it("puts a task of a feature that the page does not know yet under No feature", () => {
+    expect(groupingByFeature(features).laneIdOf({ featureId: "new" })).toBe("none");
+  });
+});
+
+describe("the fields of a new task in a lane", () => {
+  it("names only the repository in a lane of a repository", () => {
+    const { fieldsOfNewTask } = groupingByRepository(repositories);
+    expect(fieldsOfNewTask("api")).toEqual({ repositoryId: "api" });
+    expect(fieldsOfNewTask("none")).toEqual({ repositoryId: null });
+  });
+
+  it("names only the feature in a lane of a feature", () => {
+    const { fieldsOfNewTask } = groupingByFeature([]);
+    expect(fieldsOfNewTask("login")).toEqual({ featureId: "login" });
+    expect(fieldsOfNewTask("none")).toEqual({ featureId: null });
   });
 });
 

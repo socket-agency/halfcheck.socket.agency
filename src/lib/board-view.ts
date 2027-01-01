@@ -1,23 +1,44 @@
-export const boardViews = ["columns", "lanes"] as const;
+export const boardViews = ["columns", "lanes", "features"] as const;
 export type BoardView = (typeof boardViews)[number];
+export type LaneView = Exclude<BoardView, "columns">;
 
-export const boardViewLabels: Record<BoardView, string> = { columns: "Columns", lanes: "Lanes" };
+export const boardViewLabels: Record<BoardView, string> = { columns: "Columns", lanes: "Lanes", features: "By feature" };
 
 export const boardViewHints: Record<BoardView, string> = {
-  columns: "All repositories together in one set of columns.",
+  columns: "All tasks together in one set of columns.",
   lanes: "One row per repository, across the same columns. A card is dragged along its own row.",
+  features:
+    "One row per open feature, across the same columns. A card is dragged along its own row; its feature is changed in the open task.",
 };
+
+export function availableViews(hasRepositories: boolean, hasOpenFeatures: boolean): BoardView[] {
+  const available: Record<BoardView, boolean> = { columns: true, lanes: hasRepositories, features: hasOpenFeatures };
+  return boardViews.filter((view) => available[view]);
+}
+
+export function shownView(chosen: BoardView, available: readonly BoardView[]): BoardView {
+  return available.includes(chosen) ? chosen : "columns";
+}
 
 export interface BoardPreference {
   view: BoardView;
   collapsedLanes: string[];
+  collapsedFeatures: string[];
 }
+
+export const collapsedListOf = { lanes: "collapsedLanes", features: "collapsedFeatures" } as const satisfies Record<
+  LaneView,
+  keyof BoardPreference
+>;
 
 export function boardViewStorageKey(projectId: string): string {
   return `board-view:${projectId}`;
 }
 
 const isBoardView = (value: unknown): value is BoardView => boardViews.includes(value as BoardView);
+
+const namesIn = (value: unknown): string[] =>
+  Array.isArray(value) ? value.filter((name) => typeof name === "string") : [];
 
 export function parseBoardPreference(stored: string | null): BoardPreference {
   let parsed: unknown;
@@ -26,33 +47,36 @@ export function parseBoardPreference(stored: string | null): BoardPreference {
   } catch {
     parsed = {};
   }
-  const { view, collapsedLanes } = (parsed ?? {}) as Record<string, unknown>;
+  const { view, collapsedLanes, collapsedFeatures } = (parsed ?? {}) as Record<string, unknown>;
   return {
     view: isBoardView(view) ? view : "columns",
-    collapsedLanes: Array.isArray(collapsedLanes) ? collapsedLanes.filter((id) => typeof id === "string") : [],
+    collapsedLanes: namesIn(collapsedLanes),
+    collapsedFeatures: namesIn(collapsedFeatures),
   };
 }
 
-export function markStoredLanesScript(projectId: string): string {
+export function markStoredLanesScript(projectId: string, available: readonly BoardView[]): string {
   const key = JSON.stringify(boardViewStorageKey(projectId)).replaceAll("<", "\\u003c");
-  return `try{if(JSON.parse(localStorage.getItem(${key})).view==="lanes")document.currentScript.parentElement.dataset.storedView="lanes"}catch{}`;
+  const viewsWithLanes = JSON.stringify(available.filter((view) => view !== "columns"));
+  return `try{const{view}=JSON.parse(localStorage.getItem(${key}));if(${viewsWithLanes}.includes(view))document.currentScript.parentElement.dataset.storedView=view}catch{}`;
 }
 
 export function withBoardView(stored: string | null, view: BoardView): string {
   return JSON.stringify({ ...parseBoardPreference(stored), view });
 }
 
-export function withLaneCollapsed(stored: string | null, laneId: string, collapsed: boolean): string {
+export function withLaneCollapsed(stored: string | null, view: LaneView, laneId: string, collapsed: boolean): string {
   const preference = parseBoardPreference(stored);
-  const others = preference.collapsedLanes.filter((id) => id !== laneId);
-  return JSON.stringify({ ...preference, collapsedLanes: collapsed ? [...others, laneId] : others });
+  const list = collapsedListOf[view];
+  const others = preference[list].filter((id) => id !== laneId);
+  return JSON.stringify({ ...preference, [list]: collapsed ? [...others, laneId] : others });
 }
 
 type PressedKey = { key: string } & Partial<Record<"altKey" | "ctrlKey" | "metaKey" | "shiftKey", boolean>>;
 
-export function viewAfterKey(pressed: PressedKey, view: BoardView): BoardView | null {
+export function viewAfterKey(pressed: PressedKey, view: BoardView, available: readonly BoardView[]): BoardView | null {
   if (pressed.altKey || pressed.ctrlKey || pressed.metaKey || pressed.shiftKey) return null;
   const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[pressed.key];
   if (step === undefined) return null;
-  return boardViews[(boardViews.indexOf(view) + step + boardViews.length) % boardViews.length];
+  return available[(available.indexOf(view) + step + available.length) % available.length];
 }

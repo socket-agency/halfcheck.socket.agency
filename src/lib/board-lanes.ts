@@ -1,3 +1,4 @@
+import { NO_FEATURE_ENTRY, openFeatures, type FeatureEntry } from "@/lib/feature-view";
 import { repositoryEntries, type RepositoryEntry } from "@/lib/repository-view";
 import { NO_FEATURE, NO_REPOSITORY } from "@/lib/schemas/task";
 import { statusLabels } from "@/lib/task-config";
@@ -37,6 +38,22 @@ export function groupingByRepository(
     entries: shownEntries(repositoryEntries(repositories), shownIds),
     laneIdOf: ({ repositoryId }) => (repositoryId !== null && ids.has(repositoryId) ? repositoryId : NO_REPOSITORY),
     fieldsOfNewTask: (laneId) => ({ repositoryId: storedIdOf(laneId) }),
+  };
+}
+
+export function groupingByFeature(
+  features: readonly FeatureEntry[],
+  shownIds?: readonly string[],
+): LaneGrouping<{ featureId: string | null }> {
+  const byId = new Map(features.map((feature) => [feature.id, feature]));
+  return {
+    entries: shownEntries([...openFeatures(features), NO_FEATURE_ENTRY], shownIds),
+    laneIdOf: ({ featureId }) => {
+      const feature = featureId === null ? undefined : byId.get(featureId);
+      if (!feature) return NO_FEATURE;
+      return feature.finished ? null : feature.id;
+    },
+    fieldsOfNewTask: (laneId) => ({ featureId: storedIdOf(laneId) }),
   };
 }
 
