@@ -311,6 +311,22 @@ test("finishing a feature takes its row away, and keeps the text in an open form
   await expect(nameInput(ownerPage)).toBeFocused();
 });
 
+test("the keyboard goes to the nearest row when a feature is finished", async ({ ownerPage }) => {
+  const first = await storeFeature(ownerPage, "First");
+  const second = await storeFeature(ownerPage, "Second");
+  const third = await storeFeature(ownerPage, "Third");
+  await openByFeature(ownerPage);
+  await choose(ownerPage, second.name, "Mark finished");
+  await expect(lane(ownerPage, second.name)).toHaveCount(0);
+  await expect(manage(ownerPage, third.name)).toBeFocused();
+  await choose(ownerPage, third.name, "Mark finished");
+  await expect(lane(ownerPage, third.name)).toHaveCount(0);
+  await expect(manage(ownerPage, first.name)).toBeFocused();
+  await choose(ownerPage, first.name, "Mark finished");
+  await expect(lane(ownerPage, first.name)).toHaveCount(0);
+  await expect(finishedToggle(ownerPage)).toBeFocused();
+});
+
 test("the keyboard keeps its place when the answer comes before the menu has closed", async ({ ownerPage }) => {
   const feature = await storeFeature(ownerPage, "Checkout");
   await ownerPage.route("**/api/acme/workspace", (route) => route.abort());
@@ -439,12 +455,11 @@ test("finished features are listed in one closed row under the board, and are re
 
   await choose(ownerPage, done.name, "Mark finished");
   await expect(finishedToggle(ownerPage)).toHaveText("Finished (1)");
-  await expect(finishedToggle(ownerPage)).toBeFocused();
   await expect(finishedToggle(ownerPage)).toHaveAttribute("aria-expanded", "false");
   await expect(finishedRows(ownerPage)).toHaveCount(0);
   await expect(ownerPage.getByText("1 task of a finished feature is not shown here. It is in the Columns view.")).toBeVisible();
 
-  await ownerPage.keyboard.press("Enter");
+  await finishedToggle(ownerPage).press("Enter");
   await expect(finishedToggle(ownerPage)).toHaveAttribute("aria-expanded", "true");
   await expect(finishedRows(ownerPage)).toHaveCount(1);
   await expect(finishedRows(ownerPage)).toContainText(done.name);

@@ -78,6 +78,11 @@ export function FeatureLanes({
   const reopenId = (featureId: string) => `${id}-reopen-${featureId}`;
   const removeId = (featureId: string) => `${id}-remove-${featureId}`;
   const menuId = (featureId: string) => `${id}-menu-${featureId}`;
+  const nearestMenuIds = (featureId: string) => {
+    const laneIds = lanes.map(({ entry }) => entry.id);
+    const place = laneIds.indexOf(featureId);
+    return [...laneIds.slice(place + 1), ...laneIds.slice(0, place).reverse()].map(menuId);
+  };
   const taskCount = (featureId: string) => tasks.filter((task) => task.featureId === featureId).length;
 
   useLayoutEffect(() => {
@@ -124,7 +129,7 @@ export function FeatureLanes({
     attempt(async () => {
       await writes.update(featureId, { finished: true });
       toast.success(`${name} marked finished`);
-      keepPlace(menuId(featureId), finishedToggleId);
+      keepPlace(menuId(featureId), ...nearestMenuIds(featureId), finishedToggleId);
     }, "Could not change the feature");
 
   const reopen = ({ id: featureId, name }: LaneFeature) =>
