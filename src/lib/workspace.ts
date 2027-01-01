@@ -6,8 +6,11 @@ import { listProjectMembers, listProjectPeople, type Person, type ProjectMemberR
 import { listProjectsForUser, type ProjectWithRole } from "@/lib/data/projects";
 import { listRepositoriesOfProjects } from "@/lib/data/repositories";
 import type { SafeAgency } from "@/lib/data/shared";
-import type { EffectiveRole } from "@/lib/permissions";
+import { getBoardSummary, type BoardSummary } from "@/lib/data/summary";
+import { isAgencyStaff, type EffectiveRole } from "@/lib/permissions";
+import { withColors } from "@/lib/repository-view";
 import { findBySlug } from "@/lib/slugs";
+import type { WorkspaceValue } from "@/lib/workspace-value";
 
 export type ProjectWithRepositories = ProjectWithRole & { repositories: Repository[] };
 
@@ -53,6 +56,30 @@ export const getWorkspace = cache(
     };
   },
 );
+
+export function workspaceValue({ agency, agencyRole, role, projects, agencies }: WorkspaceContext): WorkspaceValue {
+  return {
+    agency: { id: agency.id, name: agency.name, slug: agency.slug, allowClientApiKeys: agency.allowClientApiKeys },
+    agencyRole,
+    role,
+    projects: projects.map((project) => ({
+      id: project.id,
+      name: project.name,
+      slug: project.slug,
+      status: project.status,
+      role: project.role,
+      repositories: withColors(project.repositories),
+    })),
+    agencies: agencies.map((other) => ({ id: other.id, name: other.name, slug: other.slug, agencyRole: other.agencyRole })),
+  };
+}
+
+/** Agency staff see every project; a project-only manager sees just the projects they belong to. */
+export async function getDashboardSummary(ws: WorkspaceContext): Promise<BoardSummary> {
+  return getBoardSummary(
+    isAgencyStaff(ws.role) ? { agencyId: ws.agency.id } : { projectIds: ws.projects.map((project) => project.id) },
+  );
+}
 
 /** A project of the workspace the viewer can open, with its people; null otherwise. */
 export const getProject = cache(

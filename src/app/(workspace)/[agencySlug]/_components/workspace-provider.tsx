@@ -1,49 +1,31 @@
 "use client";
 
-import { createContext, useContext } from "react";
-import type { RepositoryEntry } from "@/lib/repository-view";
-import type { AgencyRole, EffectiveRole, ProjectStatus } from "@/lib/types";
+import { createContext, useContext, useMemo } from "react";
+import { useFollowedValue } from "@/hooks/use-followed-value";
+import { workspaceApi } from "@/lib/api-paths";
+import type { WorkspaceValue } from "@/lib/workspace-value";
 
-export interface WorkspaceAgency {
-  id: string;
-  name: string;
-  slug: string;
-  allowClientApiKeys: boolean;
-}
-
-export interface WorkspaceProject {
-  id: string;
-  name: string;
-  slug: string;
-  status: ProjectStatus;
-  role: EffectiveRole;
-  repositories: RepositoryEntry[];
-}
-
-export interface SwitchableAgency {
-  id: string;
-  name: string;
-  slug: string;
-  agencyRole: AgencyRole | null;
-}
-
-/** The client-safe slice of the workspace; everything the sidebar and dialogs need. */
-export interface WorkspaceValue {
-  agency: WorkspaceAgency;
-  agencyRole: AgencyRole | null;
-  role: EffectiveRole;
-  projects: WorkspaceProject[];
+interface WorkspaceContextValue extends WorkspaceValue {
   ownProjectSlug: string | null;
-  agencies: SwitchableAgency[];
 }
 
-const WorkspaceContext = createContext<WorkspaceValue | null>(null);
+const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 
-export function WorkspaceProvider({ value, children }: { value: WorkspaceValue; children: React.ReactNode }) {
+export function WorkspaceProvider({
+  workspace,
+  ownProjectSlug,
+  children,
+}: {
+  workspace: WorkspaceValue;
+  ownProjectSlug: string | null;
+  children: React.ReactNode;
+}) {
+  const followed = useFollowedValue(workspaceApi(workspace.agency.slug), workspace);
+  const value = useMemo(() => ({ ...followed, ownProjectSlug }), [followed, ownProjectSlug]);
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
 }
 
-export function useWorkspace(): WorkspaceValue {
+export function useWorkspace(): WorkspaceContextValue {
   const value = useContext(WorkspaceContext);
   if (!value) throw new Error("useWorkspace must be used inside <WorkspaceProvider>");
   return value;

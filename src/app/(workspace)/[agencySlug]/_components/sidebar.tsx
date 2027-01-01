@@ -35,9 +35,10 @@ import { projectColor } from "@/lib/project-color";
 import { repositoryEntries, selectedRepository } from "@/lib/repository-view";
 import { parseTaskFilters } from "@/lib/task-filters";
 import { cn } from "@/lib/utils";
+import type { WorkspaceProject } from "@/lib/workspace-value";
 import { AgencySwitcher } from "./agency-switcher";
 import { CreateProjectDialog } from "./create-project-dialog";
-import { useWorkspace, type WorkspaceProject } from "./workspace-provider";
+import { useWorkspace } from "./workspace-provider";
 
 function NavLink({
   href,

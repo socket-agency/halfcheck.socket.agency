@@ -22,7 +22,6 @@ import { allTasksApi } from "@/lib/api-paths";
 import { formatDueDate, formatRelativeTime, isOverdue } from "@/lib/dates";
 import type { Person } from "@/lib/data/members";
 import { projectColor } from "@/lib/project-color";
-import type { RepositoryEntry } from "@/lib/repository-view";
 import { statusColors, statusLabels } from "@/lib/task-config";
 import {
   applyTaskFilters,
@@ -33,19 +32,12 @@ import {
 import { useUrlFilters } from "@/hooks/use-url-filters";
 import type { Task } from "@/lib/types";
 import { cn } from "@/lib/utils";
-
-interface ProjectRef {
-  id: string;
-  name: string;
-  slug: string;
-  repositories: RepositoryEntry[];
-}
+import { useWorkspace } from "../../_components/workspace-provider";
 
 interface Props {
   agencySlug: string;
   initialTasks: Task[];
   people: { agencyTeam: Person[]; clients: Person[] };
-  projects: ProjectRef[];
 }
 
 const columnHelper = createColumnHelper<Task>();
@@ -53,7 +45,8 @@ const columnHelper = createColumnHelper<Task>();
 /** Column ids double as the URL `sort` values, so a header click is one URL change. */
 const SORTABLE: ReadonlySet<string> = new Set<TaskSortField>(["title", "priority", "dueDate", "updatedAt"]);
 
-export function AllTasksTable({ agencySlug, initialTasks, people, projects }: Props) {
+export function AllTasksTable({ agencySlug, initialTasks, people }: Props) {
+  const { projects } = useWorkspace();
   const { items: tasks, error, refresh, follow } = useFollowedList<Task>({
     url: allTasksApi(agencySlug),
     field: "tasks",

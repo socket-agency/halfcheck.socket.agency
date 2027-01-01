@@ -38,6 +38,7 @@ export const RESERVED_PROJECT_SLUGS = [
   "new",
   "projects",
   "conversations",
+  "workspace",
 ] as const;
 
 /** The item that has the slug now, or else the item that had it before. */

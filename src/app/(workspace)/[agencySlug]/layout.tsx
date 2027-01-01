@@ -6,9 +6,8 @@ import { getCurrentUser } from "@/lib/auth";
 import { setLastActiveAgency } from "@/lib/data/agencies";
 import { requestOwnProjectSlug } from "@/lib/own-project-request";
 import { isSidebarHidden, SIDEBAR_COOKIE } from "@/lib/sidebar-preference";
-import { withColors } from "@/lib/repository-view";
-import { getWorkspace } from "@/lib/workspace";
-import { WorkspaceProvider, type WorkspaceValue } from "./_components/workspace-provider";
+import { getWorkspace, workspaceValue } from "@/lib/workspace";
+import { WorkspaceProvider } from "./_components/workspace-provider";
 import { WorkspaceShell } from "./_components/workspace-shell";
 
 export default async function AgencyLayout({
@@ -32,30 +31,9 @@ export default async function AgencyLayout({
     after(() => setLastActiveAgency(user.id, ws.agency.id));
   }
 
-  const value: WorkspaceValue = {
-    agency: {
-      id: ws.agency.id,
-      name: ws.agency.name,
-      slug: ws.agency.slug,
-      allowClientApiKeys: ws.agency.allowClientApiKeys,
-    },
-    agencyRole: ws.agencyRole,
-    role: ws.role,
-    projects: ws.projects.map(({ id, name, slug, status, role, repositories }) => ({
-      id,
-      name,
-      slug,
-      status,
-      role,
-      repositories: withColors(repositories),
-    })),
-    ownProjectSlug,
-    agencies: ws.agencies.map(({ id, name, slug, agencyRole }) => ({ id, name, slug, agencyRole })),
-  };
-
   return (
     <UserProvider user={user}>
-      <WorkspaceProvider value={value}>
+      <WorkspaceProvider workspace={workspaceValue(ws)} ownProjectSlug={ownProjectSlug}>
         <WorkspaceShell initialSidebarHidden={isSidebarHidden(cookieStore.get(SIDEBAR_COOKIE)?.value)}>
           {children}
         </WorkspaceShell>

@@ -5,7 +5,6 @@ import { listTasks } from "@/lib/data/tasks";
 import { canViewDashboard, isAgencyStaff } from "@/lib/permissions";
 import { withVisibleReviews } from "@/lib/reviews";
 import { EMPTY_FILTERS } from "@/lib/task-filters";
-import { withColors } from "@/lib/repository-view";
 import { getWorkspace } from "@/lib/workspace";
 import { AccessDenied } from "../_components/access-denied";
 import { AllTasksTable } from "./_components/all-tasks-table";
@@ -33,12 +32,6 @@ export default async function AllTasksPage({ params }: { params: Promise<{ agenc
       agencySlug={ws.agency.slug}
       initialTasks={tasks.map((task) => withVisibleReviews(roleByProject.get(task.projectId) ?? ws.role, task))}
       people={people}
-      projects={ws.projects.map(({ id, name, slug, repositories }) => ({
-        id,
-        name,
-        slug,
-        repositories: withColors(repositories),
-      }))}
     />
   );
 }

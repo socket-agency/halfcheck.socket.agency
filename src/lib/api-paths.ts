@@ -13,6 +13,10 @@ export const allTasksApi = (agencySlug: string): string => `/api/${seg(agencySlu
 
 export const changesApi = (agencySlug: string): string => `/api/${seg(agencySlug)}/events`;
 
+export const workspaceApi = (agencySlug: string): string => `/api/${seg(agencySlug)}/workspace`;
+
+export const dashboardApi = (agencySlug: string): string => `/api/${seg(agencySlug)}/dashboard`;
+
 export const taskApi = (scope: ProjectScope, taskId: string): string =>
   `${projectApi(scope)}/tasks/${seg(taskId)}`;
 

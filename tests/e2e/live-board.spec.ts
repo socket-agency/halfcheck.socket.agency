@@ -252,3 +252,53 @@ test("an open task that is deleted elsewhere says so", async ({ ownerPage }) => 
   expect((await ownerPage.request.delete(`${TASKS_API}/${taskId}`)).ok()).toBe(true);
   await expect(dialog.getByRole("alert").filter({ hasText: "This task no longer exists." })).toBeVisible({ timeout: SEVERAL_FETCHES_MS });
 });
+
+const isAnswerOf = (page: Page, pathname: string) => () =>
+  page.waitForResponse((response) => new URL(response.url()).pathname === pathname);
+
+async function createProjectElsewhere(page: Page): Promise<string> {
+  const name = `Made elsewhere ${stamp()}`;
+  const made = await page.request.post("/api/acme/projects", { data: { name, slug: `made-${stamp()}` } });
+  expect(made.ok()).toBe(true);
+  return name;
+}
+
+test("a change made elsewhere is pushed to the dashboard", async ({ ownerPage }) => {
+  await openAndUpToDate(ownerPage, "/acme", isAnswerOf(ownerPage, "/api/acme/dashboard"));
+  const openTasks = ownerPage.getByText("Open tasks", { exact: true }).locator("..").getByText(/^\d+$/);
+  const before = Number(await openTasks.innerText());
+  await createElsewhere(ownerPage, `Counted from elsewhere ${stamp()}`);
+  await expect(openTasks).toHaveText(String(before + 1), { timeout: PUSHED_WITHIN_MS + 1000 });
+});
+
+test("a project made elsewhere is pushed to the sidebar, and a half-typed project stays", async ({ ownerPage }) => {
+  await openAndUpToDate(ownerPage, "/acme", isAnswerOf(ownerPage, "/api/acme/workspace"));
+  await ownerPage.getByRole("main").getByRole("button", { name: "New project" }).click();
+  const projectName = ownerPage.getByRole("dialog").getByLabel("Name");
+  await projectName.fill("Half-typed");
+  const name = await createProjectElsewhere(ownerPage);
+  await expect(ownerPage.getByRole("complementary", { includeHidden: true }).getByText(name)).toBeVisible({ timeout: PUSHED_WITHIN_MS + 2000 });
+  await expect(projectName).toHaveValue("Half-typed");
+  await expect(projectName).toBeFocused();
+});
+
+test("new names made elsewhere are pushed to the board and to the list of all tasks", async ({ ownerPage }) => {
+  const slug = `named-${stamp()}`;
+  const { project } = await (await ownerPage.request.post("/api/acme/projects", { data: { name: `Old project ${slug}`, slug } })).json();
+  const repositories = `/api/acme/${slug}/repositories`;
+  const { repository } = await (await ownerPage.request.post(repositories, { data: { name: "Old repository" } })).json();
+  const title = `Labelled ${stamp()}`;
+  const made = await ownerPage.request.post(`/api/acme/${slug}/tasks`, { data: { title, repositoryId: repository.id } });
+  expect(made.ok()).toBe(true);
+
+  await ownerPage.goto(`/acme/${slug}`);
+  await expect(cardIn(ownerPage, "Backlog", title)).toContainText("Old repository");
+  expect((await ownerPage.request.patch(`${repositories}/${repository.id}`, { data: { name: "New repository" } })).ok()).toBe(true);
+  await expect(cardIn(ownerPage, "Backlog", title)).toContainText("New repository", { timeout: PUSHED_WITHIN_MS + 2000 });
+
+  await ownerPage.goto("/acme/all-tasks");
+  const row = ownerPage.getByRole("row").filter({ hasText: title });
+  await expect(row).toContainText(project.name);
+  expect((await ownerPage.request.patch(`/api/acme/projects/${slug}`, { data: { name: `New project ${slug}` } })).ok()).toBe(true);
+  await expect(row).toContainText(`New project ${slug}`, { timeout: PUSHED_WITHIN_MS + 2000 });
+});
