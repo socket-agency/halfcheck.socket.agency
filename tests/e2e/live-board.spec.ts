@@ -177,3 +177,43 @@ test("an open task that is deleted elsewhere says so", async ({ ownerPage }) => 
   expect((await ownerPage.request.delete(`${TASKS_API}/${taskId}`)).ok()).toBe(true);
   await expect(dialog.getByRole("alert").filter({ hasText: "This task no longer exists." })).toBeVisible({ timeout: SEVERAL_FETCHES_MS });
 });
+
+const returnToTab = (page: Page) => page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+
+test("the dashboard is up to date when the person comes back to the tab", async ({ ownerPage }) => {
+  await ownerPage.goto("/acme");
+  const openTasks = ownerPage.getByText("Open tasks", { exact: true }).locator("..").getByText(/^\d+$/);
+  const before = Number(await openTasks.innerText());
+  await createElsewhere(ownerPage, `Counted from elsewhere ${stamp()}`);
+  await returnToTab(ownerPage);
+  await expect(openTasks).toHaveText(String(before + 1));
+});
+
+test("coming back to the tab updates the sidebar and keeps a half-typed new task on the board", async ({ ownerPage }) => {
+  await ownerPage.goto(BOARD);
+  await ownerPage.getByRole("button", { name: "New task" }).click();
+  const quickAdd = ownerPage.getByLabel("Task title");
+  await quickAdd.fill("Half-typed");
+  const project = `Made elsewhere ${stamp()}`;
+  const made = await ownerPage.request.post("/api/acme/projects", { data: { name: project, slug: `made-${stamp()}` } });
+  expect(made.ok()).toBe(true);
+  await returnToTab(ownerPage);
+  await expect(ownerPage.getByRole("complementary").getByText(project)).toBeVisible();
+  await expect(quickAdd).toHaveValue("Half-typed");
+  await expect(quickAdd).toBeFocused();
+});
+
+test("coming back to the tab keeps the open task and what is being typed in it", async ({ ownerPage }) => {
+  const title = `Typed before leaving ${stamp()}`;
+  await createElsewhere(ownerPage, title);
+  await ownerPage.goto(BOARD);
+  await ownerPage.getByRole("button", { name: new RegExp(`^${title}`) }).click();
+  const comment = ownerPage.getByRole("dialog").getByLabel("Comment", { exact: true });
+  await comment.fill("Half-written");
+
+  await ownerPage.evaluate(() => document.querySelector("textarea")?.setAttribute("data-same-element", ""));
+  await returnToTab(ownerPage);
+  await ownerPage.waitForTimeout(3000);
+  await expect(comment).toHaveValue("Half-written");
+  await expect(comment).toHaveAttribute("data-same-element", "");
+});
