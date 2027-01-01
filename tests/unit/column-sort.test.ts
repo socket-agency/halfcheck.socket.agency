@@ -12,6 +12,7 @@ const task = (title: string, over: Partial<FilterableTask>): FilterableTask => (
   team: "agency",
   assignedTo: null,
   repositoryId: null,
+  featureId: null,
   position: 0,
   dueDate: null,
   reviewsPassed: [],

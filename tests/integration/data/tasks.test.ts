@@ -15,7 +15,7 @@ import {
 } from "@/lib/data/tasks";
 import * as tasksData from "@/lib/data/tasks";
 import { EMPTY_FILTERS } from "@/lib/task-filters";
-import { createProject, createRepository, createTask, createWorkspace } from "../../helpers/factories";
+import { createFeature, createProject, createRepository, createTask, createWorkspace } from "../../helpers/factories";
 
 const eventsFor = async (taskId: string) =>
   db.select().from(taskEvents).where(eq(taskEvents.taskId, taskId)).orderBy(asc(taskEvents.createdAt));
@@ -89,6 +89,24 @@ describe("listTasks", () => {
     expect(await ids({ projectId: ws.project.id }, [api.id, "none"])).toEqual([inApi.id, general.id]);
     expect(await ids({ projectId: ws.project.id }, [ios.id])).toEqual([]);
     expect(await ids({ agencyId: ws.agency.id }, [api.id, ios.id])).toEqual([inApi.id, inIos.id]);
+  });
+
+  it("finds the tasks of the named features and the tasks without a feature, in a project and across an agency", async () => {
+    const ws = await createWorkspace();
+    const second = await createProject(ws.agency.id);
+    const login = await createFeature(ws.project.id);
+    const search = await createFeature(second.id);
+    const inLogin = await createTask(ws.project.id, { featureId: login.id });
+    const loose = await createTask(ws.project.id);
+    const inSearch = await createTask(second.id, { featureId: search.id });
+
+    const ids = async (scope: Parameters<typeof listTasks>[0], featureId: NonNullable<(typeof EMPTY_FILTERS)["featureId"]>) =>
+      (await listTasks(scope, { ...EMPTY_FILTERS, featureId })).map((t) => t.id);
+    expect(await ids({ projectId: ws.project.id }, [login.id])).toEqual([inLogin.id]);
+    expect(await ids({ projectId: ws.project.id }, ["none"])).toEqual([loose.id]);
+    expect(await ids({ projectId: ws.project.id }, [login.id, "none"])).toEqual([inLogin.id, loose.id]);
+    expect(await ids({ projectId: ws.project.id }, [search.id])).toEqual([]);
+    expect(await ids({ agencyId: ws.agency.id }, [login.id, search.id])).toEqual([inLogin.id, inSearch.id]);
   });
 
   it("sorts by the whitelisted fields with due dates nulls-last", async () => {
@@ -635,5 +653,66 @@ describe("the repository of a task", () => {
     await expect(createTasks(ws.project.id, [input, { ...input, repositoryId: foreign.id }], ws.owner.id, "agent")).rejects.toMatchObject({ code: "invalid" });
     await expect(updateTask(ws.project.id, task.id, { repositoryId: foreign.id }, ws.owner.id)).rejects.toMatchObject({ code: "invalid" });
     expect(await listTasks({ projectId: ws.project.id }, EMPTY_FILTERS)).toEqual([expect.objectContaining({ id: task.id, repositoryId: null })]);
+  });
+});
+
+describe("the feature of a task", () => {
+  const input = { title: "Fix login", status: "todo", priority: "medium" } as const;
+
+  it("is stored when the task is created, and is empty unless given", async () => {
+    const { project, owner } = await createWorkspace();
+    const login = await createFeature(project.id);
+    const [inLogin, loose] = await createTasks(project.id, [{ ...input, featureId: login.id }, input], owner.id, "person");
+    expect([inLogin.featureId, loose.featureId]).toEqual([login.id, null]);
+    expect((await eventsFor(inLogin.id))[0].newValue).toMatchObject({ featureId: login.id });
+  });
+
+  it("can be changed and cleared, and each change is logged", async () => {
+    const { project, owner } = await createWorkspace();
+    const login = await createFeature(project.id);
+    const search = await createFeature(project.id);
+    const task = await createTask(project.id, { featureId: login.id });
+
+    expect((await updateTask(project.id, task.id, { featureId: search.id }, owner.id))?.featureId).toBe(search.id);
+    expect((await updateTask(project.id, task.id, { title: "Renamed" }, owner.id))?.featureId).toBe(search.id);
+    expect((await updateTask(project.id, task.id, { featureId: null }, owner.id))?.featureId).toBeNull();
+
+    const changes = (await eventsFor(task.id)).filter((event) => event.type === "feature_changed");
+    expect(changes.map((event) => [event.oldValue, event.newValue])).toEqual([
+      [login.id, search.id],
+      [search.id, null],
+    ]);
+  });
+
+  it("must be a feature of the task's own project", async () => {
+    const ws = await createWorkspace();
+    const foreign = await createFeature((await createProject(ws.agency.id)).id);
+    const task = await createTask(ws.project.id);
+
+    await expect(createTaskData(ws.project.id, { ...input, featureId: foreign.id }, ws.owner.id, "person")).rejects.toMatchObject({ code: "invalid" });
+    await expect(createTasks(ws.project.id, [input, { ...input, featureId: foreign.id }], ws.owner.id, "agent")).rejects.toMatchObject({ code: "invalid" });
+    await expect(updateTask(ws.project.id, task.id, { featureId: foreign.id }, ws.owner.id)).rejects.toMatchObject({ code: "invalid" });
+    expect(await listTasks({ projectId: ws.project.id }, EMPTY_FILTERS)).toEqual([expect.objectContaining({ id: task.id, featureId: null })]);
+  });
+
+  it("cannot be set to a finished feature", async () => {
+    const { project, owner } = await createWorkspace();
+    const finished = await createFeature(project.id, { finishedAt: new Date() });
+    const task = await createTask(project.id);
+    const refusal = { code: "invalid", message: "That feature is finished; reopen it first" };
+
+    await expect(createTaskData(project.id, { ...input, featureId: finished.id }, owner.id, "person")).rejects.toMatchObject(refusal);
+    await expect(updateTask(project.id, task.id, { featureId: finished.id }, owner.id)).rejects.toMatchObject(refusal);
+    expect((await getTask(project.id, task.id))?.featureId).toBeNull();
+  });
+
+  it("stays when it is finished, and the task can still be edited, also when the edit repeats the feature", async () => {
+    const { project, owner } = await createWorkspace();
+    const finished = await createFeature(project.id, { finishedAt: new Date() });
+    const task = await createTask(project.id, { featureId: finished.id });
+
+    expect(await updateTask(project.id, task.id, { title: "Renamed" }, owner.id)).toMatchObject({ title: "Renamed", featureId: finished.id });
+    expect(await updateTask(project.id, task.id, { title: "Again", featureId: finished.id }, owner.id)).toMatchObject({ title: "Again", featureId: finished.id });
+    expect(await updateTask(project.id, task.id, { featureId: null }, owner.id)).toMatchObject({ featureId: null });
   });
 });

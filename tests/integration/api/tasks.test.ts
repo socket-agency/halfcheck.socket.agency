@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { taskEvents, tasks } from "@/db/schema";
 import { GET as listTasks, POST as createTask } from "@/app/api/[agencySlug]/[projectSlug]/tasks/route";
 import { DELETE as deleteTask, GET as getTask, PATCH as patchTask } from "@/app/api/[agencySlug]/[projectSlug]/tasks/[id]/route";
-import { createProject, createRepository, createTask as seedTask, createWorkspace } from "../../helpers/factories";
+import { createFeature, createProject, createRepository, createTask as seedTask, createWorkspace } from "../../helpers/factories";
 import { jsonRequest } from "../../helpers/request";
 import { cookieFor } from "../../helpers/session";
 
@@ -43,6 +43,45 @@ describe("the repository filter in the address", () => {
     const response = await listTasks(jsonRequest(`/x?repositoryId=${api.id},none`, { cookie: await cookieFor(ws.client) }), listParams(ws));
     const { tasks: listed } = await response.json();
     expect(listed.map((t: { id: string; repositoryId: string | null }) => [t.id, t.repositoryId])).toEqual([[inApi.id, api.id], [general.id, null]]);
+  });
+});
+
+describe("the feature filter in the address", () => {
+  it("lists the tasks of a feature together with the tasks without a feature, for a client too", async () => {
+    const ws = await createWorkspace();
+    const login = await createFeature(ws.project.id);
+    const inLogin = await seedTask(ws.project.id, { featureId: login.id });
+    const loose = await seedTask(ws.project.id);
+    await seedTask(ws.project.id, { featureId: (await createFeature(ws.project.id)).id });
+
+    const response = await listTasks(jsonRequest(`/x?featureId=${login.id},none`, { cookie: await cookieFor(ws.client) }), listParams(ws));
+    const { tasks: listed } = await response.json();
+    expect(listed.map((t: { id: string; featureId: string | null }) => [t.id, t.featureId])).toEqual([[inLogin.id, login.id], [loose.id, null]]);
+  });
+});
+
+describe("the feature of a task over the REST routes", () => {
+  it("is set by POST and PATCH, and refused when it is finished or of another project", async () => {
+    const ws = await createWorkspace();
+    const login = await createFeature(ws.project.id);
+    const finished = await createFeature(ws.project.id, { finishedAt: new Date() });
+    const foreign = await createFeature((await createProject(ws.agency.id)).id);
+    const cookie = await cookieFor(ws.owner);
+    const post = (featureId: string) => createTask(jsonRequest("/x", { method: "POST", cookie, body: { title: "x", featureId } }), listParams(ws));
+
+    const created = await post(login.id);
+    expect(created.status).toBe(201);
+    const { task } = await created.json();
+    expect(task).toMatchObject({ featureId: login.id });
+    const patch = (featureId: string | null) => patchTask(jsonRequest("/x", { method: "PATCH", cookie, body: { featureId } }), taskParams(ws, task.id));
+    expect((await (await patch(null)).json()).task).toMatchObject({ featureId: null });
+
+    for (const refused of [await post(finished.id), await patch(finished.id)]) {
+      expect(refused.status).toBe(400);
+      expect(await refused.json()).toMatchObject({ error: "That feature is finished; reopen it first" });
+    }
+    expect((await post(foreign.id)).status).toBe(400);
+    expect((await patch(foreign.id)).status).toBe(400);
   });
 });
 
@@ -144,6 +183,10 @@ describe("PATCH /api/[agencySlug]/[projectSlug]/tasks/[id]", () => {
     const moved = await patch(own.id, { repositoryId: repository.id });
     expect(moved.status).toBe(200);
     expect((await moved.json()).task).toMatchObject({ repositoryId: repository.id });
+    const feature = await createFeature(ws.project.id);
+    const grouped = await patch(own.id, { featureId: feature.id });
+    expect(grouped.status).toBe(200);
+    expect((await grouped.json()).task).toMatchObject({ featureId: feature.id });
     expect((await patch(own.id, { status: "todo" })).status).toBe(403);
     expect((await patch(theirs.id, { title: "Nope" })).status).toBe(403);
     await db.update(tasks).set({ status: "todo" }).where(eq(tasks.id, own.id));

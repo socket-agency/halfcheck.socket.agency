@@ -15,12 +15,13 @@ import {
   type TaskStatus,
 } from "@/db/schema";
 import type { PlacedCreateTaskInput, MoveTaskInput, ReviewsInput, TaskFilters, UpdateTaskInput } from "@/lib/schemas/task";
-import { NO_REPOSITORY, UNASSIGNED } from "@/lib/schemas/task";
+import { NO_FEATURE, NO_REPOSITORY, UNASSIGNED } from "@/lib/schemas/task";
 import { REVIEW_STATUS, reviewsSetBy, type ReviewSetter } from "@/lib/reviews";
 import { logTaskChanges, logTaskEvent } from "@/lib/task-events";
 import { resolveProjectAccess } from "./access";
 import { announceChange, announceProject } from "./announce";
 import { DataError } from "./errors";
+import { assertProjectFeature } from "./features";
 import { assertProjectRepository } from "./repositories";
 import { agencyIdOfProject, deriveTeam, teamOf } from "./shared";
 
@@ -48,7 +49,7 @@ export function scopeCondition(scope: TaskScope): SQL {
 }
 
 function hasIdOrIsEmpty(
-  column: typeof tasks.assignedTo | typeof tasks.repositoryId,
+  column: typeof tasks.assignedTo | typeof tasks.repositoryId | typeof tasks.featureId,
   values: readonly string[],
   emptyValue: string,
 ): SQL {
@@ -69,6 +70,7 @@ function filterConditions(scope: TaskScope, filters: TaskFilters): SQL[] {
   }
   if (filters.assignedTo?.length) conditions.push(hasIdOrIsEmpty(tasks.assignedTo, filters.assignedTo, UNASSIGNED));
   if (filters.repositoryId?.length) conditions.push(hasIdOrIsEmpty(tasks.repositoryId, filters.repositoryId, NO_REPOSITORY));
+  if (filters.featureId?.length) conditions.push(hasIdOrIsEmpty(tasks.featureId, filters.featureId, NO_FEATURE));
   if (filters.reviewOwed?.length) {
     const named = sql.join(
       filters.reviewOwed.map((kind) => sql`${kind}`),
@@ -253,6 +255,7 @@ async function insertTask(
   await assertProjectPerson(agencyId, projectId, input.assignedTo, tx);
   await assertProjectPerson(agencyId, projectId, input.reviewerId, tx);
   await assertProjectRepository(projectId, input.repositoryId, tx);
+  await assertProjectFeature(projectId, input.featureId, tx);
   const team = input.team ?? (await deriveTeam(agencyId, projectId, input.assignedTo, tx));
   const [task] = await tx
     .insert(tasks)
@@ -267,6 +270,7 @@ async function insertTask(
       team,
       dueDate: input.dueDate ?? null,
       repositoryId: input.repositoryId ?? null,
+      featureId: input.featureId ?? null,
       position: await (input.place === "bottom" ? bottomPosition : topPosition)(projectId, input.status, tx),
       createdBy: actorId,
       createdVia,
@@ -287,6 +291,7 @@ async function insertTask(
         team: task.team,
         dueDate: task.dueDate,
         repositoryId: task.repositoryId,
+        featureId: task.featureId,
       },
     },
     tx,
@@ -332,6 +337,7 @@ export async function updateTask(
     const reviewsPassed = reviewsAfter(existing, status, input.reviews, options.reviewsBy);
     delete (updates as { reviews?: ReviewsInput }).reviews;
     if (input.repositoryId !== existing.repositoryId) await assertProjectRepository(projectId, input.repositoryId, tx);
+    if (input.featureId !== existing.featureId) await assertProjectFeature(projectId, input.featureId, tx);
     if (input.assignedTo !== undefined || input.reviewerId !== undefined) {
       const agencyId = (await agencyIdOfProject(projectId, tx))!;
       await assertProjectPerson(agencyId, projectId, input.assignedTo, tx);

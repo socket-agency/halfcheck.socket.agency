@@ -63,6 +63,12 @@ describe("createTaskSchema", () => {
     expect(createTaskSchema.parse({ title: "t", team: "client" }).team).toBe("client");
   });
 
+  it("takes the id of a feature, or null for none", () => {
+    expect(createTaskSchema.parse({ title: "t", featureId: UUID }).featureId).toBe(UUID);
+    expect(createTaskSchema.parse({ title: "t", featureId: null }).featureId).toBeNull();
+    expect(createTaskSchema.safeParse({ title: "t", featureId: "login" }).success).toBe(false);
+  });
+
   it("drops unknown fields such as position", () => {
     expect(createTaskSchema.parse({ title: "t", position: 5 })).not.toHaveProperty("position");
   });
@@ -73,6 +79,12 @@ describe("updateTaskSchema", () => {
     expect(updateTaskSchema.parse({ repositoryId: UUID })).toEqual({ repositoryId: UUID });
     expect(updateTaskSchema.parse({ repositoryId: null })).toEqual({ repositoryId: null });
     expect(updateTaskSchema.safeParse({ repositoryId: "api" }).success).toBe(false);
+  });
+
+  it("takes the id of a feature, or null to clear it", () => {
+    expect(updateTaskSchema.parse({ featureId: UUID })).toEqual({ featureId: UUID });
+    expect(updateTaskSchema.parse({ featureId: null })).toEqual({ featureId: null });
+    expect(updateTaskSchema.safeParse({ featureId: "login" }).success).toBe(false);
   });
 
   it("takes one line of at most 200 characters on why a task is not live yet", () => {

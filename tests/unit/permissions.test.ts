@@ -183,6 +183,7 @@ describe("filterClientUpdates", () => {
       "title",
       "description",
       "repositoryId",
+      "featureId",
       "priority",
       "assignedTo",
       "reviewerId",

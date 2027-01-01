@@ -19,6 +19,9 @@ const P2 = "20000000-0000-4000-a000-000000000002";
 const R1 = "30000000-0000-4000-a000-000000000001";
 const R2 = "30000000-0000-4000-a000-000000000002";
 
+const F1 = "40000000-0000-4000-a000-000000000001";
+const F2 = "40000000-0000-4000-a000-000000000002";
+
 type TestTask = FilterableTask & { id: string };
 
 const task = (overrides: Partial<TestTask> & { id: string }): TestTask => ({
@@ -30,6 +33,7 @@ const task = (overrides: Partial<TestTask> & { id: string }): TestTask => ({
   team: "agency",
   assignedTo: null,
   repositoryId: null,
+  featureId: null,
   position: 1000,
   dueDate: null,
   reviewsPassed: [],
@@ -108,6 +112,14 @@ describe("serializeTaskFilters", () => {
     expect(parseTaskFilters(new URLSearchParams("repositoryId=api&status=todo"))).toEqual({ ...EMPTY_FILTERS, status: ["todo"] });
   });
 
+  it("carries features and the tasks without a feature through the address", () => {
+    const filters = parseTaskFilters(new URLSearchParams(`featureId=${F1},none`));
+    expect(filters).toEqual({ ...EMPTY_FILTERS, featureId: [F1, taskFilters.NO_FEATURE] });
+    expect(parseTaskFilters(serializeTaskFilters(filters))).toEqual(filters);
+    expect(hasActiveFilters(filters)).toBe(true);
+    expect(parseTaskFilters(new URLSearchParams("featureId=login&status=todo"))).toEqual({ ...EMPTY_FILTERS, status: ["todo"] });
+  });
+
   it("serializes the defaults to an empty query", () => {
     expect(serializeTaskFilters(EMPTY_FILTERS).toString()).toBe("");
     expect(serializeTaskFilters({ ...EMPTY_FILTERS, status: [] }).toString()).toBe("");
@@ -168,6 +180,19 @@ describe("applyTaskFilters", () => {
     expect(ids([R1])).toEqual(["api"]);
     expect(ids(["none"])).toEqual(["general"]);
     expect(ids([R2, "none"])).toEqual(["ios", "general"]);
+  });
+
+  it("filters by feature, with none meaning a task without a feature", () => {
+    const inFeatures = [
+      task({ id: "login", featureId: F1 }),
+      task({ id: "search", featureId: F2 }),
+      task({ id: "loose" }),
+    ];
+    const ids = (featureId: TaskFilters["featureId"]) =>
+      applyTaskFilters(inFeatures, { ...EMPTY_FILTERS, featureId }).map((t) => t.id);
+    expect(ids([F1])).toEqual(["login"]);
+    expect(ids(["none"])).toEqual(["loose"]);
+    expect(ids([F2, "none"])).toEqual(["search", "loose"]);
   });
 
   it("treats overdue as due before today and not done", () => {

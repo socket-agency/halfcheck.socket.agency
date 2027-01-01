@@ -32,6 +32,10 @@ const repositoryIdSchema = uuidSchema
   .nullish()
   .describe("The id of the project's git repository that the task is about; null for a task that is about no single repository");
 
+const featureIdSchema = uuidSchema
+  .nullish()
+  .describe("The id of the project's feature that the task belongs to, a named group of tasks across repositories; null for a task without a feature. A finished feature is refused");
+
 /** Fields a task accepts from any caller (REST, AI tools, MCP). Position is server-owned. */
 export const createTaskSchema = z.object({
   title: taskTitleSchema,
@@ -44,6 +48,7 @@ export const createTaskSchema = z.object({
   team: z.enum(taskTeams).optional(),
   dueDate: dateOnlySchema.nullish(),
   repositoryId: repositoryIdSchema,
+  featureId: featureIdSchema,
 });
 export type CreateTaskInput = z.infer<typeof createTaskSchema>;
 
@@ -60,6 +65,7 @@ export const updateTaskSchema = z.object({
   team: z.enum(taskTeams).optional(),
   dueDate: dateOnlySchema.nullish(),
   repositoryId: repositoryIdSchema,
+  featureId: featureIdSchema,
   deployNote: deployNoteSchema,
   reviews: reviewsSchema,
 });
@@ -93,6 +99,10 @@ export const NO_REPOSITORY = "none";
 
 export const repositoryFilterSchema = z.union([uuidSchema, z.literal(NO_REPOSITORY)]);
 
+export const NO_FEATURE = "none";
+
+export const featureFilterSchema = z.union([uuidSchema, z.literal(NO_FEATURE)]);
+
 /** Query-string friendly filters shared by the board, All Tasks and the AI tools. */
 export const taskFiltersSchema = z.object({
   status: csvList(z.enum(taskStatuses)),
@@ -101,6 +111,7 @@ export const taskFiltersSchema = z.object({
   assignedTo: csvList(assigneeFilterSchema),
   projectId: csvList(uuidSchema),
   repositoryId: csvList(repositoryFilterSchema),
+  featureId: csvList(featureFilterSchema),
   reviewOwed: csvList(z.enum(reviewKinds)),
   overdue: flagSchema,
   search: optionalText(200),

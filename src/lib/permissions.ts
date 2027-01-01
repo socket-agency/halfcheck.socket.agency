@@ -77,6 +77,7 @@ export const CLIENT_EDITABLE_FIELDS = [
   "title",
   "description",
   "repositoryId",
+  "featureId",
   "priority",
   "assignedTo",
   "reviewerId",
