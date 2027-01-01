@@ -10,6 +10,7 @@ export const envSchema = z.object({
   NEXT_PUBLIC_APP_URL: z.string().url().optional(),
   RESEND_API_KEY: z.string().optional(),
   MAIL_FROM: z.string().optional(),
+  CHANGE_FEED: z.literal("memory").optional(),
 });
 
 /**

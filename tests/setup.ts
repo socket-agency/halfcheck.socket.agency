@@ -37,6 +37,12 @@ vi.mock("@/lib/rate-limit", () => {
   };
 });
 
+vi.mock("@/lib/change-feed", async () => {
+  const { createMemoryFeed } = await import("@/lib/change-feed/memory");
+  const feed = createMemoryFeed();
+  return { changeFeed: { publish: vi.fn(feed.publish), subscribe: vi.fn(feed.subscribe) } };
+});
+
 vi.mock("@/lib/mail", () => ({
   isMailConfigured: vi.fn(() => false),
   sendMail: vi.fn(async () => undefined),

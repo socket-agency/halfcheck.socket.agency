@@ -2,6 +2,7 @@ import { asc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { comments, users, type TaskTeam } from "@/db/schema";
 import { logTaskEvent } from "@/lib/task-events";
+import { announceTask } from "./announce";
 import { teamLookupForTask } from "./shared";
 
 export interface CommentWithAuthor {
@@ -43,6 +44,7 @@ export async function addComment(taskId: string, authorId: string, body: string)
     await logTaskEvent({ taskId, actorId: authorId, type: "comment_added", metadata: { commentId: row.id } }, tx);
     return row;
   });
+  announceTask(taskId);
 
   const [author] = await db.select({ name: users.name }).from(users).where(eq(users.id, authorId)).limit(1);
   const teamOf = await teamLookupForTask(taskId);

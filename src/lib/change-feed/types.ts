@@ -1,0 +1,9 @@
+export interface Change {
+  projectId: string | null;
+  userId: string | null;
+}
+
+export interface ChangeFeed {
+  publish(agencyId: string, change: Change): Promise<void>;
+  subscribe(agencyId: string, onChange: (change: Change) => void): Promise<() => void>;
+}

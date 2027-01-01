@@ -5,6 +5,7 @@ import { attachments, type Attachment } from "@/db/schema";
 import { isVercelBlobUrl } from "@/lib/attachments";
 import { isUniqueViolation } from "@/lib/http";
 import { logTaskEvent } from "@/lib/task-events";
+import { announceTask } from "./announce";
 import { DataError } from "./errors";
 
 export interface BlobDescriptor {
@@ -22,7 +23,7 @@ export async function registerAttachment(
   blob: BlobDescriptor,
 ): Promise<Attachment> {
   try {
-    return await db.transaction(async (tx) => {
+    const registered = await db.transaction(async (tx) => {
       const [attachment] = await tx.insert(attachments).values({ taskId, uploadedBy, ...blob }).returning();
       await logTaskEvent(
         {
@@ -35,6 +36,8 @@ export async function registerAttachment(
       );
       return attachment;
     });
+    announceTask(taskId);
+    return registered;
   } catch (err) {
     if (isUniqueViolation(err)) throw new DataError("conflict", "This file is already attached to a task");
     throw err;
@@ -84,6 +87,7 @@ export async function removeAttachment(
     return attachment;
   });
   if (!removed) return null;
+  announceTask(taskId);
 
   await del(removed.url).catch((err: unknown) => {
     console.error(`Failed to delete blob ${removed.url}`, err);

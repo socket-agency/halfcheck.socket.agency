@@ -6,6 +6,7 @@ describe("env schema", () => {
     expect(Object.keys(envSchema.shape).sort()).toEqual([
       "ANTHROPIC_API_KEY",
       "BLOB_READ_WRITE_TOKEN",
+      "CHANGE_FEED",
       "DATABASE_URL",
       "JWT_SECRET",
       "MAIL_FROM",

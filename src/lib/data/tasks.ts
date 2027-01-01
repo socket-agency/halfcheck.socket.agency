@@ -19,6 +19,7 @@ import { NO_REPOSITORY, UNASSIGNED } from "@/lib/schemas/task";
 import { REVIEW_STATUS, reviewsSetBy, type ReviewSetter } from "@/lib/reviews";
 import { logTaskChanges, logTaskEvent } from "@/lib/task-events";
 import { resolveProjectAccess } from "./access";
+import { announceChange, announceProject } from "./announce";
 import { DataError } from "./errors";
 import { assertProjectRepository } from "./repositories";
 import { agencyIdOfProject, deriveTeam, teamOf } from "./shared";
@@ -227,15 +228,17 @@ export async function createTasks(
   const agencyId = await agencyIdOfProject(projectId);
   if (!agencyId) throw new DataError("not_found", "Project not found");
 
-  return db.transaction(async (tx) => {
+  const created = await db.transaction(async (tx) => {
     const startedAt = Date.now();
     const lastFirst = inputs.map((input, index) => ({ input, createdAt: new Date(startedAt + index) })).reverse();
-    const created: Task[] = [];
+    const inserted: Task[] = [];
     for (const { input, createdAt } of lastFirst) {
-      created.push(await insertTask(agencyId, projectId, input, actorId, createdVia, createdAt, tx));
+      inserted.push(await insertTask(agencyId, projectId, input, actorId, createdVia, createdAt, tx));
     }
-    return created.reverse();
+    return inserted.reverse();
   });
+  announceChange({ agencyId, projectId });
+  return created;
 }
 
 async function insertTask(
@@ -305,7 +308,7 @@ export async function updateTask(
   actorId: string,
   options: UpdateTaskOptions = {},
 ): Promise<Task | null> {
-  return db.transaction(async (tx) => {
+  const updated = await db.transaction(async (tx) => {
     await lockTask(taskId, tx);
     const existing = await getTask(projectId, taskId, tx);
     if (!existing) return null;
@@ -347,6 +350,8 @@ export async function updateTask(
     await logReviewChanges(existing, input.reviews, reviewsPassed, actorId, options.reviewsBy, tx);
     return task;
   });
+  if (updated) announceProject(projectId);
+  return updated;
 }
 
 /** Soft-deletes the task, drops its attachment rows and logs it; blobs are removed best-effort. */
@@ -369,6 +374,7 @@ export async function deleteTask(projectId: string, taskId: string, actorId: str
     return { task, urls: blobs.map((b) => b.url) };
   });
   if (!result) return null;
+  announceProject(projectId);
 
   if (result.urls.length > 0) {
     await del(result.urls).catch((err: unknown) => {
@@ -398,7 +404,7 @@ export async function moveTask(
   actorId: string,
   options: Pick<UpdateTaskOptions, "reviewsBy"> = {},
 ): Promise<{ task: Task; column: Task[] } | null> {
-  return db.transaction(async (tx) => {
+  const moved = await db.transaction(async (tx) => {
     await lockTask(taskId, tx);
     const existing = await getTask(projectId, taskId, tx);
     if (!existing) return null;
@@ -453,6 +459,8 @@ export async function moveTask(
     await logReviewChanges(existing, target.reviews, reviewsPassed, actorId, options.reviewsBy, tx);
     return { task, column: await columnOf(projectId, target.status, tx) };
   });
+  if (moved) announceProject(projectId);
+  return moved;
 }
 
 /** A live task by id, provided it sits in one of the given projects (the caller's reach). */

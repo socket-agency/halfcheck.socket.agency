@@ -5,6 +5,7 @@ import { attachments, projectFormerSlugs, projectMembers, projects, tasks, type 
 import { isUniqueViolation } from "@/lib/http";
 import { effectiveRole, isAgencyStaff, type EffectiveRole } from "@/lib/permissions";
 import type { CreateProjectInput, UpdateProjectInput } from "@/lib/schemas/project";
+import { announceChange } from "./announce";
 import { DataError } from "./errors";
 import { agencyRoleOf, definedEntries, lockAgency } from "./shared";
 
@@ -76,7 +77,7 @@ export async function createProject(
   creatorId: string,
 ): Promise<Project> {
   try {
-    return await db.transaction(async (tx) => {
+    const created = await db.transaction(async (tx) => {
       await lockAgencySlugs(tx, agencyId);
       const [reserved] = await tx
         .select({ id: projectFormerSlugs.id })
@@ -91,6 +92,8 @@ export async function createProject(
       await tx.insert(projectMembers).values({ projectId: project.id, userId: creatorId, role: "manager" });
       return project;
     });
+    announceChange({ agencyId, projectId: created.id, userId: creatorId });
+    return created;
   } catch (err) {
     if (isUniqueViolation(err)) throw slugUnavailable(input.slug);
     throw err;
@@ -105,7 +108,7 @@ export async function updateProject(projectId: string, input: UpdateProjectInput
   const { slug, ...fields } = input;
   const changes = definedEntries(fields);
   try {
-    return await db.transaction(async (tx) => {
+    const updated = await db.transaction(async (tx) => {
       if (slug !== undefined) {
         const [owner] = await tx.select({ agencyId: projects.agencyId }).from(projects).where(eq(projects.id, projectId)).limit(1);
         if (!owner) return null;
@@ -134,6 +137,8 @@ export async function updateProject(projectId: string, input: UpdateProjectInput
         .returning();
       return project ?? null;
     });
+    if (updated) announceChange({ agencyId: updated.agencyId, projectId });
+    return updated;
   } catch (err) {
     if (slug !== undefined && isUniqueViolation(err)) throw slugUnavailable(slug);
     throw err;
@@ -148,8 +153,9 @@ export async function deleteProject(projectId: string): Promise<boolean> {
     .from(attachments)
     .where(inArray(attachments.taskId, taskIds));
 
-  const [deleted] = await db.delete(projects).where(eq(projects.id, projectId)).returning({ id: projects.id });
+  const [deleted] = await db.delete(projects).where(eq(projects.id, projectId)).returning({ agencyId: projects.agencyId });
   if (!deleted) return false;
+  announceChange({ agencyId: deleted.agencyId, projectId });
 
   if (blobs.length > 0) {
     await del(blobs.map((b) => b.url)).catch(() => undefined);

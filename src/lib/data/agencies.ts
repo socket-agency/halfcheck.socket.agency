@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { agencies, agencyMembers, projectMembers, projects, users, type AgencyRole } from "@/db/schema";
 import { isUniqueViolation } from "@/lib/http";
 import type { CreateAgencyInput, UpdateAgencyInput } from "@/lib/schemas/agency";
+import { announceChange } from "./announce";
 import { DataError } from "./errors";
 import { agencyRoleOf, definedEntries, safeAgencyColumns, type SafeAgency } from "./shared";
 
@@ -61,6 +62,7 @@ export async function updateAgency(agencyId: string, input: UpdateAgencyInput): 
     .set(changes)
     .where(eq(agencies.id, agencyId))
     .returning(safeAgencyColumns);
+  if (agency) announceChange({ agencyId });
   return agency ?? null;
 }
 

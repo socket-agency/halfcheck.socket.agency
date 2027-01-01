@@ -4,6 +4,7 @@ import { notDeleted, repositories, tasks, type Repository } from "@/db/schema";
 import { normalizeRemote } from "@/lib/git-remote";
 import { isUniqueViolation, pgErrorConstraint } from "@/lib/http";
 import type { CreateRepositoryInput, UpdateRepositoryInput } from "@/lib/schemas/repository";
+import { announceProject } from "./announce";
 import { DataError } from "./errors";
 import { definedEntries } from "./shared";
 
@@ -62,39 +63,36 @@ export async function countTasksByRepository(projectId: string): Promise<Map<str
   return new Map(rows.flatMap((row) => (row.repositoryId === null ? [] : [[row.repositoryId, row.tasks] as const])));
 }
 
-async function lastPosition(projectId: string, executor: Executor): Promise<number> {
-  const [row] = await executor
+async function lastPosition(projectId: string): Promise<number> {
+  const [row] = await db
     .select({ max: sql<number>`coalesce(max(${repositories.position}), 0)`.mapWith(Number) })
     .from(repositories)
     .where(eq(repositories.projectId, projectId));
   return row.max;
 }
 
-export async function createRepository(
-  projectId: string,
-  input: CreateRepositoryInput,
-  executor: Executor = db,
-): Promise<Repository> {
+export async function createRepository(projectId: string, input: CreateRepositoryInput): Promise<Repository> {
   const remote = storedRemote(input.remote) ?? null;
-  const position = (await lastPosition(projectId, executor)) + 1;
-  return refusingDuplicates(async () => {
-    const [repository] = await executor
+  const position = (await lastPosition(projectId)) + 1;
+  const created = await refusingDuplicates(async () => {
+    const [repository] = await db
       .insert(repositories)
       .values({ projectId, name: input.name, remote, position })
       .returning();
     return repository;
   });
+  announceProject(projectId);
+  return created;
 }
 
 export async function updateRepository(
   projectId: string,
   repositoryId: string,
   input: UpdateRepositoryInput,
-  executor: Executor = db,
 ): Promise<Repository> {
   const changes = definedEntries({ name: input.name, remote: storedRemote(input.remote) });
-  return refusingDuplicates(async () => {
-    const [repository] = await executor
+  const updated = await refusingDuplicates(async () => {
+    const [repository] = await db
       .update(repositories)
       .set({ ...changes, updatedAt: new Date() })
       .where(inProject(projectId, repositoryId))
@@ -102,14 +100,17 @@ export async function updateRepository(
     if (!repository) throw notFound();
     return repository;
   });
+  announceProject(projectId);
+  return updated;
 }
 
-export async function deleteRepository(projectId: string, repositoryId: string, executor: Executor = db): Promise<void> {
-  const [deleted] = await executor
+export async function deleteRepository(projectId: string, repositoryId: string): Promise<void> {
+  const [deleted] = await db
     .delete(repositories)
     .where(inProject(projectId, repositoryId))
     .returning({ id: repositories.id });
   if (!deleted) throw notFound();
+  announceProject(projectId);
 }
 
 export async function assertProjectRepository(
