@@ -28,6 +28,7 @@ export function dragAnnouncements(tasks: readonly Announced[]) {
     onDragStart: ({ active }: Dragged) => `Picked up ${named(active.id)}.`,
     onDragOver: ({ active, over }: DraggedOver) => {
       const target = over ? place(over.id) : null;
+      if (target && over?.id === active.id) return `${named(active.id)} is at its own place in the column ${target.column}.`;
       if (!target) return `${named(active.id)} is over no column.`;
       return target.at
         ? `${named(active.id)} is over ${target.at} in the column ${target.column}.`
@@ -35,6 +36,7 @@ export function dragAnnouncements(tasks: readonly Announced[]) {
     },
     onDragEnd: ({ active, over }: DraggedOver) => {
       const target = over ? place(over.id) : null;
+      if (target && over?.id === active.id) return `${named(active.id)} was dropped at its own place and stays where it was.`;
       if (!target) return `${named(active.id)} was dropped outside the columns and stays where it was.`;
       return target.at
         ? `${named(active.id)} was dropped at ${target.at} in the column ${target.column}.`

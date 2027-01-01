@@ -21,6 +21,11 @@ describe("what a screen reader hears during a drag", () => {
     expect(announce.onDragOver({ active, over: { id: "9a1b" } })).toBe('"Fix the login form" is over "Write the docs" in the column In Progress.');
   });
 
+  it("does not name a task as being over itself", () => {
+    expect(announce.onDragOver({ active, over: { id: "3f2c" } })).toBe('"Fix the login form" is at its own place in the column To Do.');
+    expect(announce.onDragEnd({ active, over: { id: "3f2c" } })).toBe('"Fix the login form" was dropped at its own place and stays where it was.');
+  });
+
   it("says when the task is over no column", () => {
     expect(announce.onDragOver({ active, over: null })).toBe('"Fix the login form" is over no column.');
   });
