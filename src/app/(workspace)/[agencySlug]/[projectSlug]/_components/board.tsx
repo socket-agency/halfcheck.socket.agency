@@ -333,6 +333,7 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
             <BoardLanes
               lanes={lanes}
               collapsedLanes={collapsedLanes}
+              draggedLaneId={activeLaneId}
               onCollapse={setLaneCollapsed}
               renderHeader={(status) => <ColumnHeader {...headerOf(status)} />}
               renderCell={(status, lane) => (

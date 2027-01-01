@@ -47,21 +47,28 @@ async function openLanes(page: Page, address = BOARD) {
 }
 
 let taskIdsBefore: string[] = [];
+let repositoryIdsBefore: string[] = [];
 
 async function taskIds(page: Page): Promise<string[]> {
   const { tasks } = await (await page.request.get(`${API}/tasks`)).json();
   return tasks.map(({ id }: { id: string }) => id);
 }
 
+async function repositoryIds(page: Page): Promise<string[]> {
+  const { repositories } = await (await page.request.get(`${API}/repositories`)).json();
+  return repositories.map(({ id }: Repository) => id);
+}
+
 test.beforeEach(async ({ ownerPage }) => {
   taskIdsBefore = await taskIds(ownerPage);
+  repositoryIdsBefore = await repositoryIds(ownerPage);
 });
 
 test.afterEach(async ({ ownerPage }) => {
   const added = (await taskIds(ownerPage)).filter((id) => !taskIdsBefore.includes(id));
   for (const id of added) expect((await ownerPage.request.delete(`${API}/tasks/${id}`)).ok()).toBe(true);
-  const { repositories } = await (await ownerPage.request.get(`${API}/repositories`)).json();
-  for (const { id } of repositories) expect((await ownerPage.request.delete(`${API}/repositories/${id}`)).ok()).toBe(true);
+  const addedRepositories = (await repositoryIds(ownerPage)).filter((id) => !repositoryIdsBefore.includes(id));
+  for (const id of addedRepositories) expect((await ownerPage.request.delete(`${API}/repositories/${id}`)).ok()).toBe(true);
 });
 
 test("the switch appears with the first repository, and its choice stays after a reload without going into the address", async ({ ownerPage }) => {
@@ -294,7 +301,10 @@ test("a card that is dropped on another lane stays where it was", async ({ owner
   await ownerPage.mouse.move(from.x + 60, from.y + 30, { steps: 4 });
   await ownerPage.mouse.move(to.x + 40, to.y + 20, { steps: 20 });
   await expect(ownerPage.getByText(`"Staying ${suffix}" is outside its lane, ${api.name}.`)).toBeAttached();
+  await expect(lane(ownerPage, web.name)).toHaveClass(/opacity-40/);
+  await expect(lane(ownerPage, api.name)).not.toHaveClass(/opacity-40/);
   await ownerPage.mouse.up();
+  await expect(lane(ownerPage, web.name)).not.toHaveClass(/opacity-40/);
   await expect(ownerPage.getByText(`"Staying ${suffix}" was dropped outside its lane, ${api.name}, and stays where it was.`)).toBeAttached();
   await expect(cell(ownerPage, "To Do", api.name)).toContainText(`Staying ${suffix}`);
   expect(requests).toEqual([]);
@@ -314,6 +324,8 @@ test("the keyboard moves a card along its lane and never into the next lane", as
   await ownerPage.waitForTimeout(UNTIL_THE_DRAG_HEARS_KEYS_MS);
   await ownerPage.keyboard.press("ArrowDown");
   await ownerPage.waitForTimeout(300);
+  await expect(ownerPage.getByText(`"Typed ${suffix}" is at its own place in the column To Do of the lane ${api.name}.`)).toBeAttached();
+  await expect(ownerPage.getByText(`is over "Foreign ${suffix}"`)).toHaveCount(0);
   await ownerPage.keyboard.press("ArrowRight");
   await expect(ownerPage.getByText(`"Typed ${suffix}" is over the column In Progress of the lane ${api.name}.`)).toBeAttached();
   await ownerPage.keyboard.press("Space");

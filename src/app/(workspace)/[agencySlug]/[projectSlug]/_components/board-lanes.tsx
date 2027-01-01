@@ -58,12 +58,14 @@ function LaneHeader({
 export function BoardLanes({
   lanes,
   collapsedLanes,
+  draggedLaneId,
   onCollapse,
   renderHeader,
   renderCell,
 }: {
   lanes: Lane<Task>[];
   collapsedLanes: readonly string[];
+  draggedLaneId?: string;
   onCollapse: (laneId: string, collapsed: boolean) => void;
   renderHeader: (status: TaskStatus) => ReactNode;
   renderCell: (status: TaskStatus, lane: Lane<Task>) => ReactNode;
@@ -83,7 +85,14 @@ export function BoardLanes({
         const open = !collapsible || !collapsedLanes.includes(id);
         const cellsId = `lane-${id}-cells`;
         return (
-          <section key={id} aria-label={name} className="border-t border-border py-2 first-of-type:border-t-0 first-of-type:pt-0">
+          <section
+            key={id}
+            aria-label={name}
+            className={cn(
+              "border-t border-border py-2 transition-opacity first-of-type:border-t-0 first-of-type:pt-0 motion-reduce:transition-none",
+              draggedLaneId !== undefined && draggedLaneId !== id && "opacity-40",
+            )}
+          >
             <LaneHeader
               lane={lane}
               open={open}
