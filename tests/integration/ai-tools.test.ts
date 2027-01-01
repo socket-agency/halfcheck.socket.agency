@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ChatContext } from "@/lib/ai/context";
 import { getTools } from "@/lib/ai/tools";
 import type { EffectiveRole } from "@/lib/permissions";
-import { createTask, createWorkspace } from "../helpers/factories";
+import { createProject, createRepository, createTask, createWorkspace } from "../helpers/factories";
 
 type Workspace = Awaited<ReturnType<typeof createWorkspace>>;
 
@@ -100,5 +100,47 @@ describe("the assistant and who created a task", () => {
     expect(schema.safeParse({ assignedTo: "Jane" }).success).toBe(false);
     expect(schema.safeParse({ assignedTo: "none" }).success).toBe(true);
     expect(schema.safeParse({ assignedTo: ws.member.id }).success).toBe(true);
+  });
+});
+
+describe("the assistant and repositories", () => {
+  it("lists the repositories of the projects that the person sees, clients included", async () => {
+    const ws = await createWorkspace();
+    const api = await createRepository(ws.project.id, { name: "API", remote: "github.com/Org/api" });
+    await createRepository((await createProject(ws.agency.id)).id);
+    const tools = getTools(contextFor(ws, ws.client, "client"));
+    expect(await run(tools.listRepositories, {})).toEqual([
+      { id: api.id, name: "API", remote: "github.com/Org/api", project: ws.project.slug },
+    ]);
+    expect(await run(tools.listRepositories, { projectSlug: "nowhere" })).toEqual({ error: 'Project "nowhere" not found' });
+  });
+
+  it("lists only the repositories of the project that is open in the chat", async () => {
+    const ws = await createWorkspace();
+    const second = await createProject(ws.agency.id);
+    await createRepository(second.id);
+    const ctx = contextFor(ws, ws.owner, "owner");
+    const open = { ...ctx, project: ctx.projects[0], projects: [...ctx.projects, { ...second, role: "owner" as const, formerSlugs: [] }] };
+    expect(await run(getTools(open).listRepositories, {})).toEqual([]);
+  });
+
+  it("files a task under a repository, moves it out, and finds it by repository", async () => {
+    const ws = await createWorkspace();
+    const api = await createRepository(ws.project.id);
+    const tools = getTools(contextFor(ws, ws.owner, "owner"));
+    const { created } = (await run(tools.createTask, { title: "Fix login", repositoryId: api.id })) as { created: { id: string } };
+    expect(await run(tools.listTasks, { repositoryId: api.id })).toEqual([expect.objectContaining({ id: created.id, repositoryId: api.id })]);
+    expect(await run(tools.listTasks, { repositoryId: "none" })).toEqual([]);
+
+    await run(tools.updateTask, { taskId: created.id, repositoryId: null });
+    expect(await run(tools.listTasks, { repositoryId: "none" })).toEqual([expect.objectContaining({ id: created.id, repositoryId: null })]);
+  });
+
+  it("accepts only a repository id or 'none' as the repository filter", async () => {
+    const ws = await createWorkspace();
+    const { inputSchema } = getTools(contextFor(ws, ws.owner, "owner")).listTasks;
+    const schema = inputSchema as { safeParse: (input: unknown) => { success: boolean } };
+    expect(schema.safeParse({ repositoryId: "api" }).success).toBe(false);
+    expect(schema.safeParse({ repositoryId: "none" }).success).toBe(true);
   });
 });

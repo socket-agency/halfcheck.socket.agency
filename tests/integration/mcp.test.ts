@@ -10,7 +10,7 @@ import { removeProjectMember } from "@/lib/data/members";
 import { registerAttachment } from "@/lib/data/attachments";
 import { buildMcpContext } from "@/lib/mcp/context";
 import { createMcpServer } from "@/lib/mcp/server";
-import { addProjectMember, createProject, createTask as seedTask, createUser, createWorkspace } from "../helpers/factories";
+import { addProjectMember, createProject, createRepository, createTask as seedTask, createUser, createWorkspace } from "../helpers/factories";
 
 type Workspace = Awaited<ReturnType<typeof createWorkspace>>;
 
@@ -74,7 +74,7 @@ describe("MCP server", () => {
     const owner = await names(ws.owner);
     expect(owner).toEqual(
       [
-        "list_projects", "list_members", "list_tasks", "get_task", "create_task", "create_tasks", "update_task", "delete_task",
+        "list_projects", "list_members", "list_repositories", "list_tasks", "get_task", "create_task", "create_tasks", "update_task", "delete_task",
         "get_task_comments", "add_comment", "get_task_attachments", "add_attachment", "get_attachment_file", "get_board_summary",
       ].sort(),
     );
@@ -356,5 +356,63 @@ describe("MCP server", () => {
     expect(json(await owner.callTool({ name: "get_board_summary", arguments: { projectSlug: ws.project.slug } })).total).toBe(1);
     const client = await clientFor(ws, ws.client);
     expect(json(await client.callTool({ name: "get_board_summary", arguments: {} })).total).toBe(1);
+  });
+
+  it("lists the repositories of every project that the caller sees, or of one project", async () => {
+    const ws = await createWorkspace();
+    const second = await createProject(ws.agency.id);
+    const api = await createRepository(ws.project.id, { name: "API", remote: "github.com/Org/api" });
+    const ios = await createRepository(second.id, { name: "iOS", remote: null });
+    const apiRow = { id: api.id, name: "API", remote: "github.com/Org/api", project: ws.project.slug };
+    const iosRow = { id: ios.id, name: "iOS", remote: null, project: second.slug };
+    const repositoriesFor = async (user: Workspace["owner"], args = {}) =>
+      json(await (await clientFor(ws, user)).callTool({ name: "list_repositories", arguments: args }));
+
+    const all = await repositoriesFor(ws.owner);
+    expect(all).toHaveLength(2);
+    expect(all).toEqual(expect.arrayContaining([apiRow, iosRow]));
+    expect(await repositoriesFor(ws.owner, { projectSlug: second.slug })).toEqual([iosRow]);
+    expect(await repositoriesFor(ws.client)).toEqual([apiRow]);
+    expect(await repositoriesFor(ws.client, { projectSlug: second.slug })).toEqual({ error: `Project "${second.slug}" not found` });
+  });
+
+  it("files tasks under a repository, and finds them by it", async () => {
+    const ws = await createWorkspace();
+    const api = await createRepository(ws.project.id);
+    const client = await clientFor(ws, ws.owner);
+    const call = async (name: string, args: Record<string, unknown>) => json(await client.callTool({ name, arguments: args }));
+    const titles = async (repositoryId: string) => (await call("list_tasks", { repositoryId })).map((task: { title: string }) => task.title);
+
+    const { created } = await call("create_task", { title: "Single", repositoryId: api.id });
+    await call("create_tasks", { tasks: [{ title: "Batch", repositoryId: api.id }, { title: "General" }] });
+    expect(await titles(api.id)).toEqual(["Batch", "Single"]);
+    expect(await titles("none")).toEqual(["General"]);
+    expect(await call("get_task", { taskId: created.id })).toMatchObject({ repositoryId: api.id });
+    expect(await call("list_tasks", { search: "Single" })).toEqual([expect.objectContaining({ repositoryId: api.id })]);
+
+    await call("update_task", { taskId: created.id, repositoryId: null });
+    expect(await titles("none")).toEqual(["General", "Single"]);
+  });
+
+  it("refuses a repository of another project, and a repository filter that is neither an id nor 'none'", async () => {
+    const ws = await createWorkspace();
+    const foreign = await createRepository((await createProject(ws.agency.id)).id);
+    const client = await clientFor(ws, ws.owner);
+    const refused = await client.callTool({ name: "create_task", arguments: { title: "x", projectSlug: ws.project.slug, repositoryId: foreign.id } });
+    expect(refused.isError).toBe(true);
+    expect(json(refused)).toEqual({ error: "That repository is not part of this project" });
+    expect((await client.callTool({ name: "list_tasks", arguments: { repositoryId: "api" } })).isError).toBe(true);
+  });
+
+  it("tells an agent how to find the repository that it is working in", async () => {
+    const ws = await createWorkspace();
+    const client = await clientFor(ws, ws.owner);
+    const { tools } = await client.listTools();
+    for (const name of ["create_task", "create_tasks", "update_task"]) {
+      const description = tools.find((tool) => tool.name === name)?.description;
+      expect(description, name).toContain("list_repositories");
+      expect(description, name).toContain("git remote get-url origin");
+    }
+    expect(client.getInstructions()).toContain("list_repositories");
   });
 });

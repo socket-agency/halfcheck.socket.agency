@@ -34,7 +34,7 @@ const contextFor = (role: EffectiveRole, withProject = true): ChatContext => ({
 });
 
 const toolNames = (role: EffectiveRole) => Object.keys(getTools(contextFor(role))).sort();
-const READ = ["getBoardSummary", "getTask", "listMembers", "listProjects", "listTasks"];
+const READ = ["getBoardSummary", "getTask", "listMembers", "listProjects", "listRepositories", "listTasks"];
 
 describe("getTools", () => {
   it("gives owners, managers and members every tool", () => {

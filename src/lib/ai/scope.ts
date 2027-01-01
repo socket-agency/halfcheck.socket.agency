@@ -4,6 +4,7 @@
  */
 import type { Task } from "@/db/schema";
 import type { ProjectWithRole } from "@/lib/data/projects";
+import { listRepositories } from "@/lib/data/repositories";
 import { findTaskAcrossProjects, listTasks, type TaskScope } from "@/lib/data/tasks";
 import { isAgencyStaff } from "@/lib/permissions";
 import { REVIEW_STATUS, reviewsOwed, reviewsVisibleTo, seesTaskCreator, visibleReviewFilter, withVisibleReviews } from "@/lib/reviews";
@@ -53,6 +54,7 @@ export function summarizeTask(ctx: ChatContext, task: Task) {
     team: task.team,
     assignedTo: task.assignedTo,
     reviewerId: task.reviewerId,
+    repositoryId: task.repositoryId,
     dueDate: task.dueDate,
     createdVia: seesTaskCreator(roleOn(ctx, task.projectId)) ? task.createdVia : null,
     ...(task.status === REVIEW_STATUS ? { reviewsOwed: reviewsOwed(task).filter((kind) => visible.includes(kind)) } : {}),
@@ -75,6 +77,17 @@ export async function collectTasks(
       const { reviewOwed, matchesNothing } = visibleReviewFilter(role, parsed.reviewOwed);
       return matchesNothing ? [] : listTasks(scope, { ...parsed, reviewOwed }, { personFirst: seesTaskCreator(role) });
     }),
+  );
+  return lists.flat();
+}
+
+export async function collectRepositories(ctx: ChatContext, projectSlug: string | undefined) {
+  const named = projectSlug || ctx.project ? projectFor(ctx, projectSlug) : null;
+  if (isToolError(named)) return named;
+  const lists = await Promise.all(
+    (named ? [named] : ctx.projects).map(async (project) =>
+      (await listRepositories(project.id)).map(({ id, name, remote }) => ({ id, name, remote, project: project.slug })),
+    ),
   );
   return lists.flat();
 }

@@ -3,7 +3,7 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { put } from "@vercel/blob";
 import { z } from "zod";
 import { reviewKinds, taskPriorities, taskStatuses, taskTeams, type Task } from "@/db/schema";
-import { NOT_FOUND, collectTasks, isToolError, projectFor, reachableTask, roleOn, summarizeTask, visibleTask } from "@/lib/ai/scope";
+import { NOT_FOUND, collectRepositories, collectTasks, isToolError, projectFor, reachableTask, roleOn, summarizeTask, visibleTask } from "@/lib/ai/scope";
 import { ALLOWED_CONTENT_TYPES, attachmentBlobPath } from "@/lib/attachments";
 import { getAttachment, listAttachments, readStoredFile, registerAttachment } from "@/lib/data/attachments";
 import { addComment, listComments } from "@/lib/data/comments";
@@ -14,7 +14,7 @@ import { getBoardSummary } from "@/lib/data/summary";
 import { createTask, createTasks, deleteTask, updateTask } from "@/lib/data/tasks";
 import { allowedCreateStatus, canChangeStatus, canDeleteTask, canEditTask, filterClientUpdates, isAgencyStaff } from "@/lib/permissions";
 import { createCommentSchema } from "@/lib/schemas/comment";
-import { agentReviewsSchema, assigneeFilterSchema, createTaskSchema, taskSortFields, updateTaskSchema } from "@/lib/schemas/task";
+import { agentReviewsSchema, assigneeFilterSchema, createTaskSchema, repositoryFilterSchema, taskSortFields, updateTaskSchema } from "@/lib/schemas/task";
 import { PRODUCT_ID } from "@/lib/brand";
 import { defineTool } from "./define-tool";
 import type { McpContext } from "./context";
@@ -31,6 +31,9 @@ const reply = (data: unknown): CallToolResult => (isToolError(data) ? fail(data.
 
 const projectSlugField = z.string().optional().describe("Project slug; defaults to your only project");
 const taskIdField = z.string().uuid().describe("The task id");
+
+const FIND_YOUR_REPOSITORY =
+  "To set repositoryId, call list_repositories and match the `remote` against `git remote get-url origin` to find the repository that you are working in";
 
 const isImage = (contentType: string) => contentType.startsWith("image/");
 const isText = (contentType: string) => contentType.startsWith("text/");
@@ -52,13 +55,14 @@ function registerReadTools(server: McpServer, ctx: McpContext) {
   defineTool(
     server,
     "list_tasks",
-    "List tasks, optionally filtered by project, status, priority, team, assignee, overdue, an owed review or text. A task in \"In Review\" lists the reviews that it still owes (human, opus, fable) as reviewsOwed. createdVia says whether a person or an agent created the task (null when unknown); in a sort by priority a person's task comes before an agent's task of the same priority",
+    "List tasks, optionally filtered by project, status, priority, team, assignee, repository, overdue, an owed review or text. A task in \"In Review\" lists the reviews that it still owes (human, opus, fable) as reviewsOwed. createdVia says whether a person or an agent created the task (null when unknown); in a sort by priority a person's task comes before an agent's task of the same priority",
     {
       projectSlug: projectSlugField,
       status: z.enum(taskStatuses).optional(),
       priority: z.enum(taskPriorities).optional(),
       team: z.enum(taskTeams).optional(),
       assignedTo: assigneeFilterSchema.optional().describe("A user id, or 'none' for unassigned"),
+      repositoryId: repositoryFilterSchema.optional().describe("A repository id from list_repositories, or 'none' for tasks without a repository"),
       overdue: z.boolean().optional(),
       reviewOwed: z.enum(reviewKinds).optional().describe('Only tasks in "In Review" that still owe this review'),
       search: z.string().max(200).optional(),
@@ -69,6 +73,16 @@ function registerReadTools(server: McpServer, ctx: McpContext) {
       const found = await collectTasks(ctx, projectSlug, { ...filters, overdue: overdue ? "1" : undefined });
       return reply(isToolError(found) ? found : found.map((t: Task) => summarizeTask(ctx, t)));
     },
+  );
+
+  defineTool(
+    server,
+    "list_repositories",
+    "Git repositories of the projects you can see, each with its id, name, remote and project. " +
+      'The remote is stored as host/path, without the scheme, the user name and a trailing ".git" (github.com/org/repo); ' +
+      "it is null when nobody has set it. A task belongs to at most one repository; a task without a repository is shown under General",
+    { projectSlug: z.string().optional().describe("Project slug; defaults to every project you can see") },
+    async ({ projectSlug }) => reply(await collectRepositories(ctx, projectSlug)),
   );
 
   defineTool(server, "get_task", "Full details of a task, with comment and attachment counts", { taskId: taskIdField }, async ({ taskId }) => {
@@ -128,7 +142,7 @@ function registerContributionTools(server: McpServer, ctx: McpContext) {
   defineTool(
     server,
     "create_task",
-    ctx.role === "client" ? "Create a task; it goes to the Backlog for the agency to review" : "Create a task",
+    `${ctx.role === "client" ? "Create a task; it goes to the Backlog for the agency to review" : "Create a task"}. ${FIND_YOUR_REPOSITORY}`,
     { ...createTaskSchema.shape, projectSlug: projectSlugField },
     async ({ projectSlug, ...input }) => {
       const project = projectFor(ctx, projectSlug);
@@ -144,7 +158,8 @@ function registerContributionTools(server: McpServer, ctx: McpContext) {
     server,
     "create_tasks",
     `Create up to ${MAX_TASKS_IN_ONE_CALL} tasks in one project in one call. Either all of them are created or none. They appear in the order given, the first task on top of its column` +
-      (ctx.role === "client" ? "; they go to the Backlog for the agency to review" : ""),
+      (ctx.role === "client" ? "; they go to the Backlog for the agency to review" : "") +
+      `. ${FIND_YOUR_REPOSITORY}`,
     { projectSlug: projectSlugField, tasks: z.array(createTaskSchema).min(1).max(MAX_TASKS_IN_ONE_CALL) },
     async ({ projectSlug, tasks: inputs }) => {
       const project = projectFor(ctx, projectSlug);
@@ -200,7 +215,7 @@ function registerContributionTools(server: McpServer, ctx: McpContext) {
 }
 
 function registerWriteTools(server: McpServer, ctx: McpContext) {
-  defineTool(server, "update_task", "Update fields of a task", { taskId: taskIdField, ...updateTaskSchema.shape, reviews: agentReviewsSchema }, async ({ taskId, ...fields }) => {
+  defineTool(server, "update_task", `Update fields of a task. ${FIND_YOUR_REPOSITORY}`, { taskId: taskIdField, ...updateTaskSchema.shape, reviews: agentReviewsSchema }, async ({ taskId, ...fields }) => {
     const task = await reachableTask(ctx, taskId);
     if (!task) return fail(NOT_FOUND.error);
     const role = roleOn(ctx, task.projectId);
@@ -233,6 +248,7 @@ export function createMcpServer(ctx: McpContext): McpServer {
         `Task management for the agency "${ctx.agency.name}". ` +
         "Use list_projects to see projects and your role on each, list_tasks and get_task for tasks, " +
         "create_task for one new task and create_tasks for several at once, " +
+        "list_repositories for the git repositories of a project (set repositoryId on a task that is about one of them), " +
         "get_task_comments and get_task_attachments for related data, get_attachment_file to view an image inline. " +
         "Pass projectSlug when you belong to several projects.",
     },
