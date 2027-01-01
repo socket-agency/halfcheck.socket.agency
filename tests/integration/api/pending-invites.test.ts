@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { agencyMembers, invites, projectMembers } from "@/db/schema";
@@ -59,6 +59,35 @@ describe("listing pending invites", () => {
     expect(listed.map((row) => row.email)).toEqual(["live@x.test"]);
     expect(listed.map((row) => row.id)).not.toContain(orphaned.invite.id);
     expect(live.invite.id).toBe(listed[0].id);
+  });
+
+  it("leaves out an address that has an account by now, whether live or deactivated", async () => {
+    const ws = await createWorkspace();
+    await toAgency(ws, "waiting@x.test");
+    await toAgency(ws, "joined@x.test");
+    await toAgency(ws, "gone@x.test");
+    await createUser({ email: "joined@x.test" });
+    await createUser({ email: "gone@x.test", isDeleted: true });
+
+    const listed = await listPendingInvites({ agencyId: ws.agency.id, projectId: null });
+    expect(listed.map((row) => row.email)).toEqual(["waiting@x.test"]);
+  });
+
+  it("looks up each sender's right once, however many invites they sent", async () => {
+    const ws = await createWorkspace();
+    const place = { agencyId: ws.agency.id, projectId: null };
+    const select = vi.spyOn(db, "select");
+    const queriesToList = async () => {
+      select.mockClear();
+      await listPendingInvites(place);
+      return select.mock.calls.length;
+    };
+    await toAgency(ws, "anna@x.test");
+    const forOneInvite = await queriesToList();
+    await toAgency(ws, "bert@x.test");
+    await toAgency(ws, "cleo@x.test");
+    expect(await queriesToList()).toBe(forOneInvite);
+    select.mockRestore();
   });
 
   it("shows the expiry as a day and a month, the same on the server and in the browser", () => {

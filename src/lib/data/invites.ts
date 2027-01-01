@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { and, desc, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { db, type Executor } from "@/db";
 import {
   agencies,
@@ -152,6 +153,8 @@ export interface PendingInviteRow {
   expiresAt: Date;
 }
 
+const invitee = alias(users, "invitee");
+
 /** The links into one place that still work, newest first. */
 export async function listPendingInvites(place: InvitePlace): Promise<PendingInviteRow[]> {
   const rows = await db
@@ -167,9 +170,14 @@ export async function listPendingInvites(place: InvitePlace): Promise<PendingInv
     })
     .from(invites)
     .leftJoin(users, eq(invites.invitedBy, users.id))
-    .where(and(pendingIn(place), gt(invites.expiresAt, new Date())))
+    .leftJoin(invitee, eq(invites.email, invitee.email))
+    .where(and(pendingIn(place), gt(invites.expiresAt, new Date()), isNull(invitee.id)))
     .orderBy(desc(invites.createdAt));
-  const working = await Promise.all(rows.map((row) => senderMayStillAdd(row, db)));
+  const rightOfSender = new Map<string | null, Promise<boolean>>();
+  for (const row of rows) {
+    if (!rightOfSender.has(row.invitedBy)) rightOfSender.set(row.invitedBy, senderMayStillAdd(row, db));
+  }
+  const working = await Promise.all(rows.map((row) => rightOfSender.get(row.invitedBy)));
   return rows
     .filter((_, index) => working[index])
     .map(({ id, email, role, inviterName, expiresAt }) => ({ id, email, role, inviterName, expiresAt }));
