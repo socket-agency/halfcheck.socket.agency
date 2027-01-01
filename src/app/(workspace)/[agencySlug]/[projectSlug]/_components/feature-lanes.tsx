@@ -24,7 +24,10 @@ import { useFeatureWrites } from "./use-feature-writes";
 const NOTE_CLASSES = cn(BESIDE_THE_LANES, "px-2 text-sm text-muted-foreground");
 
 type AddPlace = "intro" | "footer";
-type OpenForm = { kind: "none" } | { kind: "add"; place: AddPlace } | { kind: "rename" | "remove"; featureId: string };
+type OpenForm =
+  | { kind: "none"; focusId?: string }
+  | { kind: "add"; place: AddPlace }
+  | { kind: "rename" | "remove"; featureId: string; finished: boolean };
 
 type LaneFeature = Pick<FeatureEntry, "id" | "name">;
 
@@ -83,10 +86,16 @@ export function FeatureLanes({
     const place = laneIds.indexOf(featureId);
     return [...laneIds.slice(place + 1), ...laneIds.slice(0, place).reverse()].map(menuId);
   };
+  const featureOfForm = formOf && features.find((feature) => feature.id === formOf.featureId);
+  if (featureOfForm && formOf && featureOfForm.finished !== formOf.finished) {
+    setForm({ kind: "none", focusId: featureOfForm.finished ? finishedToggleId : menuId(featureOfForm.id) });
+  }
   const taskCount = (featureId: string) => tasks.filter((task) => task.featureId === featureId).length;
 
   useLayoutEffect(() => {
     shownForm.current = form;
+    const focusIsLost = document.activeElement === document.body;
+    if (form.kind === "none" && form.focusId && focusIsLost) document.getElementById(form.focusId)?.focus();
   }, [form]);
 
   function close(...focusIds: string[]) {
@@ -169,9 +178,9 @@ export function FeatureLanes({
               id={menuId(feature.id)}
               name={feature.name}
               busy={busy}
-              onRename={() => setForm({ kind: "rename", featureId: feature.id })}
+              onRename={() => setForm({ kind: "rename", featureId: feature.id, finished: false })}
               onFinish={() => void finish(feature)}
-              onRemove={() => setForm({ kind: "remove", featureId: feature.id })}
+              onRemove={() => setForm({ kind: "remove", featureId: feature.id, finished: false })}
             />
           ) : null}
         </div>
@@ -243,7 +252,7 @@ export function FeatureLanes({
                         reopenId,
                         removeId,
                         onReopen: (feature) => void reopen(feature),
-                        onAskRemoval: ({ id: featureId }) => setForm({ kind: "remove", featureId }),
+                        onAskRemoval: ({ id: featureId }) => setForm({ kind: "remove", featureId, finished: true }),
                         onRemove: (feature) => void remove(feature, finishedToggleId),
                         onKeep: ({ id: featureId }) => close(removeId(featureId)),
                       }

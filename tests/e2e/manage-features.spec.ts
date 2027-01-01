@@ -419,6 +419,25 @@ test("the keyboard keeps its place when a feature cannot be finished", async ({ 
   await expect(lane(ownerPage, feature.name)).toBeVisible();
 });
 
+for (const [action, form] of [
+  ["Remove", (page: Page) => page.getByRole("button", { name: "Keep", exact: true })],
+  ["Rename", nameInput],
+] as const) {
+  test(`${action} closes when someone else finishes the feature, and the keyboard keeps its place`, async ({ ownerPage }) => {
+    const feature = await storeFeature(ownerPage, "Checkout");
+    await openByFeature(ownerPage);
+    await choose(ownerPage, feature.name, action);
+    await expect(form(ownerPage)).toBeFocused();
+    await finishFeature(ownerPage, feature);
+    await expect(lane(ownerPage, feature.name)).toHaveCount(0);
+    await expect(finishedToggle(ownerPage)).toBeFocused();
+    await ownerPage.keyboard.press("Enter");
+    await finishedRows(ownerPage).getByRole("button", { name: `Reopen ${feature.name}` }).click();
+    await expect(manage(ownerPage, feature.name)).toBeFocused();
+    await expect(form(ownerPage)).toHaveCount(0);
+  });
+}
+
 test("the menu of a feature with a long name fits a phone and a finger", async ({ browser, ownerPage }) => {
   const feature = await storeFeature(ownerPage, `Checkout ${"with a long name ".repeat(2)}`);
   const page = await phonePage(browser);
