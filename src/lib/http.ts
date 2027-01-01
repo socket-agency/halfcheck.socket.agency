@@ -1,9 +1,16 @@
 import { NextResponse } from "next/server";
+import type { ZodError } from "zod";
 import type { DataError, DataErrorCode } from "@/lib/data/errors";
 
 /** `{ error, details? }` JSON body with the given status; the shape every route returns on failure. */
 export function jsonError(status: number, error: string, details?: unknown): NextResponse {
   return NextResponse.json(details === undefined ? { error } : { error, details }, { status });
+}
+
+export function refusedBodyResponse(error: ZodError): NextResponse {
+  const [issue] = error.issues;
+  const field = issue?.path[0];
+  return jsonError(400, issue?.message ?? "Invalid data", { ...error.flatten(), ...(typeof field === "string" ? { field } : {}) });
 }
 
 /** Parses a JSON request body, or yields the 400 response to return as-is. */

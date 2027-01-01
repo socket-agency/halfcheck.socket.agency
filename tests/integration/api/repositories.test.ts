@@ -66,6 +66,15 @@ describe("POST /api/[agencySlug]/[projectSlug]/repositories", () => {
 });
 
 describe("a refused repository", () => {
+  it("says why a name is refused, and names the field", async () => {
+    const ws = await createWorkspace();
+    const api = await createRepository(ws.project.id);
+    for (const response of [await create(ws, ws.owner, { name: "General" }), await patch(ws, ws.owner, api.id, { name: "general" })]) {
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ error: expect.stringContaining("General"), details: { field: "name" } });
+    }
+  });
+
   it("says which field is wrong, and why", async () => {
     const ws = await createWorkspace();
     await createRepository(ws.project.id, { name: "API", remote: "github.com/Org/api" });

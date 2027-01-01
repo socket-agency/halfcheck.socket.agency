@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { requireProjectAccess } from "@/lib/api-auth";
 import { isDataError } from "@/lib/data/errors";
 import { createRepository, listRepositories } from "@/lib/data/repositories";
-import { dataErrorResponse, jsonError, parseJson } from "@/lib/http";
+import { dataErrorResponse, jsonError, parseJson, refusedBodyResponse } from "@/lib/http";
 import { canManageRepositories } from "@/lib/permissions";
 import { createRepositorySchema } from "@/lib/schemas/repository";
 
@@ -24,7 +24,7 @@ export async function POST(request: Request, { params }: Context) {
   const body = await parseJson(request);
   if (body.error) return body.error;
   const parsed = createRepositorySchema.safeParse(body.data);
-  if (!parsed.success) return jsonError(400, "Invalid repository data", parsed.error.flatten());
+  if (!parsed.success) return refusedBodyResponse(parsed.error);
 
   try {
     const repository = await createRepository(access.project.id, parsed.data);

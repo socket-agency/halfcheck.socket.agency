@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { requireProjectAccess } from "@/lib/api-auth";
 import { isDataError } from "@/lib/data/errors";
 import { deleteRepository, updateRepository } from "@/lib/data/repositories";
-import { dataErrorResponse, jsonError, parseJson } from "@/lib/http";
+import { dataErrorResponse, jsonError, parseJson, refusedBodyResponse } from "@/lib/http";
 import { canManageRepositories } from "@/lib/permissions";
 import { uuidSchema } from "@/lib/schemas/common";
 import { updateRepositorySchema } from "@/lib/schemas/repository";
@@ -25,7 +25,7 @@ export async function PATCH(request: Request, context: Context) {
   const body = await parseJson(request);
   if (body.error) return body.error;
   const parsed = updateRepositorySchema.safeParse(body.data);
-  if (!parsed.success) return jsonError(400, "Invalid repository data", parsed.error.flatten());
+  if (!parsed.success) return refusedBodyResponse(parsed.error);
 
   try {
     return NextResponse.json({ repository: await updateRepository(access.project.id, access.repositoryId, parsed.data) });
