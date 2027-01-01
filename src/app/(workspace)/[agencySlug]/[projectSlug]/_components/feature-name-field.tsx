@@ -73,6 +73,7 @@ export function FeatureNameField({
         <Input
           ref={input}
           id={`${id}-name`}
+          name="feature-name"
           autoFocus
           autoComplete="off"
           enterKeyHint="done"

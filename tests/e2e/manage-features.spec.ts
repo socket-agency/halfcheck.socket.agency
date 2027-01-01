@@ -151,6 +151,16 @@ test("adding a feature on a board that is filtered to another feature says why i
   await expect(laneNames(ownerPage)).toHaveCount(1);
 });
 
+test("the keyboard keeps its place when the filter hides the first open feature", async ({ ownerPage }) => {
+  await finishFeature(ownerPage, await storeFeature(ownerPage, "Old login"));
+  await openByFeature(ownerPage, `${PROJECT}?featureId=none`);
+  await newFeature(ownerPage).click();
+  await ownerPage.keyboard.type(`Search ${stamp()}`);
+  await ownerPage.keyboard.press("Enter");
+  await expect(ownerPage.getByText("The filters hide it on this board.")).toBeVisible();
+  await expect(newFeature(ownerPage)).toBeFocused();
+});
+
 test("adding a feature fits a phone and a finger", async ({ browser, ownerPage }) => {
   await storeFeature(ownerPage, "Checkout");
   const page = await phonePage(browser);

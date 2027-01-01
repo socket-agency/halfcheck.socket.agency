@@ -87,7 +87,7 @@ export function FeatureLanes({
   async function add(name: string) {
     const added = await writes.add(name);
     toast.success(`${name} added`, { description: filters.featureId ? "The filters hide it on this board." : undefined });
-    close(addPlace === "intro" ? menuId(added.id) : addButtonId);
+    close(...(addPlace === "intro" ? [menuId(added.id)] : []), addButtonId);
   }
 
   async function rename(featureId: string, name: string) {
