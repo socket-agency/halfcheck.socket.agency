@@ -32,6 +32,7 @@ export const RESERVED_PROJECT_SLUGS = [
   "members",
   "api-keys",
   "all-tasks",
+  "events",
   "tasks",
   "dashboard",
   "new",
