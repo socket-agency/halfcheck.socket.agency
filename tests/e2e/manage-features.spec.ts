@@ -198,6 +198,22 @@ test("only owners and managers are offered to add a feature", async ({ ownerPage
   }
 });
 
+test("a project manager who does not own the agency manages its features on the board", async ({ ownerPage, memberPage }) => {
+  const people = await (await memberPage.request.get("/api/auth/me")).json();
+  const feature = await storeFeature(ownerPage, "Checkout");
+  const added = await ownerPage.request.post(`${API}/members`, { data: { email: people.user.email, role: "manager" } });
+  expect(added.status()).toBe(201);
+  try {
+    await openByFeature(memberPage);
+    await expect(newFeature(memberPage)).toBeVisible();
+    await choose(memberPage, feature.name, "Mark finished");
+    await finishedToggle(memberPage).click();
+    await expect(finishedRows(memberPage).getByRole("button", { name: `Reopen ${feature.name}` })).toBeVisible();
+  } finally {
+    expect((await ownerPage.request.delete(`${API}/members/${people.user.id}`)).ok()).toBe(true);
+  }
+});
+
 test("the text of a new feature stays when the last open feature is finished, or the first is added, by someone else", async ({ ownerPage }) => {
   await openByFeature(ownerPage);
   await newFeature(ownerPage).click();
