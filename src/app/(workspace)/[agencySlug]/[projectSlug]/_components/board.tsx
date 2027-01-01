@@ -42,7 +42,7 @@ import { columnSortLabels, sortColumn } from "@/lib/column-sort";
 import { useBoardView } from "@/hooks/use-board-view";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { availableViews, markStoredLanesScript } from "@/lib/board-view";
-import { cellName, groupingByFeature, groupingByRepository, groupIntoLanes, parseCellId, storedIdOf } from "@/lib/board-lanes";
+import { cellName, groupingByFeature, groupingByRepository, groupIntoLanes, leftOutNote, parseCellId, storedIdOf } from "@/lib/board-lanes";
 import { BoardLanes } from "./board-lanes";
 import { Column, ColumnCards, ColumnHeader, type ColumnCardsProps, type ColumnHeaderProps } from "./column";
 import { useProject } from "./project-provider";
@@ -354,6 +354,7 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
             <BoardLanes
               key={view}
               lanes={lanes}
+              note={leftOutNote(visibleTasks, grouping)}
               collapsedLanes={collapsedLanes}
               draggedLaneId={activeLaneId}
               onCollapse={setLaneCollapsed}

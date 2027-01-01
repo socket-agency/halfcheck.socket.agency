@@ -145,8 +145,11 @@ test("there is one lane per open feature in the order of the list, and a finishe
 
   await ownerPage.getByLabel("Search tasks").fill(suffix);
   const doneHeader = ownerPage.getByRole("heading", { name: "Done", exact: true }).locator("xpath=../..");
+  const leftOut = ownerPage.getByText("of a finished feature is not shown here");
   await expect(doneHeader).toContainText("0");
+  await expect(leftOut).toHaveText("1 task of a finished feature is not shown here. It is in the Columns view.");
   await viewButton(ownerPage, "Lanes").click();
+  await expect(leftOut).toHaveCount(0);
   await expect(card(ownerPage, `Finished work ${suffix}`)).toContainText(finished.name);
   await expect(card(ownerPage, `Across ${suffix}`)).toContainText(later.name);
   await expect(card(ownerPage, `Across ${suffix}`)).not.toContainText(api.name);
@@ -155,10 +158,12 @@ test("there is one lane per open feature in the order of the list, and a finishe
   await openByFeature(ownerPage, `${BOARD}?featureId=${later.id}`);
   await expect(laneNames(ownerPage)).toContainText([later.name]);
   await expect(laneNames(ownerPage)).toHaveCount(1);
+  await expect(leftOut).toHaveCount(0);
 
   await openByFeature(ownerPage, `${BOARD}?featureId=${finished.id}`);
   await expect(laneNames(ownerPage)).toHaveCount(0);
   await expect(ownerPage.getByText("The filter names only finished features, which have no row here.")).toBeVisible();
+  await expect(leftOut).toHaveCount(0);
 });
 
 test("a drag changes the status and the place of a card inside its lane, and never its feature", async ({ ownerPage }) => {

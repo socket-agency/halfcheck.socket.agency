@@ -57,6 +57,14 @@ export function groupingByFeature(
   };
 }
 
+export function leftOutNote<T>(tasks: readonly T[], { entries, laneIdOf }: LaneGrouping<T>): string | null {
+  const count = tasks.filter((task) => laneIdOf(task) === null).length;
+  if (count === 0 || entries.length === 0) return null;
+  return count === 1
+    ? "1 task of a finished feature is not shown here. It is in the Columns view."
+    : `${count} tasks of finished features are not shown here. They are in the Columns view.`;
+}
+
 const LANE_MARK = "@";
 
 export function cellId(status: TaskStatus, laneId?: string): string {

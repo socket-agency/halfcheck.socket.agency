@@ -6,6 +6,7 @@ import { cellName, type Lane, type LaneEntry } from "@/lib/board-lanes";
 import { taskStatuses, type Task, type TaskStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
+const NOTE_CLASSES = "sticky left-0 w-fit max-w-[calc(100vw-2rem)] px-2 text-sm text-muted-foreground";
 const HEADER_CLASSES = "flex h-8 max-w-full min-w-0 items-center gap-2 rounded-md px-2 text-sm font-medium";
 
 function LaneHeader({
@@ -58,6 +59,7 @@ function LaneHeader({
 
 export function BoardLanes({
   lanes,
+  note,
   collapsedLanes,
   draggedLaneId,
   onCollapse,
@@ -66,6 +68,7 @@ export function BoardLanes({
   renderCell,
 }: {
   lanes: Lane<Task>[];
+  note: string | null;
   collapsedLanes: readonly string[];
   draggedLaneId?: string | null;
   onCollapse: (laneId: string, collapsed: boolean) => void;
@@ -84,7 +87,7 @@ export function BoardLanes({
         ))}
       </div>
       {lanes.length === 0 ? (
-        <p className="sticky left-0 w-fit max-w-[calc(100vw-2rem)] px-2 text-sm text-muted-foreground">
+        <p className={NOTE_CLASSES}>
           The filter names only finished features, which have no row here. Their tasks are in the Columns view.
         </p>
       ) : null}
@@ -123,6 +126,7 @@ export function BoardLanes({
           </section>
         );
       })}
+      {note ? <p className={cn(NOTE_CLASSES, "mt-4")}>{note}</p> : null}
     </div>
   );
 }

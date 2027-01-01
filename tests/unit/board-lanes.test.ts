@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cellId, groupingByFeature, groupingByRepository, groupIntoLanes, parseCellId } from "@/lib/board-lanes";
+import { cellId, groupingByFeature, groupingByRepository, groupIntoLanes, leftOutNote, parseCellId } from "@/lib/board-lanes";
 import { withFeatureColors } from "@/lib/feature-view";
 import { withColors } from "@/lib/repository-view";
 import type { TaskStatus } from "@/lib/types";
@@ -83,6 +83,36 @@ describe("the grouping by feature", () => {
 
   it("puts a task of a feature that the page does not know yet under No feature", () => {
     expect(groupingByFeature(features).laneIdOf({ featureId: "new" })).toBe("none");
+  });
+});
+
+describe("the note about tasks that the lanes leave out", () => {
+  const features = withFeatureColors([
+    { id: "login", name: "Login", finishedAt: null },
+    { id: "old", name: "Old search", finishedAt: "2027-01-01T00:00:00Z" },
+    { id: "older", name: "Older search", finishedAt: "2027-01-01T00:00:00Z" },
+  ]);
+  const tasksOf = (...featureIds: (string | null)[]) => featureIds.map((featureId) => ({ featureId }));
+
+  it("counts the tasks of all finished features", () => {
+    expect(leftOutNote(tasksOf("old", "login", "older", null, "old"), groupingByFeature(features))).toBe(
+      "3 tasks of finished features are not shown here. They are in the Columns view.",
+    );
+  });
+
+  it("speaks of one task in the singular", () => {
+    expect(leftOutNote(tasksOf("old", null), groupingByFeature(features))).toBe(
+      "1 task of a finished feature is not shown here. It is in the Columns view.",
+    );
+  });
+
+  it("is absent when every task has a lane", () => {
+    expect(leftOutNote(tasksOf("login", null, "unknown"), groupingByFeature(features))).toBeNull();
+    expect(leftOutNote([card("n1", "new"), card("g1", null)], groupingByRepository(repositories))).toBeNull();
+  });
+
+  it("is absent when the filter leaves no lane, which has a note of its own", () => {
+    expect(leftOutNote(tasksOf("old"), groupingByFeature(features, ["old"]))).toBeNull();
   });
 });
 
