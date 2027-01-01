@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useSyncExternalStore } from "react";
+import { createStoredValues } from "@/lib/stored-values";
 
 const CHANGED_IN_THIS_TAB = "stored-value-changed";
 
@@ -13,27 +14,17 @@ function subscribe(onChange: () => void) {
   };
 }
 
-function read(key: string): string | null {
-  try {
-    return window.localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
+const values = createStoredValues(() => window.localStorage);
 
 export function useStoredValue(key: string): [string | null, (change: (stored: string | null) => string) => void] {
   const stored = useSyncExternalStore(
     subscribe,
-    () => read(key),
+    () => values.read(key),
     () => null,
   );
   const update = useCallback(
     (change: (stored: string | null) => string) => {
-      try {
-        window.localStorage.setItem(key, change(read(key)));
-      } catch {
-        return;
-      }
+      values.write(key, change(values.read(key)));
       window.dispatchEvent(new Event(CHANGED_IN_THIS_TAB));
     },
     [key],
