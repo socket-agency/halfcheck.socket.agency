@@ -16,6 +16,9 @@ const U2 = "10000000-0000-4000-a000-000000000002";
 const P1 = "20000000-0000-4000-a000-000000000001";
 const P2 = "20000000-0000-4000-a000-000000000002";
 
+const R1 = "30000000-0000-4000-a000-000000000001";
+const R2 = "30000000-0000-4000-a000-000000000002";
+
 type TestTask = FilterableTask & { id: string };
 
 const task = (overrides: Partial<TestTask> & { id: string }): TestTask => ({
@@ -26,6 +29,7 @@ const task = (overrides: Partial<TestTask> & { id: string }): TestTask => ({
   priority: "medium",
   team: "agency",
   assignedTo: null,
+  repositoryId: null,
   position: 1000,
   dueDate: null,
   reviewsPassed: [],
@@ -96,6 +100,14 @@ describe("serializeTaskFilters", () => {
     expect(hasActiveFilters(filters)).toBe(true);
   });
 
+  it("carries repositories and the tasks without a repository through the address", () => {
+    const filters = parseTaskFilters(new URLSearchParams(`repositoryId=${R1},none`));
+    expect(filters).toEqual({ ...EMPTY_FILTERS, repositoryId: [R1, taskFilters.NO_REPOSITORY] });
+    expect(parseTaskFilters(serializeTaskFilters(filters))).toEqual(filters);
+    expect(hasActiveFilters(filters)).toBe(true);
+    expect(parseTaskFilters(new URLSearchParams("repositoryId=api&status=todo"))).toEqual({ ...EMPTY_FILTERS, status: ["todo"] });
+  });
+
   it("serializes the defaults to an empty query", () => {
     expect(serializeTaskFilters(EMPTY_FILTERS).toString()).toBe("");
     expect(serializeTaskFilters({ ...EMPTY_FILTERS, status: [] }).toString()).toBe("");
@@ -143,6 +155,19 @@ describe("applyTaskFilters", () => {
     expect(ids(["fable"])).toEqual(["owes-fable", "owes-all"]);
     expect(ids(["opus"])).toEqual(["owes-all"]);
     expect(ids(["human", "fable"])).toEqual(["owes-fable", "owes-all"]);
+  });
+
+  it("filters by repository, with none meaning a task without a repository", () => {
+    const inRepositories = [
+      task({ id: "api", repositoryId: R1 }),
+      task({ id: "ios", repositoryId: R2 }),
+      task({ id: "general" }),
+    ];
+    const ids = (repositoryId: TaskFilters["repositoryId"]) =>
+      applyTaskFilters(inRepositories, { ...EMPTY_FILTERS, repositoryId }).map((t) => t.id);
+    expect(ids([R1])).toEqual(["api"]);
+    expect(ids(["none"])).toEqual(["general"]);
+    expect(ids([R2, "none"])).toEqual(["ios", "general"]);
   });
 
   it("treats overdue as due before today and not done", () => {

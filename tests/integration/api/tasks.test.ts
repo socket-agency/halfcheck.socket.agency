@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { taskEvents, tasks } from "@/db/schema";
 import { GET as listTasks, POST as createTask } from "@/app/api/[agencySlug]/[projectSlug]/tasks/route";
 import { DELETE as deleteTask, GET as getTask, PATCH as patchTask } from "@/app/api/[agencySlug]/[projectSlug]/tasks/[id]/route";
-import { createProject, createTask as seedTask, createWorkspace } from "../../helpers/factories";
+import { createProject, createRepository, createTask as seedTask, createWorkspace } from "../../helpers/factories";
 import { jsonRequest } from "../../helpers/request";
 import { cookieFor } from "../../helpers/session";
 
@@ -29,6 +29,20 @@ describe("GET /api/[agencySlug]/[projectSlug]/tasks", () => {
     const filtered = await listTasks(jsonRequest("/x?status=todo&priority=high", { cookie }), listParams(ws));
     expect((await filtered.json()).tasks.map((t: { id: string }) => t.id)).toEqual([todo.id]);
     expect((await listTasks(jsonRequest("/x", { cookie: await cookieFor(ws.outsider) }), listParams(ws))).status).toBe(404);
+  });
+});
+
+describe("the repository filter in the address", () => {
+  it("lists the tasks of a repository together with the tasks without a repository", async () => {
+    const ws = await createWorkspace();
+    const api = await createRepository(ws.project.id);
+    const inApi = await seedTask(ws.project.id, { repositoryId: api.id });
+    const general = await seedTask(ws.project.id);
+    await seedTask(ws.project.id, { repositoryId: (await createRepository(ws.project.id)).id });
+
+    const response = await listTasks(jsonRequest(`/x?repositoryId=${api.id},none`, { cookie: await cookieFor(ws.client) }), listParams(ws));
+    const { tasks: listed } = await response.json();
+    expect(listed.map((t: { id: string; repositoryId: string | null }) => [t.id, t.repositoryId])).toEqual([[inApi.id, api.id], [general.id, null]]);
   });
 });
 

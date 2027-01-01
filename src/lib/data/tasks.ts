@@ -15,7 +15,7 @@ import {
   type TaskStatus,
 } from "@/db/schema";
 import type { CreateTaskInput, MoveTaskInput, ReviewsInput, TaskFilters, UpdateTaskInput } from "@/lib/schemas/task";
-import { UNASSIGNED } from "@/lib/schemas/task";
+import { NO_REPOSITORY, UNASSIGNED } from "@/lib/schemas/task";
 import { REVIEW_STATUS, reviewsSetBy, type ReviewSetter } from "@/lib/reviews";
 import { logTaskChanges, logTaskEvent } from "@/lib/task-events";
 import { resolveProjectAccess } from "./access";
@@ -46,6 +46,18 @@ export function scopeCondition(scope: TaskScope): SQL {
   );
 }
 
+function hasIdOrIsEmpty(
+  column: typeof tasks.assignedTo | typeof tasks.repositoryId,
+  values: readonly string[],
+  emptyValue: string,
+): SQL {
+  const ids = values.filter((value) => value !== emptyValue);
+  const parts: SQL[] = [];
+  if (ids.length) parts.push(inArray(column, ids));
+  if (ids.length !== values.length) parts.push(isNull(column));
+  return or(...parts)!;
+}
+
 function filterConditions(scope: TaskScope, filters: TaskFilters): SQL[] {
   const conditions: SQL[] = [];
   if (filters.status?.length) conditions.push(inArray(tasks.status, filters.status));
@@ -54,13 +66,8 @@ function filterConditions(scope: TaskScope, filters: TaskFilters): SQL[] {
   if ("agencyId" in scope && filters.projectId?.length) {
     conditions.push(inArray(tasks.projectId, filters.projectId));
   }
-  if (filters.assignedTo?.length) {
-    const ids = filters.assignedTo.filter((id) => id !== UNASSIGNED);
-    const parts: SQL[] = [];
-    if (ids.length) parts.push(inArray(tasks.assignedTo, ids));
-    if (ids.length !== filters.assignedTo.length) parts.push(isNull(tasks.assignedTo));
-    conditions.push(or(...parts)!);
-  }
+  if (filters.assignedTo?.length) conditions.push(hasIdOrIsEmpty(tasks.assignedTo, filters.assignedTo, UNASSIGNED));
+  if (filters.repositoryId?.length) conditions.push(hasIdOrIsEmpty(tasks.repositoryId, filters.repositoryId, NO_REPOSITORY));
   if (filters.reviewOwed?.length) {
     const named = sql.join(
       filters.reviewOwed.map((kind) => sql`${kind}`),

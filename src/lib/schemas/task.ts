@@ -86,6 +86,10 @@ export const UNASSIGNED = "none";
 
 export const assigneeFilterSchema = z.union([uuidSchema, z.literal(UNASSIGNED)]);
 
+export const NO_REPOSITORY = "none";
+
+export const repositoryFilterSchema = z.union([uuidSchema, z.literal(NO_REPOSITORY)]);
+
 /** Query-string friendly filters shared by the board, All Tasks and the AI tools. */
 export const taskFiltersSchema = z.object({
   status: csvList(z.enum(taskStatuses)),
@@ -93,6 +97,7 @@ export const taskFiltersSchema = z.object({
   team: csvList(z.enum(taskTeams)),
   assignedTo: csvList(assigneeFilterSchema),
   projectId: csvList(uuidSchema),
+  repositoryId: csvList(repositoryFilterSchema),
   reviewOwed: csvList(z.enum(reviewKinds)),
   overdue: flagSchema,
   search: optionalText(200),

@@ -73,6 +73,24 @@ describe("listTasks", () => {
     expect(await ids(["human", "fable"])).toEqual([owesFable.id, owesAll.id]);
   });
 
+  it("finds the tasks of the named repositories and the tasks without a repository, in a project and across an agency", async () => {
+    const ws = await createWorkspace();
+    const second = await createProject(ws.agency.id);
+    const api = await createRepository(ws.project.id);
+    const ios = await createRepository(second.id);
+    const inApi = await createTask(ws.project.id, { repositoryId: api.id });
+    const general = await createTask(ws.project.id);
+    const inIos = await createTask(second.id, { repositoryId: ios.id });
+
+    const ids = async (scope: Parameters<typeof listTasks>[0], repositoryId: NonNullable<(typeof EMPTY_FILTERS)["repositoryId"]>) =>
+      (await listTasks(scope, { ...EMPTY_FILTERS, repositoryId })).map((t) => t.id);
+    expect(await ids({ projectId: ws.project.id }, [api.id])).toEqual([inApi.id]);
+    expect(await ids({ projectId: ws.project.id }, ["none"])).toEqual([general.id]);
+    expect(await ids({ projectId: ws.project.id }, [api.id, "none"])).toEqual([inApi.id, general.id]);
+    expect(await ids({ projectId: ws.project.id }, [ios.id])).toEqual([]);
+    expect(await ids({ agencyId: ws.agency.id }, [api.id, ios.id])).toEqual([inApi.id, inIos.id]);
+  });
+
   it("sorts by the whitelisted fields with due dates nulls-last", async () => {
     const { project } = await createWorkspace();
     const late = await createTask(project.id, { dueDate: "2030-01-02", priority: "low" });
