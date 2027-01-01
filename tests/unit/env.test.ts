@@ -47,4 +47,17 @@ describe("env schema", () => {
     ).toMatchObject({ UPSTASH_REDIS_REST_URL: "https://own.invalid", UPSTASH_REDIS_REST_TOKEN: "own" });
     expect(() => readEnv({ ...fromMarketplace, KV_REST_API_URL: undefined })).toThrow();
   });
+
+  it("refuses the in-process change feed on Vercel, where instances do not share memory", () => {
+    const local = {
+      DATABASE_URL: "postgres://x",
+      JWT_SECRET: "0123456789abcdef",
+      ANTHROPIC_API_KEY: "sk-ant-x",
+      UPSTASH_REDIS_REST_URL: "https://kv.invalid",
+      UPSTASH_REDIS_REST_TOKEN: "kv-token",
+      CHANGE_FEED: "memory",
+    };
+    expect(readEnv(local).CHANGE_FEED).toBe("memory");
+    expect(() => readEnv({ ...local, VERCEL: "1" })).toThrow(/CHANGE_FEED/);
+  });
 });
