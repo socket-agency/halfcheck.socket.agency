@@ -1,6 +1,6 @@
-import { and, asc, count, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { db, type Executor } from "@/db";
-import { features, notDeleted, tasks, type Feature } from "@/db/schema";
+import { features, type Feature } from "@/db/schema";
 import { isUniqueViolation } from "@/lib/http";
 import type { CreateFeatureInput, UpdateFeatureInput } from "@/lib/schemas/feature";
 import { announceProject } from "./announce";
@@ -34,15 +34,6 @@ export async function listFeaturesOfProjects(projectIds: string[]): Promise<Feat
     .from(features)
     .where(inArray(features.projectId, projectIds))
     .orderBy(...inListOrder);
-}
-
-export async function countTasksByFeature(projectId: string): Promise<Map<string, number>> {
-  const rows = await db
-    .select({ featureId: tasks.featureId, tasks: count() })
-    .from(tasks)
-    .where(and(eq(tasks.projectId, projectId), isNotNull(tasks.featureId), notDeleted))
-    .groupBy(tasks.featureId);
-  return new Map(rows.flatMap((row) => (row.featureId === null ? [] : [[row.featureId, row.tasks] as const])));
 }
 
 async function lastPosition(projectId: string): Promise<number> {

@@ -8,20 +8,26 @@ interface ConfirmedAction {
   trigger: string;
   confirm: string;
   keep?: string;
+  menuItem?: string;
 }
 
-async function keepsFocusUntilDecided(page: Page, { within, trigger, confirm, keep = "Keep" }: ConfirmedAction) {
+async function keepsFocusUntilDecided(page: Page, { within, trigger, confirm, keep = "Keep", menuItem }: ConfirmedAction) {
   const opener = within.getByRole("button", { name: trigger, exact: true });
   const safeChoice = within.getByRole("button", { name: keep, exact: true });
   const confirmButton = within.getByRole("group").getByRole("button", { name: confirm, exact: true });
 
+  const open = async () => {
+    await page.keyboard.press("Enter");
+    if (menuItem) await page.getByRole("menuitem", { name: menuItem }).press("Enter");
+  };
+
   await opener.focus();
-  await page.keyboard.press("Enter");
+  await open();
   await expect(safeChoice).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(opener).toBeFocused();
 
-  await page.keyboard.press("Enter");
+  await open();
   await expect(safeChoice).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(opener).toBeFocused();
@@ -30,7 +36,7 @@ async function keepsFocusUntilDecided(page: Page, { within, trigger, confirm, ke
   await page.route(refuse, (route) =>
     route.request().method() === "DELETE" ? route.fulfill({ status: 500, json: { error: "Refused for the test" } }) : route.fallback(),
   );
-  await page.keyboard.press("Enter");
+  await open();
   await expect(safeChoice).toBeFocused();
   await page.keyboard.press("Shift+Tab");
   await expect(confirmButton).toBeFocused();
@@ -73,13 +79,13 @@ test("the keyboard keeps its place while a repository is removed", async ({ owne
 test("the keyboard keeps its place while a feature is removed", async ({ ownerPage }) => {
   const name = `Focus ${stamp()}`;
   await ownerPage.request.post("/api/acme/mobile-app/features", { data: { name } });
-  await ownerPage.goto("/acme/mobile-app/settings");
-  const section = ownerPage.getByRole("region", { name: "Features" });
-  const row = section.getByRole("listitem").filter({ hasText: name });
-  await keepsFocusUntilDecided(ownerPage, { within: row, trigger: `Remove ${name}`, confirm: "Remove" });
+  await ownerPage.goto("/acme/mobile-app");
+  await ownerPage.getByRole("radio", { name: "By feature" }).click();
+  const row = ownerPage.getByRole("region", { name });
+  await keepsFocusUntilDecided(ownerPage, { within: row.locator("> div").first(), trigger: `Manage ${name}`, menuItem: "Remove", confirm: "Remove" });
   await ownerPage.keyboard.press("Enter");
   await expect(row).toHaveCount(0);
-  await expect(section.getByRole("button", { name: /^Add (a|the first) feature$/ })).toBeFocused();
+  await expect(ownerPage.getByRole("button", { name: "New feature" })).toBeFocused();
 });
 
 test("the keyboard keeps its place while an API key is revoked", async ({ ownerPage }) => {

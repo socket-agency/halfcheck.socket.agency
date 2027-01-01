@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { features, tasks } from "@/db/schema";
-import { assertProjectFeature, countTasksByFeature, createFeature, deleteFeature, listFeatures, listFeaturesOfProjects, updateFeature } from "@/lib/data/features";
+import { assertProjectFeature, createFeature, deleteFeature, listFeatures, listFeaturesOfProjects, updateFeature } from "@/lib/data/features";
 import { deleteProject } from "@/lib/data/projects";
 import { createFeature as seedFeature, createProject, createTask, createWorkspace } from "../../helpers/factories";
 
@@ -29,22 +29,6 @@ describe("listFeaturesOfProjects", () => {
     await seedFeature((await createProject(ws.agency.id)).id, { name: "Elsewhere" });
     expect((await listFeaturesOfProjects([ws.project.id, second.id])).map((feature) => feature.name)).toEqual(["Login", "Search"]);
     expect(await listFeaturesOfProjects([])).toEqual([]);
-  });
-});
-
-describe("countTasksByFeature", () => {
-  it("counts the live tasks of each feature of one project", async () => {
-    const ws = await createWorkspace();
-    const login = await seedFeature(ws.project.id);
-    const search = await seedFeature(ws.project.id);
-    const other = await createProject(ws.agency.id);
-    await createTask(other.id, { featureId: (await seedFeature(other.id)).id });
-    await createTask(ws.project.id, { featureId: login.id });
-    await createTask(ws.project.id, { featureId: login.id, status: "done" });
-    await createTask(ws.project.id, { featureId: login.id, isDeleted: true });
-    await createTask(ws.project.id, { featureId: search.id, isDeleted: true });
-    await createTask(ws.project.id);
-    expect(await countTasksByFeature(ws.project.id)).toEqual(new Map([[login.id, 2]]));
   });
 });
 
