@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isMigrationArchive, repositoryText, resolvePersonRef } from "@/lib/activity-text";
+import { featureText, isMigrationArchive, repositoryText, resolvePersonRef } from "@/lib/activity-text";
 
 const names = new Map([["39320fe8-9cd3-4123-b683-7c8e70a80ddf", "Mykola"]]);
 
@@ -49,5 +49,21 @@ describe("repositoryText", () => {
 
   it("says that a repository was deleted when its id is unknown", () => {
     expect(repositoryText("00000000-0000-4000-8000-000000000000", repositories)).toBe("a deleted repository");
+  });
+});
+
+describe("featureText", () => {
+  const features = new Map([["5f0c2f4e-3d0b-4a53-9f5a-0f3f5f0c2f4e", "Checkout"]]);
+
+  it("names a feature of the project", () => {
+    expect(featureText("5f0c2f4e-3d0b-4a53-9f5a-0f3f5f0c2f4e", features)).toBe("Checkout");
+  });
+
+  it("says No feature for a task without a feature", () => {
+    expect(featureText(null, features)).toBe("No feature");
+  });
+
+  it("says that a feature was deleted when its id is unknown", () => {
+    expect(featureText("00000000-0000-4000-8000-000000000000", features)).toBe("a deleted feature");
   });
 });

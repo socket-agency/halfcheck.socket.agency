@@ -28,6 +28,7 @@ import { taskPriorities, taskStatuses, taskTeams, type Task, type TaskPriority, 
 import { cn } from "@/lib/utils";
 import { DateField } from "./date-field";
 import { DeployNoteInput } from "./deploy-note-input";
+import { FeaturePicker } from "./feature-picker";
 import { MemberPicker } from "./member-picker";
 import { useProject } from "./project-provider";
 import { RepositoryPicker } from "./repository-picker";
@@ -64,7 +65,7 @@ export function TaskDetailDialog({
   onDeleted: (taskId: string) => void;
 }) {
   const user = useCurrentUser();
-  const { scope, project, role, repositories } = useProject();
+  const { scope, project, role, repositories, features } = useProject();
   const { task, error, follow: followTask, update, remove } = useTask(scope, taskId, initialTask, onChanged);
   const history = useTaskHistory(scope, taskId);
   useLiveRefresh(
@@ -365,6 +366,17 @@ export function TaskDetailDialog({
                     id={`${id}-repository`}
                     value={task.repositoryId}
                     onChange={(repositoryId) => void save({ repositoryId })}
+                    disabled={!canEdit || saving}
+                  />
+                </Field>
+              ) : null}
+
+              {features.length > 0 ? (
+                <Field id={`${id}-feature`} label="Feature">
+                  <FeaturePicker
+                    id={`${id}-feature`}
+                    value={task.featureId}
+                    onChange={(featureId) => void save({ featureId })}
                     disabled={!canEdit || saving}
                   />
                 </Field>

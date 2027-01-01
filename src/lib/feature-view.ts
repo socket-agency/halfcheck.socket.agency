@@ -1,5 +1,6 @@
 import { repositoryColorAt } from "@/lib/project-color";
 import { removalText } from "@/lib/repository-view";
+import { NO_FEATURE } from "@/lib/schemas/task";
 
 export const NO_FEATURE_LABEL = "No feature";
 
@@ -9,6 +10,13 @@ export interface FeatureEntry {
   color: string;
   finished: boolean;
 }
+
+export const NO_FEATURE_ENTRY: FeatureEntry = {
+  id: NO_FEATURE,
+  name: NO_FEATURE_LABEL,
+  color: "var(--muted-foreground)",
+  finished: false,
+};
 
 interface StoredFeature {
   id: string;

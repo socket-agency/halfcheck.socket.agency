@@ -20,10 +20,28 @@ async function addFeature(page: Page, name: string) {
 }
 
 test.afterEach(async ({ ownerPage }) => {
-  const url = `/api${PROJECT}/features`;
-  const { features } = await (await ownerPage.request.get(url)).json();
-  for (const { id } of features) expect((await ownerPage.request.delete(`${url}/${id}`)).ok()).toBe(true);
+  for (const project of ["mobile-app", "website-redesign"]) {
+    const url = `/api/acme/${project}/features`;
+    const { features } = await (await ownerPage.request.get(url)).json();
+    for (const { id } of features) expect((await ownerPage.request.delete(`${url}/${id}`)).ok()).toBe(true);
+  }
 });
+
+async function storeFeature(page: Page, name: string, project = PROJECT): Promise<{ id: string; name: string }> {
+  const created = await page.request.post(`/api${project}/features`, { data: { name } });
+  expect(created.ok()).toBe(true);
+  return (await created.json()).feature;
+}
+
+async function storeTask(page: Page, data: { title: string; featureId?: string }, project = PROJECT): Promise<{ id: string }> {
+  const created = await page.request.post(`/api${project}/tasks`, { data });
+  expect(created.ok()).toBe(true);
+  return (await created.json()).task;
+}
+
+async function finishFeature(page: Page, featureId: string) {
+  expect((await page.request.patch(`/api${PROJECT}/features/${featureId}`, { data: { finished: true } })).ok()).toBe(true);
+}
 
 test("the owner adds, renames, finishes, reopens and removes a feature in the project settings", async ({ ownerPage }) => {
   const name = `Checkout ${stamp()}`;
@@ -118,4 +136,61 @@ test("a client does not reach the features of the project settings", async ({ cl
   await clientPage.goto("/acme/website-redesign/settings");
   await expect(clientPage.getByRole("heading", { name: "Not available to you" })).toBeVisible();
   await expect(section(clientPage)).toHaveCount(0);
+});
+
+test("the feature of a task is chosen in the open task, where a finished feature is shown but not offered", async ({ ownerPage }) => {
+  const finished = await storeFeature(ownerPage, `Old login ${stamp()}`);
+  const open = await storeFeature(ownerPage, `Checkout ${stamp()}`);
+  const task = await storeTask(ownerPage, { title: `Grouped ${stamp()}`, featureId: finished.id });
+  await finishFeature(ownerPage, finished.id);
+
+  await ownerPage.goto(`${PROJECT}/tasks/${task.id}`);
+  const dialog = ownerPage.getByRole("dialog");
+  const picker = dialog.getByRole("combobox", { name: "Feature" });
+  await expect(picker).toContainText(`${finished.name} (finished)`);
+
+  await picker.click();
+  await expect(ownerPage.getByRole("option")).toHaveText(["No feature", open.name]);
+  await ownerPage.getByRole("option", { name: open.name }).click();
+  await expect(picker).toContainText(open.name);
+  await expect(dialog).toContainText(`changed the feature from ${finished.name} to ${open.name}`);
+
+  await picker.click();
+  await ownerPage.getByRole("option", { name: "No feature" }).click();
+  await expect(dialog).toContainText(`changed the feature from ${open.name} to No feature`);
+  await ownerPage.reload();
+  await expect(picker).toContainText("No feature");
+});
+
+test("a new task gets the feature that was chosen in the composer", async ({ ownerPage }) => {
+  const finished = await storeFeature(ownerPage, `Old search ${stamp()}`);
+  const open = await storeFeature(ownerPage, `Search ${stamp()}`);
+  await finishFeature(ownerPage, finished.id);
+  await ownerPage.goto(PROJECT);
+  await ownerPage.getByRole("button", { name: "New task", exact: true }).click();
+  await ownerPage.getByLabel("Task title").fill(`Composed ${stamp()}`);
+  await ownerPage.getByRole("combobox", { name: "Feature" }).click();
+  await expect(ownerPage.getByRole("option")).toHaveText(["No feature", open.name]);
+  await ownerPage.getByRole("option", { name: open.name }).click();
+  await ownerPage.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(ownerPage).toHaveURL(/\/tasks\/[0-9a-f-]{36}$/);
+  await expect(ownerPage.getByRole("dialog").getByRole("combobox", { name: "Feature" })).toContainText(open.name);
+});
+
+test("a client chooses the feature of their own task", async ({ ownerPage, clientPage }) => {
+  const board = "/acme/website-redesign";
+  const feature = await storeFeature(ownerPage, `Launch ${stamp()}`, board);
+  const task = await storeTask(clientPage, { title: `From the client ${stamp()}` }, board);
+  await clientPage.goto(`${board}/tasks/${task.id}`);
+  const dialog = clientPage.getByRole("dialog");
+  await dialog.getByRole("combobox", { name: "Feature" }).click();
+  await clientPage.getByRole("option", { name: feature.name }).click();
+  await expect(dialog).toContainText(`changed the feature from No feature to ${feature.name}`);
+});
+
+test("a project without features has no feature picker", async ({ ownerPage }) => {
+  const task = await storeTask(ownerPage, { title: `Plain ${stamp()}` });
+  await ownerPage.goto(`${PROJECT}/tasks/${task.id}`);
+  await expect(ownerPage.getByRole("dialog").getByRole("combobox", { name: "Status" })).toBeVisible();
+  await expect(ownerPage.getByRole("combobox", { name: "Feature" })).toHaveCount(0);
 });

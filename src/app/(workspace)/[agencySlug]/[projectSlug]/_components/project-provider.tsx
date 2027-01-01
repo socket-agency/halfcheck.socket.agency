@@ -28,6 +28,7 @@ export interface ProjectValue {
 interface ProjectContextValue extends ProjectValue {
   peopleById: Map<string, ProjectPerson>;
   repositoryNames: Map<string, string>;
+  featureNames: Map<string, string>;
 }
 
 const ProjectContext = createContext<ProjectContextValue | null>(null);
@@ -47,6 +48,7 @@ export function ProjectProvider({ value, children }: { value: ProjectValue; chil
       features,
       peopleById: new Map([...value.people.agencyTeam, ...value.people.clients].map((p) => [p.id, p])),
       repositoryNames: new Map(repositories.map((repository) => [repository.id, repository.name])),
+      featureNames: new Map(features.map((feature) => [feature.id, feature.name])),
     };
   }, [value, followed]);
   return <ProjectContext.Provider value={full}>{children}</ProjectContext.Provider>;

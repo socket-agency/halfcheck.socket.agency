@@ -1,3 +1,4 @@
+import { NO_FEATURE_LABEL } from "@/lib/feature-view";
 import { GENERAL_LABEL } from "@/lib/repository-view";
 import { teamLabels } from "@/lib/task-config";
 import type { TaskTeam } from "@/lib/types";
@@ -22,6 +23,11 @@ export function personRefText(ref: PersonRef): string {
 export function repositoryText(value: unknown, nameById: ReadonlyMap<string, string>): string {
   if (typeof value !== "string") return GENERAL_LABEL;
   return nameById.get(value) ?? "a deleted repository";
+}
+
+export function featureText(value: unknown, nameById: ReadonlyMap<string, string>): string {
+  if (typeof value !== "string") return NO_FEATURE_LABEL;
+  return nameById.get(value) ?? "a deleted feature";
 }
 
 export function isMigrationArchive(event: { type: string; newValue: unknown; metadata: unknown }): boolean {

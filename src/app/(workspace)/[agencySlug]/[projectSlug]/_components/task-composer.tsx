@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { canCreateInColumn } from "@/lib/permissions";
 import { statusColors, statusLabels } from "@/lib/task-config";
 import { taskPriorities, taskStatuses, type TaskPriority, type TaskStatus } from "@/lib/types";
+import { FeaturePicker } from "./feature-picker";
 import { useProject } from "./project-provider";
 import { RepositoryPicker } from "./repository-picker";
 import { NEW_TASK_BUTTON_ID } from "./task-detail-dialog";
@@ -20,6 +21,7 @@ export interface ComposedTask {
   status: TaskStatus;
   priority: TaskPriority;
   repositoryId: string | null;
+  featureId: string | null;
 }
 
 function StatusLabel({ status }: { status: TaskStatus }) {
@@ -41,7 +43,7 @@ export function TaskComposer({
   onClose: () => void;
 }) {
   const id = useId();
-  const { role, repositories } = useProject();
+  const { role, repositories, features } = useProject();
   const columns = taskStatuses.filter((column) => canCreateInColumn(role, column));
   const titleRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
@@ -51,6 +53,7 @@ export function TaskComposer({
   const [status, setStatus] = useState<TaskStatus>("backlog");
   const [priority, setPriority] = useState<TaskPriority>("medium");
   const [repositoryId, setRepositoryId] = useState(initialRepositoryId);
+  const [featureId, setFeatureId] = useState<string | null>(null);
   const [titleMissing, setTitleMissing] = useState(false);
   const [creating, setCreating] = useState(false);
 
@@ -69,7 +72,7 @@ export function TaskComposer({
       return;
     }
     setCreating(true);
-    created.current = await onCreate({ title: trimmed, status, priority, repositoryId }, formRef.current);
+    created.current = await onCreate({ title: trimmed, status, priority, repositoryId, featureId }, formRef.current);
     if (dismissed.current) return;
     if (created.current) {
       onClose();
@@ -175,6 +178,15 @@ export function TaskComposer({
                   Repository
                 </label>
                 <RepositoryPicker id={`${id}-repository`} value={repositoryId} onChange={setRepositoryId} disabled={creating} className={CHIP} />
+              </div>
+            ) : null}
+
+            {features.length > 0 ? (
+              <div className="min-w-0">
+                <label htmlFor={`${id}-feature`} className="sr-only">
+                  Feature
+                </label>
+                <FeaturePicker id={`${id}-feature`} value={featureId} onChange={setFeatureId} disabled={creating} className={CHIP} />
               </div>
             ) : null}
           </div>
