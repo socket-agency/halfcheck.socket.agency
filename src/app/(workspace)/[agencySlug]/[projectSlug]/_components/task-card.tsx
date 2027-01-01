@@ -52,7 +52,7 @@ export function TaskCard({
     >
       <button
         type="button"
-        data-open-task
+        data-open-task={task.id}
         onClick={() => onOpen(task.id)}
         className={cn(
           "block w-full rounded-lg p-3 text-left outline-none",

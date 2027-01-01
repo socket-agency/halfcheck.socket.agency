@@ -124,12 +124,11 @@ test("a repository from the settings becomes a slice of the board in the sidebar
   await ownerPage.getByRole("button", { name: "New task" }).click();
   await ownerPage.getByLabel("Task title").fill(title);
   await ownerPage.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(dialog).toContainText(title);
+  await expect(ownerPage).toHaveURL(/\/tasks\/[0-9a-f-]{36}\?repositoryId=/);
+  await dialog.getByRole("button", { name: "Close" }).click();
   const added = ownerPage.getByRole("button", { name: new RegExp(`^${title}`) });
   await expect(added).toBeVisible();
-
-  await added.click();
-  await expect(ownerPage).toHaveURL(/\/tasks\/[0-9a-f-]{36}\?repositoryId=/);
-  await ownerPage.getByRole("dialog").getByRole("button", { name: "Close" }).click();
   await expect(entry).toHaveAttribute("aria-current", "page");
 
   const general = sidebarEntries(ownerPage).getByRole("link", { name: "General" });

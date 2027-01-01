@@ -4,13 +4,65 @@ import { dragTo, stamp } from "./helpers";
 
 const BOARD = "/acme/website-redesign";
 
-test("quick-add puts a task in the backlog and opens it from the toast", async ({ ownerPage }) => {
+const DESCRIPTION_PLACEHOLDER = "What is this about? Markdown works.";
+
+test("a new task opens by itself with the description ready to type", async ({ ownerPage }) => {
   const title = `Quick task ${stamp()}`;
   await ownerPage.goto(BOARD);
   await ownerPage.getByRole("button", { name: "New task" }).click();
   await ownerPage.getByLabel("Task title").fill(title);
-  await ownerPage.getByRole("button", { name: "Add", exact: true }).click();
-  await expect(ownerPage.getByRole("region", { name: "Backlog" }).getByText(title)).toBeVisible();
+  await ownerPage.keyboard.press("Enter");
+
+  const dialog = ownerPage.getByRole("dialog");
+  const description = dialog.getByPlaceholder(DESCRIPTION_PLACEHOLDER);
+  await expect(dialog.getByRole("heading", { name: title })).toBeVisible();
+  await expect(ownerPage).toHaveURL(/\/acme\/website-redesign\/tasks\/[0-9a-f-]{36}$/);
+  await expect(description).toBeFocused();
+  await ownerPage.keyboard.type("Typed straight away");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(description).toHaveCount(0);
+  await expect(dialog).toContainText("Typed straight away");
+
+  await ownerPage.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(ownerPage).toHaveURL(/\/acme\/website-redesign$/);
+  const card = ownerPage.getByRole("region", { name: "Backlog" }).getByRole("button", { name: new RegExp(`^${title}`) });
+  await expect(card).toBeVisible();
+  await expect(card).toBeFocused();
+});
+
+test("a task that is opened again after it was created does not start in the description", async ({ ownerPage }) => {
+  const title = `Opened again ${stamp()}`;
+  await quickAdd(ownerPage, title);
+  const dialog = ownerPage.getByRole("dialog");
+  const readOnlyDescription = dialog.getByRole("button", { name: "Add a description" });
+
+  await ownerPage.goBack();
+  await expect(readOnlyDescription).toBeVisible();
+  await ownerPage.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+
+  await ownerPage.getByRole("button", { name: new RegExp(`^${title}`) }).click();
+  await expect(readOnlyDescription).toBeVisible();
+});
+
+test("a new task does not pull back a person who left the board before it was saved", async ({ ownerPage }) => {
+  let save = () => {};
+  const released = new Promise<void>((resolve) => (save = resolve));
+  await ownerPage.goto(BOARD);
+  await ownerPage.route(`**/api${BOARD}/tasks`, async (route) => {
+    if (route.request().method() === "POST") await released;
+    await route.continue();
+  });
+  await ownerPage.getByRole("button", { name: "New task" }).click();
+  await ownerPage.getByLabel("Task title").fill(`Left behind ${stamp()}`);
+  await ownerPage.keyboard.press("Enter");
+  await ownerPage.getByRole("navigation", { name: "Agency" }).getByRole("link", { name: "All tasks" }).click();
+  await expect(ownerPage.getByRole("heading", { name: "All tasks" })).toBeVisible();
+
+  save();
+  await expect(ownerPage.getByText("Task added")).toBeVisible();
+  await expect(ownerPage).toHaveURL(/\/acme\/all-tasks$/);
 });
 
 test("dragging within and across columns persists after a reload", async ({ ownerPage }) => {
@@ -103,7 +155,7 @@ test("Escape while editing a description leaves the editor and keeps the task di
   await ownerPage.getByRole("button", { name: /^Decide on brand colors/ }).click();
   const dialog = ownerPage.getByRole("dialog");
   await dialog.getByRole("button", { name: /^(Edit|Add a description)$/ }).click();
-  const editor = dialog.getByPlaceholder("What is this about? Markdown works.");
+  const editor = dialog.getByPlaceholder(DESCRIPTION_PLACEHOLDER);
   await editor.fill("A draft that Escape should discard");
   await editor.press("Escape");
   await expect(editor).toHaveCount(0);
@@ -122,6 +174,13 @@ async function quickAdd(page: Page, title: string) {
   await page.getByRole("button", { name: "New task" }).click();
   await page.getByLabel("Task title").fill(title);
   await page.getByRole("button", { name: "Add", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  const description = dialog.getByPlaceholder(DESCRIPTION_PLACEHOLDER);
+  await expect(description).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(description).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Backlog" }).getByText(title)).toBeVisible();
 }
 

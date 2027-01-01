@@ -48,12 +48,14 @@ function Field({ id, label, children }: { id: string; label: string; children: R
 export function TaskDetailDialog({
   taskId,
   initialTask,
+  justCreated,
   onClose,
   onChanged,
   onDeleted,
 }: {
   taskId: string;
   initialTask: Task | null;
+  justCreated: boolean;
   onClose: () => void;
   onChanged: (task: Task) => void;
   onDeleted: (taskId: string) => void;
@@ -70,7 +72,7 @@ export function TaskDetailDialog({
   const contentRef = useRef<HTMLDivElement>(null);
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState<Draft>(() => startDraft(""));
-  const [editingDescription, setEditingDescription] = useState(false);
+  const [editingDescription, setEditingDescription] = useState(justCreated);
   const [descriptionDraft, setDescriptionDraft] = useState<Draft>(() => startDraft(""));
   const [saving, setSaving] = useState(false);
   const noteSave = useRef<Promise<boolean>>(Promise.resolve(true));
@@ -147,6 +149,8 @@ export function TaskDetailDialog({
     }
   }
 
+  const findCard = () => document.querySelector<HTMLElement>(`[data-open-task="${taskId}"]`);
+
   const CreatorIcon = task?.createdVia === "agent" ? Bot : UserRound;
 
   async function copyLink() {
@@ -161,7 +165,11 @@ export function TaskDetailDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent ref={contentRef} className="max-h-[calc(100dvh-2rem)] gap-0 overflow-hidden p-0 sm:max-w-2xl">
+      <DialogContent
+        ref={contentRef}
+        finalFocus={justCreated ? findCard : undefined}
+        className="max-h-[calc(100dvh-2rem)] gap-0 overflow-hidden p-0 sm:max-w-2xl"
+      >
         {!task ? (
           <div className="flex h-64 items-center justify-center">
             {error ? (

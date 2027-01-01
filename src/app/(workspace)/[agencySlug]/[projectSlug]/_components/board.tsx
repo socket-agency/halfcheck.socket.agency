@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import {
   DndContext,
   DragOverlay,
@@ -60,7 +60,7 @@ function targetOf(over: DragEndEvent["over"]): { status: TaskStatus; overTaskId:
 export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
   const { scope, project, role, people, repositories } = useProject();
   const { tasks, error, refresh, follow, holdTasks, createTask, moveTask, setTaskStatus, setHumanReview, currentTasks, replaceTask, removeTask } = useTasks(scope, initialTasks);
-  const { filters: addressFilters, setFilters, searchParams, pathname } = useUrlFilters();
+  const { filters: addressFilters, setFilters, pathname } = useUrlFilters();
   const filters = useMemo(
     () => ({ ...addressFilters, repositoryId: knownRepositoryIds(addressFilters.repositoryId, repositories) }),
     [addressFilters, repositories],
@@ -74,6 +74,7 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
   const [adding, setAdding] = useState(false);
   const [title, setTitle] = useState("");
   const [creating, setCreating] = useState(false);
+  const [justCreatedId, setJustCreatedId] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [overStatus, setOverStatus] = useState<TaskStatus | null>(null);
   const draggable = canReorder(role);
@@ -96,10 +97,13 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
     return groups;
   }, [visibleTasks, sorts]);
 
+  useEffect(() => {
+    if (justCreatedId === null || selectedTaskId !== justCreatedId) return;
+    return () => setJustCreatedId(null);
+  }, [selectedTaskId, justCreatedId]);
+
   function openTask(taskId: string | null) {
-    const query = searchParams.toString();
-    const url = taskPageUrl(scope, taskId);
-    window.history.pushState(null, "", query ? `${url}?${query}` : url);
+    window.history.pushState(null, "", `${taskPageUrl(scope, taskId)}${window.location.search}`);
   }
 
   function handleDragStart(event: DragStartEvent) {
@@ -185,7 +189,12 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
       });
       setTitle("");
       setAdding(false);
-      toast.success("Task added", { action: { label: "Open", onClick: () => openTask(task.id) } });
+      if (window.location.pathname === taskPageUrl(scope, null)) {
+        setJustCreatedId(task.id);
+        openTask(task.id);
+      } else {
+        toast.success("Task added");
+      }
     } catch (failure) {
       toast.error(failure instanceof Error ? failure.message : "Could not add the task");
     } finally {
@@ -322,6 +331,7 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
           key={selectedTaskId}
           taskId={selectedTaskId}
           initialTask={selectedTask}
+          justCreated={selectedTaskId === justCreatedId}
           onClose={() => openTask(null)}
           onChanged={replaceTask}
           onDeleted={(taskId) => {

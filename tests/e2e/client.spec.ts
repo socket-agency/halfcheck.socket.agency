@@ -28,12 +28,14 @@ test("a client cannot drag or change status, and quick-adds into the backlog", a
   await clientPage.getByRole("button", { name: "New task" }).click();
   await clientPage.getByLabel("Task title").fill(title);
   await clientPage.getByRole("button", { name: "Add", exact: true }).click();
-  await expect(clientPage.getByRole("region", { name: "Backlog" }).getByText(title)).toBeVisible();
 
-  await clientPage.getByRole("button", { name: new RegExp(`^${title}`) }).click();
   const dialog = clientPage.getByRole("dialog");
   await expect(dialog).toContainText(title);
+  await expect(dialog.getByPlaceholder("What is this about? Markdown works.")).toBeFocused();
   await expect(dialog.getByRole("combobox", { name: "Status" })).toHaveCount(0);
   await expect(dialog.getByRole("button", { name: /^Move to / })).toHaveCount(0);
   await expect(dialog.getByText("Backlog", { exact: true })).toBeVisible();
+
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(clientPage.getByRole("region", { name: "Backlog" }).getByText(title)).toBeVisible();
 });

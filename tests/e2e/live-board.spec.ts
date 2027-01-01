@@ -38,6 +38,22 @@ test("a task that is created elsewhere appears on the open board, and a half-typ
   await expect(quickAdd).toBeFocused();
 });
 
+test("a new task stays open, with what is being typed, while the board refreshes", async ({ ownerPage }) => {
+  await ownerPage.goto(BOARD);
+  await ownerPage.getByRole("button", { name: "New task" }).click();
+  await ownerPage.getByLabel("Task title").fill(`Open while refreshing ${stamp()}`);
+  await ownerPage.keyboard.press("Enter");
+  const description = ownerPage.getByRole("dialog").getByPlaceholder("What is this about? Markdown works.");
+  await expect(description).toBeFocused();
+  await ownerPage.keyboard.type("Half-written");
+
+  const other = `Meanwhile ${stamp()}`;
+  await createElsewhere(ownerPage, other);
+  await expect(ownerPage.getByText(other)).toBeVisible({ timeout: SEVERAL_FETCHES_MS });
+  await expect(description).toHaveValue("Half-written");
+  await expect(description).toBeFocused();
+});
+
 test("a card that is being dragged stays in the hand while its task changes elsewhere", async ({ ownerPage }) => {
   const title = `In the hand ${stamp()}`;
   const taskId = await createElsewhere(ownerPage, title);

@@ -24,5 +24,5 @@ export function useUrlFilters() {
     [pathname],
   );
 
-  return { filters, setFilters, searchParams, pathname };
+  return { filters, setFilters, pathname };
 }
