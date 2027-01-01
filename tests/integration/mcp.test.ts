@@ -132,6 +132,29 @@ describe("MCP server", () => {
     ]);
   });
 
+  it("sorts the list by priority on request, a person's task before an agent's task of the same priority", async () => {
+    const ws = await createWorkspace();
+    const byAgent = await seedTask(ws.project.id, { priority: "high", createdVia: "agent", position: 1000 });
+    const low = await seedTask(ws.project.id, { priority: "low", createdVia: "person", position: 2000 });
+    const byPerson = await seedTask(ws.project.id, { priority: "high", createdVia: "person", position: 3000 });
+    const client = await clientFor(ws, ws.owner);
+
+    const sorted = json(await client.callTool({ name: "list_tasks", arguments: { sort: "priority", order: "desc" } }));
+    expect(sorted.map((task: { id: string }) => task.id)).toEqual([byPerson.id, byAgent.id, low.id]);
+  });
+
+  it("tells a client neither who created a task nor lets the order show it", async () => {
+    const ws = await createWorkspace();
+    const byAgent = await seedTask(ws.project.id, { priority: "high", createdVia: "agent", position: 1000 });
+    const byPerson = await seedTask(ws.project.id, { priority: "high", createdVia: "person", position: 2000 });
+    const client = await clientFor(ws, ws.client);
+
+    const sorted = json(await client.callTool({ name: "list_tasks", arguments: { sort: "priority", order: "desc" } }));
+    expect(sorted.map((task: { id: string }) => task.id)).toEqual([byAgent.id, byPerson.id]);
+    expect(sorted.map((task: { createdVia: unknown }) => task.createdVia)).toEqual([null, null]);
+    expect(json(await client.callTool({ name: "get_task", arguments: { taskId: byAgent.id } })).createdVia).toBeNull();
+  });
+
   it("creates several tasks in one call, in the order given, the first task on top", async () => {
     const ws = await createWorkspace();
     const client = await clientFor(ws, ws.owner);

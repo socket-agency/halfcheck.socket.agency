@@ -69,4 +69,26 @@ describe("the assistant and who created a task", () => {
     const result = (await run(tools.createTask, { title: "Asked for in chat" })) as { created: { id: string } };
     expect(await run(tools.getTask, { taskId: result.created.id })).toMatchObject({ createdVia: "person" });
   });
+
+  it("tells a client neither who created a task nor lets the order show it", async () => {
+    const ws = await createWorkspace();
+    const byAgent = await createTask(ws.project.id, { priority: "high", createdVia: "agent", position: 1000 });
+    const byPerson = await createTask(ws.project.id, { priority: "high", createdVia: "person", position: 2000 });
+    const tools = getTools(contextFor(ws, ws.client, "client"));
+
+    const sorted = (await run(tools.listTasks, { sort: "priority", order: "desc" })) as { id: string; createdVia: unknown }[];
+    expect(sorted.map((task) => task.id)).toEqual([byAgent.id, byPerson.id]);
+    expect(sorted.map((task) => task.createdVia)).toEqual([null, null]);
+    expect(await run(tools.getTask, { taskId: byAgent.id })).toMatchObject({ createdVia: null });
+  });
+
+  it("sorts the list by priority on request, a person's task first for staff", async () => {
+    const ws = await createWorkspace();
+    const byAgent = await createTask(ws.project.id, { priority: "high", createdVia: "agent", position: 1000 });
+    const byPerson = await createTask(ws.project.id, { priority: "high", createdVia: "person", position: 2000 });
+    const tools = getTools(contextFor(ws, ws.owner, "owner"));
+
+    const sorted = (await run(tools.listTasks, { sort: "priority", order: "desc" })) as { id: string }[];
+    expect(sorted.map((task) => task.id)).toEqual([byPerson.id, byAgent.id]);
+  });
 });

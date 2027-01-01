@@ -7,7 +7,7 @@ import { definedEntries } from "@/lib/data/shared";
 import { getBoardSummary } from "@/lib/data/summary";
 import { createTask as createTaskRow, deleteTask as deleteTaskRow, updateTask as updateTaskRow } from "@/lib/data/tasks";
 import { allowedCreateStatus, canChangeStatus, canDeleteTask, canEditTask, filterClientUpdates, isAgencyStaff } from "@/lib/permissions";
-import { createTaskSchema, updateTaskSchema } from "@/lib/schemas/task";
+import { createTaskSchema, taskSortFields, updateTaskSchema } from "@/lib/schemas/task";
 import type { ChatContext } from "./context";
 import { NOT_FOUND, collectTasks, isToolError as isError, projectFor, reachableTask, roleOn, summarizeTask, today, visibleTask } from "./scope";
 
@@ -26,6 +26,8 @@ function readTools(ctx: ChatContext) {
         overdue: z.boolean().optional().describe("Only tasks past their due date and not done"),
         reviewOwed: z.enum(reviewKinds).optional().describe('Only tasks in "In Review" that still owe this review'),
         search: z.string().max(200).optional().describe("Match against title and description"),
+        sort: z.enum(taskSortFields).optional().describe("Default: the board's own order"),
+        order: z.enum(["asc", "desc"]).optional().describe('Use "desc" with sort "priority" for the most pressing task first'),
       }),
       execute: async ({ projectSlug, overdue, ...filters }) => {
         const found = await collectTasks(ctx, projectSlug, { ...filters, overdue: overdue ? "1" : undefined });

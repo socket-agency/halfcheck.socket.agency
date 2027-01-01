@@ -14,7 +14,7 @@ import { getBoardSummary } from "@/lib/data/summary";
 import { createTask, createTasks, deleteTask, updateTask } from "@/lib/data/tasks";
 import { allowedCreateStatus, canChangeStatus, canDeleteTask, canEditTask, filterClientUpdates, isAgencyStaff } from "@/lib/permissions";
 import { createCommentSchema } from "@/lib/schemas/comment";
-import { agentReviewsSchema, createTaskSchema, updateTaskSchema } from "@/lib/schemas/task";
+import { agentReviewsSchema, createTaskSchema, taskSortFields, updateTaskSchema } from "@/lib/schemas/task";
 import { PRODUCT_ID } from "@/lib/brand";
 import { defineTool } from "./define-tool";
 import type { McpContext } from "./context";
@@ -62,6 +62,8 @@ function registerReadTools(server: McpServer, ctx: McpContext) {
       overdue: z.boolean().optional(),
       reviewOwed: z.enum(reviewKinds).optional().describe('Only tasks in "In Review" that still owe this review'),
       search: z.string().max(200).optional(),
+      sort: z.enum(taskSortFields).optional().describe("Default: the board's own order. With several projects the order holds within each project"),
+      order: z.enum(["asc", "desc"]).optional().describe('Use "desc" with sort "priority" to get the most pressing task first'),
     },
     async ({ projectSlug, overdue, ...filters }) => {
       const found = await collectTasks(ctx, projectSlug, { ...filters, overdue: overdue ? "1" : undefined });
