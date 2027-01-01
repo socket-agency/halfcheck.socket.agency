@@ -18,7 +18,7 @@ async function listTasksAsSeenIn(projects: ProjectWithRole[], filters: TaskFilte
   return applyTaskFilters(visible, filters).sort(compareTasks(filters.sort, filters.order));
 }
 
-/** Every live task in the agency for staff, plus the projects needed to label them. */
+/** Every live task, plus the projects needed to label them. */
 export async function GET(request: Request, { params }: Context) {
   const { agencySlug } = await params;
   const access = await requireAgencyAccess(request, agencySlug);
