@@ -60,9 +60,9 @@ export function DateField({
 
   function leave(event: React.FocusEvent<HTMLDivElement>) {
     if (event.currentTarget.contains(event.relatedTarget)) return;
-    commit(parts, "done");
-    const onlyTheWindowLostFocus = event.currentTarget.contains(document.activeElement);
+    const onlyTheWindowLostFocus = !document.hasFocus() || event.currentTarget.contains(document.activeElement);
     if (onlyTheWindowLostFocus) return;
+    commit(parts, "done");
     setEditing(false);
     if (segmentsToIso(parts, "done") === null) setParts(split(value));
   }
