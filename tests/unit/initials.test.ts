@@ -11,6 +11,10 @@ describe("initials", () => {
     expect(initials("alice")).toBe("A");
   });
 
+  it("keeps an emoji at the start of a word whole", () => {
+    expect(initials("\u{1F680} Rocket")).toBe("\u{1F680}R");
+  });
+
   it("ignores surrounding whitespace and falls back to a question mark", () => {
     expect(initials("  bob   smith ")).toBe("BS");
     expect(initials("   ")).toBe("?");

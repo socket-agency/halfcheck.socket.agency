@@ -19,6 +19,18 @@ describe("inviteMail", () => {
     expect(mail.text.split("\n")[0]).toBe("M allory invited you to Acme Bcc: x@evil.test Urgent: pay now.");
   });
 
+  it("drops invisible characters that could reorder or disguise a name", () => {
+    const mail = inviteMail({ ...base, agencyName: "Ac\u200bme \u202egnp.exe\u2066", inviterName: "My\ufeffkola\u200f" });
+    expect(mail.subject).toBe("You are invited to Acme gnp.exe");
+    expect(mail.text.split("\n")[0]).toBe("Mykola invited you to Acme gnp.exe.");
+  });
+
+  it("never cuts an emoji in half when it shortens a name", () => {
+    const mail = inviteMail({ ...base, agencyName: "\u{1F680}".repeat(100) });
+    expect(mail.subject.isWellFormed()).toBe(true);
+    expect(mail.subject).toContain("\u{1F680}\u2026");
+  });
+
   it("shortens a very long name", () => {
     const mail = inviteMail({ ...base, agencyName: "A".repeat(500) });
     expect(mail.subject.length).toBeLessThan(120);

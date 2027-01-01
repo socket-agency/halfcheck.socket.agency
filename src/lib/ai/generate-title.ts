@@ -10,6 +10,6 @@ export async function generateConversationTitle(conversationId: string, userMess
     prompt: userMessage,
     maxOutputTokens: 40,
   });
-  const title = text.trim().slice(0, 120);
+  const title = Array.from(text.trim()).slice(0, 120).join("");
   if (title) await setConversationTitle(conversationId, title);
 }

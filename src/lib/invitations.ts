@@ -19,8 +19,10 @@ const MAX_NAME_LENGTH = 80;
 
 /** Names are written by users. In an email they stay on one line, without control characters, and short. */
 function oneLine(name: string): string {
-  const flat = name.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ").replace(/\s+/g, " ").trim();
-  return flat.length > MAX_NAME_LENGTH ? `${flat.slice(0, MAX_NAME_LENGTH - 1)}…` : flat;
+  const visible = name.replace(/\p{Cf}+/gu, "");
+  const flat = visible.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ").replace(/\s+/g, " ").trim();
+  const characters = Array.from(flat);
+  return characters.length > MAX_NAME_LENGTH ? `${characters.slice(0, MAX_NAME_LENGTH - 1).join("")}…` : flat;
 }
 
 export function inviteMail(input: {
