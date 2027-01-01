@@ -378,3 +378,32 @@ test("a filter chosen right after typing a search keeps the filter and the searc
   await expect(ownerPage).toHaveURL(/search=homepage/);
   await expect(filterBar.getByRole("button", { name: "Overdue" })).toHaveAttribute("aria-pressed", "true");
 });
+
+test("a due date is saved once, after its month and its day were both retyped", async ({ ownerPage }) => {
+  const title = `Due date ${stamp()}`;
+  await quickAdd(ownerPage, title);
+  await ownerPage.getByRole("button", { name: new RegExp(`^${title}`) }).click();
+  const dialog = ownerPage.getByRole("dialog");
+  const due = dialog.getByRole("group", { name: "Due date" });
+  const saved = ownerPage.waitForResponse((response) => response.request().method() === "PATCH" && response.ok());
+  await due.getByLabel("Year").click();
+  await ownerPage.keyboard.type("20300315");
+  await saved;
+  await expect(due.getByLabel("Day")).toBeEnabled();
+
+  const sent: unknown[] = [];
+  ownerPage.on("request", (request) => {
+    if (request.method() === "PATCH") sent.push(request.postDataJSON());
+  });
+  const savedAgain = ownerPage.waitForResponse((response) => response.request().method() === "PATCH" && response.ok());
+  await due.getByLabel("Month").click();
+  await ownerPage.keyboard.type("0420");
+  await savedAgain;
+  await expect(due.getByLabel("Day")).toBeEnabled();
+  expect(sent).toEqual([{ dueDate: "2030-04-20" }]);
+
+  await ownerPage.reload();
+  const reopened = ownerPage.getByRole("dialog").getByRole("group", { name: "Due date" });
+  await expect(reopened.getByLabel("Month")).toHaveValue("04");
+  await expect(reopened.getByLabel("Day")).toHaveValue("20");
+});
