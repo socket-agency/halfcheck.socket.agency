@@ -119,9 +119,10 @@ describe("the assistant and repositories", () => {
     const ws = await createWorkspace();
     const second = await createProject(ws.agency.id);
     await createRepository(second.id);
+    const here = await createRepository(ws.project.id);
     const ctx = contextFor(ws, ws.owner, "owner");
     const open = { ...ctx, project: ctx.projects[0], projects: [...ctx.projects, { ...second, role: "owner" as const, formerSlugs: [] }] };
-    expect(await run(getTools(open).listRepositories, {})).toEqual([]);
+    expect(await run(getTools(open).listRepositories, {})).toEqual([expect.objectContaining({ id: here.id })]);
   });
 
   it("files a task under a repository, moves it out, and finds it by repository", async () => {
