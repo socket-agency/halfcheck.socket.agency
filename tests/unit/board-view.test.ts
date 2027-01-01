@@ -73,22 +73,19 @@ describe("the stored collapsed lanes of a board", () => {
 });
 
 describe("the views that a board offers", () => {
-  it("offers lanes only with repositories, and the view by feature only with an open feature", () => {
-    expect(availableViews(false, false)).toEqual(["columns"]);
-    expect(availableViews(true, false)).toEqual(["columns", "lanes"]);
-    expect(availableViews(false, true)).toEqual(["columns", "features"]);
-    expect(availableViews(true, true)).toEqual(["columns", "lanes", "features"]);
+  it("offers lanes only with repositories, and the view by feature always", () => {
+    expect(availableViews(false)).toEqual(["columns", "features"]);
+    expect(availableViews(true)).toEqual(["columns", "lanes", "features"]);
   });
 
   it("shows columns in place of a chosen view that the board does not offer", () => {
-    expect(shownView("features", ["columns", "lanes"])).toBe("columns");
     expect(shownView("lanes", ["columns", "features"])).toBe("columns");
     expect(shownView("features", ["columns", "features"])).toBe("features");
   });
 });
 
 describe("the keys of the view switch", () => {
-  const all = availableViews(true, true);
+  const all = availableViews(true);
 
   it("goes to the next view on a bare arrow key and around at the end", () => {
     expect(viewAfterKey({ key: "ArrowRight" }, "columns", all)).toBe("lanes");
@@ -99,8 +96,8 @@ describe("the keys of the view switch", () => {
   });
 
   it("passes over a view that the board does not offer", () => {
-    expect(viewAfterKey({ key: "ArrowRight" }, "columns", ["columns", "features"])).toBe("features");
-    expect(viewAfterKey({ key: "ArrowLeft" }, "columns", ["columns", "lanes"])).toBe("lanes");
+    expect(viewAfterKey({ key: "ArrowRight" }, "columns", availableViews(false))).toBe("features");
+    expect(viewAfterKey({ key: "ArrowLeft" }, "features", availableViews(false))).toBe("columns");
   });
 
   it("leaves an arrow key that is pressed with a modifier to the browser", () => {
@@ -119,20 +116,19 @@ describe("the script that marks stored lanes before the first paint", () => {
   }
 
   it("marks the board when the stored view has lanes", () => {
-    const all = availableViews(true, true);
+    const all = availableViews(true);
     expect(markAfter(withBoardView(null, "lanes"), all)).toBe("lanes");
     expect(markAfter(withBoardView(null, "features"), all)).toBe("features");
   });
 
   it("leaves the columns in sight when they are what the board shows", () => {
-    const all = availableViews(true, true);
+    const all = availableViews(true);
     for (const stored of [null, "not json", "null", withBoardView(null, "columns")]) expect(markAfter(stored, all)).toBeUndefined();
-    expect(markAfter(withBoardView(null, "features"), availableViews(true, false))).toBeUndefined();
-    expect(markAfter(withBoardView(null, "lanes"), availableViews(false, true))).toBeUndefined();
+    expect(markAfter(withBoardView(null, "lanes"), availableViews(false))).toBeUndefined();
   });
 
   it("cannot be ended by the text of a project id", () => {
-    const script = markStoredLanesScript("</script><b>", availableViews(true, true));
+    const script = markStoredLanesScript("</script><b>", availableViews(true));
     expect(script).not.toContain("<");
     expect(script).toContain("\\u003c/script");
   });

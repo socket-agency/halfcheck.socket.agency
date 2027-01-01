@@ -71,10 +71,11 @@ test.afterEach(async ({ ownerPage }) => {
   for (const id of addedRepositories) expect((await ownerPage.request.delete(`${API}/repositories/${id}`)).ok()).toBe(true);
 });
 
-test("the switch appears with the first repository, and its choice stays after a reload without going into the address", async ({ ownerPage }) => {
+test("the switch offers lanes from the first repository on, and its choice stays after a reload without going into the address", async ({ ownerPage }) => {
   await ownerPage.goto(BOARD);
   await expect(ownerPage.getByRole("region", { name: "Backlog" })).toBeVisible();
-  await expect(ownerPage.getByRole("radiogroup")).toHaveCount(0);
+  await expect(viewButton(ownerPage, "Columns")).toBeChecked();
+  await expect(viewButton(ownerPage, "Lanes")).toHaveCount(0);
 
   const api = await addRepository(ownerPage, "API");
   await ownerPage.reload();

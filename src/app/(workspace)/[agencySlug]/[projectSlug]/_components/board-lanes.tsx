@@ -6,7 +6,7 @@ import { cellName, type Lane, type LaneEntry } from "@/lib/board-lanes";
 import { taskStatuses, type Task, type TaskStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-const NOTE_CLASSES = "sticky left-0 w-fit max-w-[calc(100vw-2rem)] px-2 text-sm text-muted-foreground";
+export const BESIDE_THE_LANES = "sticky left-0 w-fit max-w-[min(42rem,calc(100vw-2rem))]";
 const HEADER_CLASSES = "flex h-8 max-w-full min-w-0 items-center gap-2 rounded-md px-2 text-sm font-medium";
 
 function LaneHeader({
@@ -57,39 +57,41 @@ function LaneHeader({
   );
 }
 
-export function BoardLanes({
-  lanes,
-  note,
-  collapsedLanes,
-  draggedLaneId,
-  onCollapse,
-  renderLaneName,
-  renderHeader,
-  renderCell,
-}: {
+export interface BoardLanesProps {
   lanes: Lane<Task>[];
-  note: string | null;
+  intro?: ReactNode;
+  footer?: ReactNode;
   collapsedLanes: readonly string[];
   draggedLaneId?: string | null;
   onCollapse: (laneId: string, collapsed: boolean) => void;
   renderLaneName: (entry: LaneEntry) => ReactNode;
   renderHeader: (status: TaskStatus) => ReactNode;
   renderCell: (status: TaskStatus, lane: Lane<Task>) => ReactNode;
-}) {
+}
+
+export function BoardLanes({
+  lanes,
+  intro,
+  footer,
+  collapsedLanes,
+  draggedLaneId,
+  onCollapse,
+  renderLaneName,
+  renderHeader,
+  renderCell,
+}: BoardLanesProps) {
   const collapsible = lanes.length > 1;
   return (
     <div className="w-max min-w-full pb-16">
-      <div className="sticky -top-4 z-10 -mt-4 flex gap-4 bg-background pt-4 pb-3 sm:-top-6 sm:-mt-6 sm:pt-6">
-        {taskStatuses.map((status) => (
-          <div key={status} className="w-72 shrink-0">
-            {renderHeader(status)}
-          </div>
-        ))}
-      </div>
-      {lanes.length === 0 ? (
-        <p className={NOTE_CLASSES}>
-          The filter names only finished features, which have no row here. Their tasks are in the Columns view.
-        </p>
+      {intro}
+      {lanes.length > 0 ? (
+        <div className="sticky -top-4 z-10 -mt-4 flex gap-4 bg-background pt-4 pb-3 sm:-top-6 sm:-mt-6 sm:pt-6">
+          {taskStatuses.map((status) => (
+            <div key={status} className="w-72 shrink-0">
+              {renderHeader(status)}
+            </div>
+          ))}
+        </div>
       ) : null}
       {lanes.map((lane) => {
         const { id, name } = lane.entry;
@@ -126,7 +128,7 @@ export function BoardLanes({
           </section>
         );
       })}
-      {note ? <p className={cn(NOTE_CLASSES, "mt-4")}>{note}</p> : null}
+      {footer}
     </div>
   );
 }

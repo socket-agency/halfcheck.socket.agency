@@ -75,40 +75,56 @@ test.afterEach(async ({ ownerPage }) => {
   }
 });
 
-test("the switch offers the view by feature only while the project has an open feature", async ({ ownerPage }) => {
+test("the switch offers the view by feature on every project, and the choice survives the end of the last feature", async ({ ownerPage }) => {
   await ownerPage.goto(BOARD);
-  await expect(ownerPage.getByRole("region", { name: "Backlog" })).toBeVisible();
-  await expect(viewSwitch(ownerPage)).toHaveCount(0);
-
-  const feature = await add(ownerPage, "features", "Checkout");
-  await ownerPage.reload();
   await expect(viewSwitch(ownerPage).getByRole("radio")).toHaveText(["Columns", "By feature"]);
+  await expect(viewButton(ownerPage, "Columns")).toBeChecked();
   await viewButton(ownerPage, "Columns").focus();
   await ownerPage.keyboard.press("ArrowRight");
   await expect(viewButton(ownerPage, "By feature")).toBeFocused();
   await expect(viewButton(ownerPage, "By feature")).toBeChecked();
-  await expect(ownerPage.getByText("One row per open feature, across the same columns.").last()).toBeVisible();
-  await expect(lane(ownerPage, feature.name)).toBeVisible();
+  await expect(ownerPage.getByText("A feature groups the tasks of one piece of work").last()).toBeVisible();
 
+  const feature = await add(ownerPage, "features", "Checkout");
   await add(ownerPage, "repositories", "API");
   await ownerPage.reload();
   await expect(viewSwitch(ownerPage).getByRole("radio")).toHaveText(["Columns", "Lanes", "By feature"]);
-  await expect(viewButton(ownerPage, "By feature")).toBeChecked();
+  await expect(lane(ownerPage, feature.name)).toBeVisible();
 
   await finish(ownerPage, feature);
   await ownerPage.reload();
-  await expect(viewSwitch(ownerPage).getByRole("radio")).toHaveText(["Columns", "Lanes"]);
-  await expect(viewButton(ownerPage, "Columns")).toBeChecked();
-  await expect(ownerPage.getByRole("region", { name: "Backlog" })).toBeVisible();
-
-  await finish(ownerPage, feature, false);
-  await ownerPage.reload();
   await expect(viewButton(ownerPage, "By feature")).toBeChecked();
+  await expect(laneNames(ownerPage)).toContainText(["No feature"]);
 });
 
-test("a person who chose the view by feature does not see the columns first, unless columns are what the board shows", async ({ ownerPage }) => {
+test("a project without an open feature explains what a feature is, above the tasks that have none", async ({ ownerPage, clientPage }) => {
+  const intro = (page: Page) => page.getByRole("note", { name: "About features" });
+  await openByFeature(clientPage);
+  await expect(intro(clientPage)).toContainText("No features yet");
+  await expect(intro(clientPage)).toContainText("An agency owner or a manager of the project can add a feature.");
+  await expect(laneNames(clientPage)).toHaveText([/^No feature/]);
+
+  await openByFeature(ownerPage);
+  await expect(intro(ownerPage)).toContainText("No features yet");
+  await expect(intro(ownerPage)).not.toContainText("can add a feature");
+
   const feature = await add(ownerPage, "features", "Checkout");
-  await add(ownerPage, "repositories", "API");
+  await expect(lane(ownerPage, feature.name)).toBeVisible();
+  await expect(intro(ownerPage)).toHaveCount(0);
+  await finish(ownerPage, feature);
+  await expect(intro(ownerPage)).toContainText("No open features");
+});
+
+test("a project without features and without tasks shows only the explanation", async ({ ownerPage }) => {
+  const slug = `empty-${stamp()}`;
+  expect((await ownerPage.request.post("/api/acme/projects", { data: { name: slug, slug } })).ok()).toBe(true);
+  await openByFeature(ownerPage, `/acme/${slug}`);
+  await expect(ownerPage.getByText("No features yet")).toBeVisible();
+  await expect(laneNames(ownerPage)).toHaveCount(0);
+  expect((await ownerPage.request.delete(`/api/acme/projects/${slug}`)).ok()).toBe(true);
+});
+
+test("a person who chose the view by feature does not see the columns first", async ({ ownerPage }) => {
   await openByFeature(ownerPage);
   await ownerPage.route("**/_next/static/**/*.js", (route) => route.abort());
   const backlog = ownerPage.locator("#column-backlog");
@@ -117,10 +133,6 @@ test("a person who chose the view by feature does not see the columns first, unl
   await expect(ownerPage.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(backlog).toBeAttached();
   await expect(backlog).toBeHidden();
-
-  await finish(ownerPage, feature);
-  await ownerPage.reload();
-  await expect(backlog).toBeVisible();
 });
 
 test("there is one lane per open feature in the order of the list, and a finished feature has none", async ({ ownerPage }) => {

@@ -8,12 +8,11 @@ export const boardViewHints: Record<BoardView, string> = {
   columns: "All tasks together in one set of columns.",
   lanes: "One row per repository, across the same columns. A card is dragged along its own row.",
   features:
-    "One row per open feature, across the same columns. A card is dragged along its own row; its feature is changed in the open task.",
+    "One row per open feature, across the same columns. A feature groups the tasks of one piece of work, also across repositories. A card is dragged along its own row; its feature is changed in the open task.",
 };
 
-export function availableViews(hasRepositories: boolean, hasOpenFeatures: boolean): BoardView[] {
-  const available: Record<BoardView, boolean> = { columns: true, lanes: hasRepositories, features: hasOpenFeatures };
-  return boardViews.filter((view) => available[view]);
+export function availableViews(hasRepositories: boolean): BoardView[] {
+  return boardViews.filter((view) => view !== "lanes" || hasRepositories);
 }
 
 export function shownView(chosen: BoardView, available: readonly BoardView[]): BoardView {

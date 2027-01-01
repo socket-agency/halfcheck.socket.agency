@@ -16,7 +16,6 @@ import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
 import { RefreshError } from "@/components/refresh-error";
-import { FeatureLabel } from "@/components/feature-tag";
 import { RepositoryLabel } from "@/components/repository-tag";
 import { TaskFilterBar } from "@/components/task-filter-bar";
 import { Button } from "@/components/ui/button";
@@ -27,7 +26,7 @@ import { useUrlFilters } from "@/hooks/use-url-filters";
 import { taskPageUrl } from "@/lib/api-paths";
 import { boardCollision } from "@/lib/board-collision";
 import { dragAnnouncements } from "@/lib/drag-announcements";
-import { featureIdOfNewTask, knownFeatureIds, openFeatures } from "@/lib/feature-view";
+import { featureIdOfNewTask, knownFeatureIds } from "@/lib/feature-view";
 import { computeMove, moveBack, moveToNextColumn, wayBack, type WayBack } from "@/lib/board-move";
 import { isBusyElsewhere, isNewTaskKey } from "@/lib/new-task-key";
 import { canCreateInColumn, canReorder } from "@/lib/permissions";
@@ -43,8 +42,9 @@ import { useBoardView } from "@/hooks/use-board-view";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { availableViews, markStoredLanesScript } from "@/lib/board-view";
 import { cellName, groupingByFeature, groupingByRepository, groupIntoLanes, leftOutNote, parseCellId, storedIdOf } from "@/lib/board-lanes";
-import { BoardLanes } from "./board-lanes";
+import { BoardLanes, type BoardLanesProps } from "./board-lanes";
 import { Column, ColumnCards, ColumnHeader, type ColumnCardsProps, type ColumnHeaderProps } from "./column";
+import { FeatureLanes } from "./feature-lanes";
 import { useProject } from "./project-provider";
 import { TaskCard } from "./task-card";
 import { TaskComposer } from "./task-composer";
@@ -97,9 +97,8 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
   const [overStatus, setOverStatus] = useState<TaskStatus | null>(null);
   const draggable = canReorder(role);
   const { sorts, setSort } = useColumnSorts(project.id);
-  const views = availableViews(repositories.length > 0, openFeatures(features).length > 0);
+  const views = availableViews(repositories.length > 0);
   const { view, setView, collapsedLanes, setLaneCollapsed } = useBoardView(project.id, views);
-  const hasViews = views.length > 1;
   const hydrated = useHydrated();
   const untilHydrated = hydrated ? undefined : HIDDEN_WHILE_LANES_LOAD;
   const showRepository = view !== "lanes" && repository === null;
@@ -297,9 +296,24 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
     highlighted: overStatus === status && activeTask?.status !== status && activeLaneId === laneId,
   });
 
+  const laneProps: Omit<BoardLanesProps, "renderLaneName"> = {
+    lanes,
+    collapsedLanes,
+    draggedLaneId: activeLaneId,
+    onCollapse: setLaneCollapsed,
+    renderHeader: (status) => <ColumnHeader {...headerOf(status)} />,
+    renderCell: (status, lane) => (
+      <ColumnCards
+        {...cardsOf(status, lane.entry.id)}
+        name={cellName(status, lane.entry)}
+        tasks={lane.cells.get(status) ?? []}
+      />
+    ),
+  };
+
   return (
     <div className="group/board flex h-full min-h-0 flex-col" suppressHydrationWarning>
-      {hasViews && !hydrated ? <script dangerouslySetInnerHTML={{ __html: markStoredLanesScript(project.id, views) }} /> : null}
+      {!hydrated ? <script dangerouslySetInnerHTML={{ __html: markStoredLanesScript(project.id, views) }} /> : null}
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-6">
         <div className="flex min-w-0 items-center gap-3">
           <h1 className="flex min-w-0 items-center gap-2 text-lg font-semibold">
@@ -316,7 +330,7 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
           </span>
         </div>
         <div className="flex items-center gap-2">
-          {hasViews ? <ViewSwitch view={view} available={views} onChange={setView} className={untilHydrated} /> : null}
+          <ViewSwitch view={view} available={views} onChange={setView} className={untilHydrated} />
           <Button id={NEW_TASK_BUTTON_ID} variant="outline" aria-keyshortcuts="N" onClick={() => setComposing(true)}>
             <Plus aria-hidden data-icon="inline-start" />
             New task
@@ -350,26 +364,10 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
           onDragEnd={(event) => void handleDragEnd(event)}
           onDragCancel={endDrag}
         >
-          {grouping ? (
-            <BoardLanes
-              key={view}
-              lanes={lanes}
-              note={leftOutNote(visibleTasks, grouping)}
-              collapsedLanes={collapsedLanes}
-              draggedLaneId={activeLaneId}
-              onCollapse={setLaneCollapsed}
-              renderLaneName={(entry) =>
-                view === "features" ? <FeatureLabel feature={entry} /> : <RepositoryLabel repository={entry} />
-              }
-              renderHeader={(status) => <ColumnHeader {...headerOf(status)} />}
-              renderCell={(status, lane) => (
-                <ColumnCards
-                  {...cardsOf(status, lane.entry.id)}
-                  name={cellName(status, lane.entry)}
-                  tasks={lane.cells.get(status) ?? []}
-                />
-              )}
-            />
+          {view === "lanes" ? (
+            <BoardLanes {...laneProps} renderLaneName={(entry) => <RepositoryLabel repository={entry} />} />
+          ) : view === "features" ? (
+            <FeatureLanes {...laneProps} note={grouping ? leftOutNote(visibleTasks, grouping) : null} filtered={filtered} />
           ) : (
             <div className="flex h-full gap-4">
               {taskStatuses.map((status) => (
