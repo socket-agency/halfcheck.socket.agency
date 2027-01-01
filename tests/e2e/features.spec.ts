@@ -169,6 +169,23 @@ test("the features list shows a change at once and keeps it when the page data a
   await expect(rows.getByText("Finished", { exact: true })).toBeVisible();
 });
 
+test("the keyboard keeps its place when a feature cannot be finished or reopened", async ({ ownerPage }) => {
+  const feature = await storeFeature(ownerPage, `Checkout ${stamp()}`);
+  await ownerPage.route(`**/api${PROJECT}/features/${feature.id}`, (route) =>
+    route.fulfill({ status: 500, json: { error: "The server is having a bad day" } }),
+  );
+  for (const action of ["Mark finished", "Reopen"]) {
+    await ownerPage.goto(SETTINGS);
+    const button = section(ownerPage).getByRole("button", { name: `${action}: ${feature.name}` });
+    await button.focus();
+    await ownerPage.keyboard.press("Enter");
+    await expect(ownerPage.getByText("The server is having a bad day")).toBeVisible();
+    await expect(button).toBeEnabled();
+    await expect(button).toBeFocused();
+    await finishFeature(ownerPage, feature.id);
+  }
+});
+
 test("a feature that someone else adds appears in the open settings after the owner's next change", async ({ ownerPage }) => {
   const [own, other] = [`Own ${stamp()}`, `Other ${stamp()}`];
   await ownerPage.goto(SETTINGS);

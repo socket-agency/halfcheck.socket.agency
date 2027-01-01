@@ -18,7 +18,7 @@ interface Props {
   onKeep: () => void;
 }
 
-const DIMMED_WHILE_BUSY = "aria-disabled:pointer-events-none aria-disabled:opacity-50";
+export const DIMMED_WHILE_BUSY = "aria-disabled:pointer-events-none aria-disabled:opacity-50";
 
 export function ConfirmRow({
   question,

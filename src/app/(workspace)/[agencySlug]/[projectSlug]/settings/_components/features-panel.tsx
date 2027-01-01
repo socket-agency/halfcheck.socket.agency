@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Plus } from "lucide-react";
 import { toast } from "sonner";
-import { ConfirmRow } from "@/components/confirm-row";
+import { ConfirmRow, DIMMED_WHILE_BUSY } from "@/components/confirm-row";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -164,8 +164,9 @@ export function FeaturesPanel({ scope, features }: { scope: ProjectScope; featur
                       id={finishButtonId(row.id)}
                       size="sm"
                       variant="ghost"
-                      className="text-muted-foreground"
+                      className={cn("text-muted-foreground", DIMMED_WHILE_BUSY)}
                       aria-label={row.finished ? `Reopen: ${row.name}` : `Mark finished: ${row.name}`}
+                      focusableWhenDisabled
                       disabled={busy}
                       onClick={() => void setFinished(row, !row.finished)}
                     >
