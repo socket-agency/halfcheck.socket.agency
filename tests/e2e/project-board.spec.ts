@@ -408,6 +408,31 @@ test("a due date is saved once, after its month and its day were both retyped", 
   await expect(reopened.getByLabel("Day")).toHaveValue("20");
 });
 
+test("Escape in a half-changed due date puts the saved date back and keeps the task open", async ({ ownerPage }) => {
+  const title = `Escape date ${stamp()}`;
+  await quickAdd(ownerPage, title);
+  await ownerPage.getByRole("button", { name: new RegExp(`^${title}`) }).click();
+  const dialog = ownerPage.getByRole("dialog");
+  const due = dialog.getByRole("group", { name: "Due date" });
+  const saved = ownerPage.waitForResponse((response) => response.request().method() === "PATCH" && response.ok());
+  await due.getByLabel("Year").click();
+  await ownerPage.keyboard.type("20300315");
+  await saved;
+  await expect(due.getByLabel("Day")).toBeEnabled();
+
+  await due.getByLabel("Year").click();
+  await ownerPage.keyboard.type("2031");
+  await ownerPage.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+  await expect(due.getByLabel("Year")).toHaveValue("2030");
+
+  await ownerPage.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await ownerPage.getByRole("button", { name: new RegExp(`^${title}`) }).click();
+  await expect(ownerPage.getByRole("dialog").getByRole("group", { name: "Due date" }).getByLabel("Year")).toHaveValue("2030");
+  await ownerPage.keyboard.press("Escape");
+});
+
 test("an opened task shows what the server holds now, not what the board loaded earlier", async ({ ownerPage }) => {
   const title = `Changed elsewhere ${stamp()}`;
   await quickAdd(ownerPage, title);

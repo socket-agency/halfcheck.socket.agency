@@ -49,7 +49,7 @@ export function DateField({
 
   function commit(candidate: Parts, stage: "typing" | "done") {
     const iso = segmentsToIso(candidate, stage);
-    if (iso && iso !== value) {
+    if (iso && iso !== committed) {
       setCommitted(iso);
       onChange(iso);
     }
@@ -80,6 +80,10 @@ export function DateField({
       onBlur={leave}
       onKeyDown={(event) => {
         if (event.key === "Enter") commit(parts, "done");
+        if (event.key === "Escape" && segmentsToIso(parts, "done") !== value) {
+          event.stopPropagation();
+          setParts(split(value));
+        }
       }}
       className={cn(
         "flex h-7 items-center gap-0.5 rounded-lg border border-input px-1.5 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50",
