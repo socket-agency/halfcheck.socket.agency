@@ -31,7 +31,7 @@ export async function PATCH(request: Request, { params }: Context) {
 
   const updates = definedEntries(parsed.data);
   if (access.role === "client" && filterClientUpdates(updates) === null) {
-    return jsonError(403, "Clients can only edit title, description, priority, people, team and due date on their own backlog tasks");
+    return jsonError(403, "Clients can only edit title, description, repository, priority, people, team and due date on their own backlog tasks");
   }
 
   try {
