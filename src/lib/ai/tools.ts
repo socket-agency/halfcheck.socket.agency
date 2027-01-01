@@ -7,9 +7,9 @@ import { definedEntries } from "@/lib/data/shared";
 import { getBoardSummary } from "@/lib/data/summary";
 import { createTask as createTaskRow, deleteTask as deleteTaskRow, updateTask as updateTaskRow } from "@/lib/data/tasks";
 import { allowedCreateStatus, canChangeStatus, canDeleteTask, canEditTask, filterClientUpdates, isAgencyStaff } from "@/lib/permissions";
-import { assigneeFilterSchema, createTaskSchema, repositoryFilterSchema, taskSortFields, updateTaskSchema } from "@/lib/schemas/task";
+import { assigneeFilterSchema, createTaskSchema, featureFilterSchema, repositoryFilterSchema, taskSortFields, updateTaskSchema } from "@/lib/schemas/task";
 import type { ChatContext } from "./context";
-import { NOT_FOUND, collectRepositories, collectTasks, isToolError as isError, projectFor, reachableTask, roleOn, summarizeTask, today, visibleTask } from "./scope";
+import { NOT_FOUND, collectFeatures, collectRepositories, collectTasks, isToolError as isError, projectFor, reachableTask, roleOn, summarizeTask, today, visibleTask } from "./scope";
 
 const projectSlugField = z.string().optional().describe("Project slug; defaults to the current project");
 
@@ -24,6 +24,7 @@ function readTools(ctx: ChatContext) {
         team: z.enum(taskTeams).optional().describe("Which side owns the task"),
         assignedTo: assigneeFilterSchema.optional().describe("A user id from listMembers, or 'none' for unassigned"),
         repositoryId: repositoryFilterSchema.optional().describe("A repository id from listRepositories, or 'none' for tasks without a repository"),
+        featureId: featureFilterSchema.optional().describe("A feature id from listFeatures, or 'none' for tasks without a feature"),
         overdue: z.boolean().optional().describe("Only tasks past their due date and not done"),
         reviewOwed: z.enum(reviewKinds).optional().describe('Only tasks in "In Review" that still owe this review'),
         search: z.string().max(200).optional().describe("Match against title and description"),
@@ -66,6 +67,13 @@ function readTools(ctx: ChatContext) {
         "Git repositories of the projects the user can see. A task belongs to at most one repository; pass its id as repositoryId to other tools. A task without a repository is shown under General",
       inputSchema: z.object({ projectSlug: z.string().optional().describe("Project slug; defaults to the current project, or to every project when none is open") }),
       execute: async ({ projectSlug }) => collectRepositories(ctx, projectSlug),
+    }),
+
+    listFeatures: tool({
+      description:
+        "Features of the projects the user can see. A feature is a named group of tasks inside one project, across its repositories. A task belongs to at most one feature; pass its id as featureId to other tools. A finished feature cannot be given to a task",
+      inputSchema: z.object({ projectSlug: z.string().optional().describe("Project slug; defaults to the current project, or to every project when none is open") }),
+      execute: async ({ projectSlug }) => collectFeatures(ctx, projectSlug),
     }),
 
     listMembers: tool({

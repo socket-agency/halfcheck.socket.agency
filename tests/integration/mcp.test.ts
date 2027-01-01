@@ -10,7 +10,7 @@ import { removeProjectMember } from "@/lib/data/members";
 import { registerAttachment } from "@/lib/data/attachments";
 import { buildMcpContext } from "@/lib/mcp/context";
 import { createMcpServer } from "@/lib/mcp/server";
-import { addProjectMember, createProject, createRepository, createTask as seedTask, createUser, createWorkspace } from "../helpers/factories";
+import { addProjectMember, createFeature, createProject, createRepository, createTask as seedTask, createUser, createWorkspace } from "../helpers/factories";
 
 type Workspace = Awaited<ReturnType<typeof createWorkspace>>;
 
@@ -74,7 +74,7 @@ describe("MCP server", () => {
     const owner = await names(ws.owner);
     expect(owner).toEqual(
       [
-        "list_projects", "list_members", "list_repositories", "list_tasks", "get_task", "create_task", "create_tasks", "update_task", "delete_task",
+        "list_projects", "list_members", "list_repositories", "list_features", "list_tasks", "get_task", "create_task", "create_tasks", "update_task", "delete_task",
         "get_task_comments", "add_comment", "get_task_attachments", "add_attachment", "get_attachment_file", "get_board_summary",
       ].sort(),
     );
@@ -414,5 +414,61 @@ describe("MCP server", () => {
       expect(description, name).toContain("git remote get-url origin");
     }
     expect(client.getInstructions()).toContain("list_repositories");
+  });
+
+  it("lists the features of every project that the caller sees, or of one project, and says which are finished", async () => {
+    const ws = await createWorkspace();
+    const second = await createProject(ws.agency.id);
+    const login = await createFeature(ws.project.id, { name: "Login" });
+    const search = await createFeature(second.id, { name: "Search", finishedAt: new Date() });
+    const loginRow = { id: login.id, name: "Login", finished: false, project: ws.project.slug };
+    const searchRow = { id: search.id, name: "Search", finished: true, project: second.slug };
+    const featuresFor = async (user: Workspace["owner"], args = {}) =>
+      json(await (await clientFor(ws, user)).callTool({ name: "list_features", arguments: args }));
+
+    const all = await featuresFor(ws.owner);
+    expect(all).toHaveLength(2);
+    expect(all).toEqual(expect.arrayContaining([loginRow, searchRow]));
+    expect(await featuresFor(ws.owner, { projectSlug: second.slug })).toEqual([searchRow]);
+    expect(await featuresFor(ws.client)).toEqual([loginRow]);
+    expect(await featuresFor(ws.client, { projectSlug: second.slug })).toEqual({ error: `Project "${second.slug}" not found` });
+  });
+
+  it("puts tasks in a feature, and finds them by it", async () => {
+    const ws = await createWorkspace();
+    const login = await createFeature(ws.project.id);
+    const client = await clientFor(ws, ws.owner);
+    const call = async (name: string, args: Record<string, unknown>) => json(await client.callTool({ name, arguments: args }));
+    const titles = async (featureId: string) => (await call("list_tasks", { featureId })).map((task: { title: string }) => task.title);
+
+    const { created } = await call("create_task", { title: "Single", featureId: login.id });
+    await call("create_tasks", { tasks: [{ title: "Batch", featureId: login.id }, { title: "Loose" }] });
+    expect(await titles(login.id)).toEqual(["Batch", "Single"]);
+    expect(await titles("none")).toEqual(["Loose"]);
+    expect(await call("get_task", { taskId: created.id })).toMatchObject({ featureId: login.id });
+    expect(await call("list_tasks", { search: "Single" })).toEqual([expect.objectContaining({ featureId: login.id })]);
+
+    await call("update_task", { taskId: created.id, featureId: null });
+    expect(await titles("none")).toEqual(["Loose", "Single"]);
+  });
+
+  it("refuses a finished feature, and a feature filter that is neither an id nor 'none'", async () => {
+    const ws = await createWorkspace();
+    const finished = await createFeature(ws.project.id, { finishedAt: new Date() });
+    const client = await clientFor(ws, ws.owner);
+    const refused = await client.callTool({ name: "create_task", arguments: { title: "x", featureId: finished.id } });
+    expect(refused.isError).toBe(true);
+    expect(json(refused)).toEqual({ error: "That feature is finished; reopen it first" });
+    expect((await client.callTool({ name: "list_tasks", arguments: { featureId: "login" } })).isError).toBe(true);
+  });
+
+  it("tells an agent where the id of a feature comes from", async () => {
+    const ws = await createWorkspace();
+    const client = await clientFor(ws, ws.owner);
+    const { tools } = await client.listTools();
+    for (const name of ["create_task", "create_tasks", "update_task"]) {
+      expect(tools.find((tool) => tool.name === name)?.description, name).toContain("list_features");
+    }
+    expect(client.getInstructions()).toContain("list_features");
   });
 });

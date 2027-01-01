@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ChatContext } from "@/lib/ai/context";
 import { getTools } from "@/lib/ai/tools";
 import type { EffectiveRole } from "@/lib/permissions";
-import { createProject, createRepository, createTask, createWorkspace } from "../helpers/factories";
+import { createFeature, createProject, createRepository, createTask, createWorkspace } from "../helpers/factories";
 
 type Workspace = Awaited<ReturnType<typeof createWorkspace>>;
 
@@ -143,5 +143,50 @@ describe("the assistant and repositories", () => {
     const schema = inputSchema as { safeParse: (input: unknown) => { success: boolean } };
     expect(schema.safeParse({ repositoryId: "api" }).success).toBe(false);
     expect(schema.safeParse({ repositoryId: "none" }).success).toBe(true);
+  });
+});
+
+describe("the assistant and features", () => {
+  it("lists the features of the projects that the person sees, finished features included, for clients too", async () => {
+    const ws = await createWorkspace();
+    const login = await createFeature(ws.project.id, { name: "Login" });
+    const search = await createFeature(ws.project.id, { name: "Search", finishedAt: new Date() });
+    await createFeature((await createProject(ws.agency.id)).id);
+    const tools = getTools(contextFor(ws, ws.client, "client"));
+    expect(await run(tools.listFeatures, {})).toEqual([
+      { id: login.id, name: "Login", finished: false, project: ws.project.slug },
+      { id: search.id, name: "Search", finished: true, project: ws.project.slug },
+    ]);
+    expect(await run(tools.listFeatures, { projectSlug: "nowhere" })).toEqual({ error: 'Project "nowhere" not found' });
+  });
+
+  it("lists only the features of the project that is open in the chat", async () => {
+    const ws = await createWorkspace();
+    const second = await createProject(ws.agency.id);
+    await createFeature(second.id);
+    const here = await createFeature(ws.project.id);
+    const ctx = contextFor(ws, ws.owner, "owner");
+    const open = { ...ctx, project: ctx.projects[0], projects: [...ctx.projects, { ...second, role: "owner" as const, formerSlugs: [] }] };
+    expect(await run(getTools(open).listFeatures, {})).toEqual([expect.objectContaining({ id: here.id })]);
+  });
+
+  it("puts a task in a feature, takes it out, and finds it by feature", async () => {
+    const ws = await createWorkspace();
+    const login = await createFeature(ws.project.id);
+    const tools = getTools(contextFor(ws, ws.owner, "owner"));
+    const { created } = (await run(tools.createTask, { title: "Fix login", featureId: login.id })) as { created: { id: string } };
+    expect(await run(tools.listTasks, { featureId: login.id })).toEqual([expect.objectContaining({ id: created.id, featureId: login.id })]);
+    expect(await run(tools.listTasks, { featureId: "none" })).toEqual([]);
+
+    await run(tools.updateTask, { taskId: created.id, featureId: null });
+    expect(await run(tools.listTasks, { featureId: "none" })).toEqual([expect.objectContaining({ id: created.id, featureId: null })]);
+  });
+
+  it("accepts only a feature id or 'none' as the feature filter", async () => {
+    const ws = await createWorkspace();
+    const { inputSchema } = getTools(contextFor(ws, ws.owner, "owner")).listTasks;
+    const schema = inputSchema as { safeParse: (input: unknown) => { success: boolean } };
+    expect(schema.safeParse({ featureId: "login" }).success).toBe(false);
+    expect(schema.safeParse({ featureId: "none" }).success).toBe(true);
   });
 });
