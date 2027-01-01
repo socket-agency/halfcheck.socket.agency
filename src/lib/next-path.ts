@@ -22,3 +22,8 @@ export function safeNextPath(raw: string | null | undefined): string {
   if (url.pathname.replace(/\/+$/, "").toLowerCase() === "/login") return "/";
   return path;
 }
+
+export function loginHref(from: string): string {
+  const next = safeNextPath(from);
+  return next === "/" ? "/login" : `/login?${new URLSearchParams({ next })}`;
+}

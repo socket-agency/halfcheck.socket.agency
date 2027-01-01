@@ -49,7 +49,7 @@ export function useFollowedList<T extends { id: string }>({ url, field, failureT
     return "changed";
   }, [url, field, guard]);
 
-  const describe = useCallback((failure: unknown) => (failure instanceof Error ? failure.message : failureText), [failureText]);
+  const describe = useCallback((failure: unknown) => endedAccess(failure) ?? (failure instanceof Error ? failure.message : failureText), [failureText]);
 
   const refresh = useCallback(async () => {
     try {

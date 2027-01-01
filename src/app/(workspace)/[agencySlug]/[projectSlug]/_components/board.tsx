@@ -13,8 +13,9 @@ import {
   type DragStartEvent,
 } from "@dnd-kit/core";
 import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
-import { Plus, RefreshCw } from "lucide-react";
+import { Plus } from "lucide-react";
 import { toast } from "sonner";
+import { RefreshError } from "@/components/refresh-error";
 import { RepositoryLabel } from "@/components/repository-tag";
 import { TaskFilterBar } from "@/components/task-filter-bar";
 import { Button } from "@/components/ui/button";
@@ -279,13 +280,7 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
       </div>
 
       {error ? (
-        <div role="alert" className="mx-4 mt-4 flex items-center justify-between gap-3 rounded-lg bg-primary/10 px-3 py-2 text-sm text-primary sm:mx-6">
-          <span>{error}</span>
-          <Button size="sm" variant="ghost" onClick={() => void refresh()}>
-            <RefreshCw aria-hidden data-icon="inline-start" />
-            Retry
-          </Button>
-        </div>
+        <RefreshError error={error} onRetry={() => void refresh()} className="mx-4 mt-4 rounded-lg px-3 py-2 sm:mx-6" />
       ) : null}
 
       <div className="min-h-0 flex-1 overflow-x-auto p-4 sm:p-6">

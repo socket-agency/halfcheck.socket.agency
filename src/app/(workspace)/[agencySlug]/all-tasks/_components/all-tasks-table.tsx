@@ -9,12 +9,12 @@ import {
   useReactTable,
   type SortingState,
 } from "@tanstack/react-table";
-import { ArrowDown, ArrowUp, ArrowUpDown, RefreshCw } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { PriorityBadge } from "@/components/priority-badge";
+import { RefreshError } from "@/components/refresh-error";
 import { RepositoryTag } from "@/components/repository-tag";
 import { TaskFilterBar } from "@/components/task-filter-bar";
 import { UserAvatar } from "@/components/user-avatar";
-import { Button } from "@/components/ui/button";
 import { useFollowedList } from "@/hooks/use-followed-list";
 import { useLiveRefresh } from "@/hooks/use-live-refresh";
 import { useTasksChanged } from "@/hooks/use-tasks-changed";
@@ -198,13 +198,7 @@ export function AllTasksTable({ agencySlug, initialTasks, people, projects }: Pr
       <TaskFilterBar filters={filters} onChange={setFilters} people={people} projects={projects} showStatus />
 
       {error ? (
-        <div role="alert" className="flex items-center justify-between gap-3 rounded-lg bg-primary/10 px-3 py-2 text-sm text-primary">
-          <span>{error}</span>
-          <Button size="sm" variant="ghost" onClick={() => void refresh()}>
-            <RefreshCw aria-hidden data-icon="inline-start" />
-            Retry
-          </Button>
-        </div>
+        <RefreshError error={error} onRetry={() => void refresh()} className="rounded-lg px-3 py-2" />
       ) : null}
 
       {tasks.length === 0 ? (

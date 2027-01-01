@@ -11,8 +11,10 @@ export class ApiError extends Error {
   }
 }
 
+export const SESSION_ENDED = "Your session ended. Sign in again to see updates.";
+
 const ENDED_ACCESS: Record<number, string> = {
-  401: "Your session ended. Sign in again to see updates.",
+  401: SESSION_ENDED,
   403: "You no longer have access to this.",
   404: "This is no longer here.",
 };

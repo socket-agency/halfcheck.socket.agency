@@ -5,6 +5,7 @@ import { ArrowRight, Bot, Calendar, Check, Link as LinkIcon, Loader2, Pencil, Tr
 import { toast } from "sonner";
 import { ConfirmRow } from "@/components/confirm-row";
 import { PriorityBadge } from "@/components/priority-badge";
+import { RefreshError } from "@/components/refresh-error";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -183,9 +184,7 @@ export function TaskDetailDialog({
         {!task ? (
           <div className="flex h-64 items-center justify-center">
             {error ? (
-              <p role="alert" className="text-sm text-primary">
-                {error}
-              </p>
+              <RefreshError error={error} className="flex-col bg-transparent" />
             ) : (
               <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
                 <Loader2 aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />
@@ -197,9 +196,7 @@ export function TaskDetailDialog({
         ) : (
           <div className="flex max-h-[calc(100dvh-2rem)] flex-col">
             {error ? (
-              <p role="alert" className="border-b border-border bg-primary/10 px-5 py-2 pr-12 text-sm text-primary">
-                {error}
-              </p>
+              <RefreshError error={error} className="border-b border-border px-5 py-2 pr-12" />
             ) : null}
             <DialogHeader className="border-b border-border p-5 pr-12 text-left">
               {editingTitle ? (

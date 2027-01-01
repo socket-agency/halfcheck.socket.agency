@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { safeNextPath } from "@/lib/next-path";
+import { loginHref, safeNextPath } from "@/lib/next-path";
 
 describe("safeNextPath", () => {
   it("keeps a same-origin path with its query", () => {
@@ -28,5 +28,15 @@ describe("safeNextPath", () => {
   it("never bounces back to the login page itself", () => {
     expect(safeNextPath("/login")).toBe("/");
     expect(safeNextPath("/login?next=%2Facme")).toBe("/");
+  });
+});
+
+describe("loginHref", () => {
+  it("brings the person back to the page and its query", () => {
+    expect(loginHref("/acme/website?status=todo")).toBe("/login?next=%2Facme%2Fwebsite%3Fstatus%3Dtodo");
+  });
+
+  it.each(["/", "//evil.example/acme", "/\\evil.example", "https://evil.example/"])("leaves out %s", (from) => {
+    expect(loginHref(from)).toBe("/login");
   });
 });
