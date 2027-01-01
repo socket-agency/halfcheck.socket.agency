@@ -16,10 +16,11 @@ export interface InviteRequest {
 }
 
 const MAX_NAME_LENGTH = 80;
+const INVISIBLE_EXCEPT_JOINERS = /(?:(?![\u200c\u200d])\p{Cf})+|[\u115f\u1160\u3164\u2800]+/gu;
 
 /** Names are written by users. In an email they stay on one line, without control characters, and short. */
 function oneLine(name: string): string {
-  const visible = name.replace(/\p{Cf}+/gu, "");
+  const visible = name.replace(INVISIBLE_EXCEPT_JOINERS, "");
   const flat = visible.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ").replace(/\s+/g, " ").trim();
   const characters = Array.from(flat);
   return characters.length > MAX_NAME_LENGTH ? `${characters.slice(0, MAX_NAME_LENGTH - 1).join("")}…` : flat;
