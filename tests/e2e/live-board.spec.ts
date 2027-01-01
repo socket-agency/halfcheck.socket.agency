@@ -185,6 +185,22 @@ test("a half-typed due date survives a due date that is set elsewhere", async ({
   await expect(due.getByLabel("Day")).toHaveValue("03");
 });
 
+test("a half-typed due date gives way to the date that was set elsewhere once the field is left", async ({ ownerPage }) => {
+  const taskId = await createElsewhere(ownerPage, `Half a due date ${stamp()}`);
+  await ownerPage.goto(`${BOARD}/tasks/${taskId}`);
+  const dialog = ownerPage.getByRole("dialog");
+  const due = dialog.getByRole("group", { name: "Due date" });
+  await due.getByLabel("Year").pressSequentially("2031");
+  await changeElsewhere(ownerPage, taskId, { dueDate: "2030-02-03" });
+  await expect(dialog.getByText(/set the due date to/)).toBeVisible({ timeout: SEVERAL_FETCHES_MS });
+  await expect(due.getByLabel("Year")).toHaveValue("2031");
+
+  await dialog.getByLabel("Comment", { exact: true }).focus();
+  await expect(due.getByLabel("Year")).toHaveValue("2030");
+  await expect(due.getByLabel("Month")).toHaveValue("02");
+  await expect(due.getByLabel("Day")).toHaveValue("03");
+});
+
 test("an open task that is deleted elsewhere says so", async ({ ownerPage }) => {
   const taskId = await createElsewhere(ownerPage, `Gone while open ${stamp()}`);
   await ownerPage.goto(`${BOARD}/tasks/${taskId}`);
