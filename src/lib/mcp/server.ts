@@ -8,12 +8,16 @@ import { ALLOWED_CONTENT_TYPES, attachmentBlobPath } from "@/lib/attachments";
 import { getAttachment, listAttachments, readStoredFile, registerAttachment } from "@/lib/data/attachments";
 import { addComment, listComments } from "@/lib/data/comments";
 import { isDataError } from "@/lib/data/errors";
+import { createFeature } from "@/lib/data/features";
 import { listProjectPeople } from "@/lib/data/members";
+import { createRepository } from "@/lib/data/repositories";
 import { definedEntries } from "@/lib/data/shared";
 import { getBoardSummary } from "@/lib/data/summary";
 import { createTask, createTasks, deleteTask, updateTask } from "@/lib/data/tasks";
-import { allowedCreateStatus, canChangeStatus, canDeleteTask, canEditTask, filterClientUpdates, isAgencyStaff } from "@/lib/permissions";
+import { allowedCreateStatus, canChangeStatus, canDeleteTask, canEditTask, canManageFeatures, canManageRepositories, filterClientUpdates, isAgencyStaff } from "@/lib/permissions";
 import { createCommentSchema } from "@/lib/schemas/comment";
+import { createFeatureSchema } from "@/lib/schemas/feature";
+import { createRepositorySchema } from "@/lib/schemas/repository";
 import { agentReviewsSchema, assigneeFilterSchema, createTaskSchema, featureFilterSchema, repositoryFilterSchema, taskSortFields, updateTaskSchema } from "@/lib/schemas/task";
 import { PRODUCT_ID } from "@/lib/brand";
 import { defineTool } from "./define-tool";
@@ -36,6 +40,8 @@ const FIND_YOUR_REPOSITORY =
   "To set repositoryId, call list_repositories and match the `remote` against `git remote get-url origin` to find the repository that you are working in";
 
 const FIND_THE_FEATURE = "To set featureId, take the id of a feature that is not finished from list_features";
+
+const ONLY_MANAGERS_ADD = "Only an agency owner or a manager of the project can add a";
 
 const isImage = (contentType: string) => contentType.startsWith("image/");
 const isText = (contentType: string) => contentType.startsWith("text/");
@@ -227,6 +233,44 @@ function registerContributionTools(server: McpServer, ctx: McpContext) {
   });
 }
 
+function registerStructureTools(server: McpServer, ctx: McpContext) {
+  defineTool(
+    server,
+    "create_repository",
+    "Add a git repository to a project, so that tasks can be filed under it. Call list_repositories first and add a repository only when none has your remote. " +
+      "Pass the output of `git remote get-url origin` as `remote`; it is stored as host/path, without credentials. " +
+      "Only for an agency owner or a manager of the project",
+    { projectSlug: projectSlugField, ...createRepositorySchema.shape },
+    async ({ projectSlug, ...input }) => {
+      const project = projectFor(ctx, projectSlug);
+      if (isToolError(project)) return fail(project.error);
+      if (!canManageRepositories(project.role)) return fail(`${ONLY_MANAGERS_ADD} repository`);
+      return guarded(async () => {
+        const { id, name, remote } = await createRepository(project.id, input);
+        return ok({ created: { id, name, remote, project: project.slug } });
+      });
+    },
+  );
+
+  defineTool(
+    server,
+    "create_feature",
+    "Add a feature to a project: a named group of tasks that belong to one piece of work, across the project's repositories. " +
+      "Call list_features first and reuse an existing feature when it names the same work. " +
+      "Only for an agency owner or a manager of the project",
+    { projectSlug: projectSlugField, ...createFeatureSchema.shape },
+    async ({ projectSlug, ...input }) => {
+      const project = projectFor(ctx, projectSlug);
+      if (isToolError(project)) return fail(project.error);
+      if (!canManageFeatures(project.role)) return fail(`${ONLY_MANAGERS_ADD} feature`);
+      return guarded(async () => {
+        const { id, name, finishedAt } = await createFeature(project.id, input);
+        return ok({ created: { id, name, finished: finishedAt !== null, project: project.slug } });
+      });
+    },
+  );
+}
+
 function registerWriteTools(server: McpServer, ctx: McpContext) {
   defineTool(server, "update_task", `Update fields of a task. ${FIND_YOUR_REPOSITORY}. ${FIND_THE_FEATURE}`, { taskId: taskIdField, ...updateTaskSchema.shape, reviews: agentReviewsSchema }, async ({ taskId, ...fields }) => {
     const task = await reachableTask(ctx, taskId);
@@ -261,14 +305,15 @@ export function createMcpServer(ctx: McpContext): McpServer {
         `Task management for the agency "${ctx.agency.name}". ` +
         "Use list_projects to see projects and your role on each, list_tasks and get_task for tasks, " +
         "create_task for one new task and create_tasks for several at once, " +
-        "list_repositories for the git repositories of a project (set repositoryId on a task that is about one of them), " +
-        "list_features for the features of a project, which group tasks across its repositories (set featureId on a task that is part of one of them), " +
+        "list_repositories for the git repositories of a project (set repositoryId on a task that is about one of them), create_repository to add a repository that the list does not have, " +
+        "list_features for the features of a project, which group tasks across its repositories (set featureId on a task that is part of one of them), create_feature to add a feature when none of them names the work, " +
         "get_task_comments and get_task_attachments for related data, get_attachment_file to view an image inline. " +
         "Pass projectSlug when you belong to several projects.",
     },
   );
   registerReadTools(server, ctx);
   registerContributionTools(server, ctx);
+  registerStructureTools(server, ctx);
   if (canChangeStatus(ctx.role)) registerWriteTools(server, ctx);
   if (canDeleteTask(ctx.role)) registerDeleteTool(server, ctx);
   return server;

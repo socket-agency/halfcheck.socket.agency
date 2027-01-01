@@ -8,6 +8,8 @@ import { agencies, attachments, tasks } from "@/db/schema";
 import { createApiKey } from "@/lib/data/api-keys";
 import { removeProjectMember } from "@/lib/data/members";
 import { registerAttachment } from "@/lib/data/attachments";
+import { changeFeed } from "@/lib/change-feed";
+import { updateProject } from "@/lib/data/projects";
 import { buildMcpContext } from "@/lib/mcp/context";
 import { createMcpServer } from "@/lib/mcp/server";
 import { addProjectMember, createFeature, createProject, createRepository, createTask as seedTask, createUser, createWorkspace } from "../helpers/factories";
@@ -74,7 +76,7 @@ describe("MCP server", () => {
     const owner = await names(ws.owner);
     expect(owner).toEqual(
       [
-        "list_projects", "list_members", "list_repositories", "list_features", "list_tasks", "get_task", "create_task", "create_tasks", "update_task", "delete_task",
+        "list_projects", "list_members", "list_repositories", "create_repository", "list_features", "create_feature", "list_tasks", "get_task", "create_task", "create_tasks", "update_task", "delete_task",
         "get_task_comments", "add_comment", "get_task_attachments", "add_attachment", "get_attachment_file", "get_board_summary",
       ].sort(),
     );
@@ -470,5 +472,100 @@ describe("MCP server", () => {
       expect(tools.find((tool) => tool.name === name)?.description, name).toContain("list_features");
     }
     expect(client.getInstructions()).toContain("list_features");
+  });
+
+  const additions = [
+    { tool: "create_repository", lister: "list_repositories", name: "Website", added: { name: "Website", remote: null } },
+    { tool: "create_feature", lister: "list_features", name: "Checkout", added: { name: "Checkout", finished: false } },
+  ];
+
+  describe.each(additions)("$tool", ({ tool, lister, name, added }) => {
+    it("adds to the project for an owner and for a manager, and announces it", async () => {
+      const ws = await createWorkspace();
+      const manager = await createUser({ name: "Manager" });
+      await addProjectMember(ws.project.id, manager.id, "manager");
+      for (const user of [ws.owner, manager]) {
+        const project = await createProject(ws.agency.id);
+        await addProjectMember(project.id, user.id, "manager");
+        vi.mocked(changeFeed.publish).mockClear();
+        const client = await clientFor(ws, user);
+        const answer = json(await client.callTool({ name: tool, arguments: { projectSlug: project.slug, name } }));
+        expect(answer.created).toEqual({ id: expect.any(String), ...added, project: project.slug });
+        expect(json(await client.callTool({ name: lister, arguments: { projectSlug: project.slug } }))).toEqual([answer.created]);
+        await vi.waitFor(() =>
+          expect(vi.mocked(changeFeed.publish).mock.calls).toEqual([
+            [ws.agency.id, expect.objectContaining({ kind: "structure", projectId: project.id })],
+          ]),
+        );
+      }
+    });
+
+    it("lets an agency member add only to the project that they manage", async () => {
+      const ws = await createWorkspace();
+      const managed = await createProject(ws.agency.id);
+      await addProjectMember(managed.id, ws.member.id, "manager");
+      const client = await clientFor(ws, ws.member);
+      const add = (projectSlug: string) => client.callTool({ name: tool, arguments: { projectSlug, name } });
+      expect((await add(managed.slug)).isError).toBeFalsy();
+      const refused = await add(ws.project.slug);
+      expect(refused.isError).toBe(true);
+      expect(json(refused).error).toMatch(/^Only an agency owner or a manager of the project can add a /);
+    });
+
+    it("refuses a contributor and a client", async () => {
+      const ws = await createWorkspace();
+      const contributor = await createUser({ name: "Contributor" });
+      await addProjectMember(ws.project.id, contributor.id, "contributor");
+      for (const user of [contributor, ws.client]) {
+        const client = await clientFor(ws, user);
+        const refused = await client.callTool({ name: tool, arguments: { name } });
+        expect(refused.isError).toBe(true);
+        expect(json(refused).error).toMatch(/^Only an agency owner or a manager of the project can add a /);
+        expect(json(await client.callTool({ name: lister, arguments: {} }))).toEqual([]);
+      }
+    });
+
+    it("finds the only project by default, a renamed project by its former slug, and no project of another agency", async () => {
+      const ws = await createWorkspace();
+      const foreign = await createWorkspace();
+      const formerSlug = ws.project.slug;
+      await updateProject(ws.project.id, { slug: `${formerSlug}-renamed` });
+      const client = await clientFor(ws, ws.owner);
+      const add = async (args: Record<string, unknown>) => json(await client.callTool({ name: tool, arguments: args }));
+      expect(await add({ name })).toMatchObject({ created: { project: `${formerSlug}-renamed` } });
+      expect(await add({ name: "Second", projectSlug: formerSlug })).toMatchObject({ created: { project: `${formerSlug}-renamed` } });
+      expect(await add({ name, projectSlug: foreign.project.slug })).toEqual({ error: `Project "${foreign.project.slug}" not found` });
+    });
+
+    it("tells the agent to look at the list first", async () => {
+      const ws = await createWorkspace();
+      const client = await clientFor(ws, ws.owner);
+      expect((await client.listTools()).tools.find((candidate) => candidate.name === tool)?.description).toContain(`Call ${lister} first`);
+      expect(client.getInstructions()).toContain(tool);
+    });
+  });
+
+  it("stores the remote of a new repository without its credentials, and refuses a remote, a name or a path that cannot be used", async () => {
+    const ws = await createWorkspace();
+    const client = await clientFor(ws, ws.owner);
+    const add = (args: Record<string, unknown>) => client.callTool({ name: "create_repository", arguments: args });
+    expect(json(await add({ name: "API", remote: "https://token@github.com/acme/api.git" })).created.remote).toBe("github.com/acme/api");
+    expect(json(await add({ name: "Other", remote: "git@github.com:acme/api.git" }))).toEqual({ error: "Another repository of this project already has this remote" });
+    expect(json(await add({ name: "api" }))).toEqual({ error: "This project already has a repository with this name" });
+    expect(json(await add({ name: "Local", remote: "/srv/git/api.git" })).error).toContain("That is not a git remote");
+    const reserved = await add({ name: "General" });
+    expect(reserved.isError).toBe(true);
+    expect(text(reserved).text).toContain("General is the entry for tasks without a repository; choose another name");
+  });
+
+  it("refuses a new feature whose name is taken or reserved", async () => {
+    const ws = await createWorkspace();
+    const client = await clientFor(ws, ws.owner);
+    const add = (name: string) => client.callTool({ name: "create_feature", arguments: { name } });
+    await add("Checkout");
+    expect(json(await add("checkout"))).toEqual({ error: "This project already has a feature with this name" });
+    const reserved = await add("No feature");
+    expect(reserved.isError).toBe(true);
+    expect(text(reserved).text).toContain("No feature is the entry for tasks without a feature; choose another name");
   });
 });
