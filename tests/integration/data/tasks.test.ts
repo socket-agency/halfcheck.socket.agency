@@ -552,6 +552,20 @@ describe("who created a task", () => {
     expect((await createTaskData(project.id, input, owner.id, "agent")).createdVia).toBe("agent");
   });
 
+  it("gives each task of one batch its own creation time, so that a batch does not stand out", async () => {
+    const { project, owner } = await createWorkspace();
+    const input = { status: "backlog", priority: "medium" } as const;
+    const created = await tasksData.createTasks(
+      project.id,
+      [{ ...input, title: "One" }, { ...input, title: "Two" }, { ...input, title: "Three" }],
+      owner.id,
+      "agent",
+    );
+    const times = created.map((task) => task.createdAt.getTime());
+    expect(new Set(times).size).toBe(3);
+    expect(times).toEqual([...times].sort((a, b) => a - b));
+  });
+
   it("lists a person's task before an agent's task of the same priority, and a task of unknown origin between them", async () => {
     const { project } = await createWorkspace();
     const byAgent = await createTask(project.id, { priority: "high", createdVia: "agent", position: 1000 });

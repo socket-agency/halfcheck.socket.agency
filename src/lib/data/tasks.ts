@@ -202,7 +202,6 @@ export async function createTask(
   return task;
 }
 
-/** All or nothing. The tasks end up in the order given, the first task on top of its column. */
 export async function createTasks(
   projectId: string,
   inputs: readonly CreateTaskInput[],
@@ -213,9 +212,12 @@ export async function createTasks(
   if (!agencyId) throw new DataError("not_found", "Project not found");
 
   return db.transaction(async (tx) => {
-    const lastFirst = [...inputs].reverse();
+    const startedAt = Date.now();
+    const lastFirst = inputs.map((input, index) => ({ input, createdAt: new Date(startedAt + index) })).reverse();
     const created: Task[] = [];
-    for (const input of lastFirst) created.push(await insertTask(agencyId, projectId, input, actorId, createdVia, tx));
+    for (const { input, createdAt } of lastFirst) {
+      created.push(await insertTask(agencyId, projectId, input, actorId, createdVia, createdAt, tx));
+    }
     return created.reverse();
   });
 }
@@ -226,6 +228,7 @@ async function insertTask(
   input: CreateTaskInput,
   actorId: string,
   createdVia: TaskCreator,
+  createdAt: Date,
   tx: Executor,
 ): Promise<Task> {
   await assertProjectPerson(agencyId, projectId, input.assignedTo, tx);
@@ -246,6 +249,8 @@ async function insertTask(
       position: await topPosition(projectId, input.status, tx),
       createdBy: actorId,
       createdVia,
+      createdAt,
+      updatedAt: createdAt,
     })
     .returning();
   await logTaskEvent(
