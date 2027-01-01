@@ -30,6 +30,16 @@ export function selectedRepository(
   filter: readonly string[] | undefined,
   repositories: readonly RepositoryEntry[],
 ): RepositoryEntry | null {
-  if (filter?.length !== 1) return null;
-  return repositoryEntries(repositories).find((entry) => entry.id === filter[0]) ?? null;
+  const known = knownRepositoryIds(filter, repositories);
+  if (known?.length !== 1) return null;
+  return repositoryEntries(repositories).find((entry) => entry.id === known[0]) ?? null;
+}
+
+export function knownRepositoryIds(
+  filter: readonly string[] | undefined,
+  repositories: readonly RepositoryEntry[],
+): string[] | undefined {
+  const entries = repositoryEntries(repositories);
+  const known = filter?.filter((id) => entries.some((entry) => entry.id === id)) ?? [];
+  return known.length > 0 ? known : undefined;
 }

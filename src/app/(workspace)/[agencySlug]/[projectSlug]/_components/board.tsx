@@ -27,7 +27,7 @@ import { TASKS_CHANGED_EVENT } from "@/lib/chat-changes";
 import { dragAnnouncements } from "@/lib/drag-announcements";
 import { computeMove, moveBack, moveToNextColumn, wayBack, type WayBack } from "@/lib/board-move";
 import { canReorder } from "@/lib/permissions";
-import { selectedRepository } from "@/lib/repository-view";
+import { knownRepositoryIds, selectedRepository } from "@/lib/repository-view";
 import { reviewsVisibleTo } from "@/lib/reviews";
 import { statusLabels } from "@/lib/task-config";
 import { NO_REPOSITORY, applyTaskFilters, hasActiveFilters } from "@/lib/task-filters";
@@ -59,7 +59,11 @@ function targetOf(over: DragEndEvent["over"]): { status: TaskStatus; overTaskId:
 export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
   const { scope, project, role, people, repositories } = useProject();
   const { tasks, error, refresh, createTask, moveTask, setTaskStatus, setHumanReview, currentTasks, replaceTask, removeTask } = useTasks(scope, initialTasks);
-  const { filters, setFilters, searchParams, pathname } = useUrlFilters();
+  const { filters: addressFilters, setFilters, searchParams, pathname } = useUrlFilters();
+  const filters = useMemo(
+    () => ({ ...addressFilters, repositoryId: knownRepositoryIds(addressFilters.repositoryId, repositories) }),
+    [addressFilters, repositories],
+  );
   const filtered = hasActiveFilters(filters);
   const repository = selectedRepository(filters.repositoryId, repositories);
   const visibleTasks = useMemo(() => applyTaskFilters(tasks, filters), [tasks, filters]);
