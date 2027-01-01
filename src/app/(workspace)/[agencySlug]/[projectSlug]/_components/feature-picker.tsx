@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, type Ref } from "react";
 import { Plus } from "lucide-react";
 import { FeatureLabel } from "@/components/feature-tag";
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -8,7 +8,7 @@ import { useFocusNext } from "@/hooks/use-focus-next";
 import { NO_FEATURE_ENTRY, openFeatures } from "@/lib/feature-view";
 import { canManageFeatures } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
-import { FeatureNameField } from "./feature-name-field";
+import { FeatureNameField, type UnfinishedName } from "./feature-name-field";
 import { useProject } from "./project-provider";
 import { useFeatureWrites } from "./use-feature-writes";
 
@@ -19,12 +19,14 @@ export function FeaturePicker({
   value,
   onChange,
   disabled,
+  unfinishedName,
   className,
 }: {
   id: string;
   value: string | null;
   onChange: (featureId: string | null) => unknown;
   disabled?: boolean;
+  unfinishedName?: Ref<UnfinishedName>;
   className?: string;
 }) {
   const { role, features } = useProject();
@@ -54,7 +56,7 @@ export function FeaturePicker({
     closeForm();
   }
 
-  if (naming) return <FeatureNameField submitLabel="Add" onSubmit={add} onCancel={closeForm} />;
+  if (naming) return <FeatureNameField ref={unfinishedName} submitLabel="Add" onSubmit={add} onCancel={closeForm} />;
 
   return (
     <Select key={valueNotOffered} value={value} onValueChange={choose} disabled={disabled}>

@@ -1,19 +1,25 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiError } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 
+export interface UnfinishedName {
+  askToFinish: () => void;
+}
+
 export function FeatureNameField({
+  ref,
   initialName = "",
   submitLabel,
   onSubmit,
   onCancel,
   className,
 }: {
+  ref?: Ref<UnfinishedName>;
   initialName?: string;
   submitLabel: string;
   onSubmit: (name: string) => Promise<unknown>;
@@ -34,6 +40,10 @@ export function FeatureNameField({
   useEffect(() => {
     if (refusal) input.current?.focus();
   }, [refusal]);
+
+  useImperativeHandle(ref, () => ({
+    askToFinish: () => setRefusal({ message: saving ? "The feature is still being added" : "Add the feature or cancel it first" }),
+  }));
 
   async function submit() {
     if (saving) return;
@@ -83,7 +93,7 @@ export function FeatureNameField({
           placeholder="Feature name"
           value={name}
           onChange={(event) => setName(event.target.value)}
-          aria-invalid={refusal ? true : undefined}
+          aria-invalid={refusal && !saving ? true : undefined}
           aria-describedby={refusal ? `${id}-refusal` : undefined}
           className="w-64 max-w-full max-sm:w-44 pointer-coarse:h-11"
         />

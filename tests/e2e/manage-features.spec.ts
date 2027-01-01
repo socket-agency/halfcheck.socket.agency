@@ -61,6 +61,34 @@ async function listed(page: Page, group: "tasks" | "features"): Promise<string[]
   return answer[group].map(({ id }: Named) => id);
 }
 
+async function hold(page: Page, method: string, address: string) {
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await page.route(`**${API}${address}`, async (route) => {
+    if (route.request().method() === method) await released;
+    await route.fallback();
+  });
+  return release;
+}
+
+async function nameFeatureInComposer(page: Page, title: string, name: string) {
+  await page.goto(PROJECT);
+  await page.getByRole("button", { name: "New task", exact: true }).click();
+  await page.getByLabel("Task title").fill(title);
+  await page.getByRole("dialog").getByRole("combobox", { name: "Feature" }).click();
+  await page.getByRole("option", { name: "New feature..." }).click();
+  await expect(nameInput(page)).toBeFocused();
+  await page.keyboard.type(name);
+}
+
+function tasksSent(page: Page): string[] {
+  const sent: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && new URL(request.url()).pathname === `${API}/tasks`) sent.push(request.postData() ?? "");
+  });
+  return sent;
+}
+
 async function phonePage(browser: import("@playwright/test").Browser) {
   const context = await browser.newContext({ ...devices["Pixel 7"], viewport: PHONE, storageState: storageStatePath("owner") });
   return context.newPage();
@@ -467,6 +495,43 @@ test("the owner adds a feature from the composer, and the new task gets it", asy
   await expect(dialog.getByLabel("Task title")).toHaveValue(title);
   await ownerPage.getByRole("button", { name: "Create", exact: true }).click();
   await expect(ownerPage.getByRole("dialog", { name: title }).getByRole("combobox", { name: "Feature" })).toContainText(name);
+});
+
+test("a task is not created while the name of its feature is half typed", async ({ ownerPage }) => {
+  const name = `Search ${stamp()}`;
+  const title = `Composed ${stamp()}`;
+  const sent = tasksSent(ownerPage);
+  await nameFeatureInComposer(ownerPage, title, name);
+  const create = ownerPage.getByRole("button", { name: "Create", exact: true });
+  for (const submit of [
+    () => create.click(),
+    () => ownerPage.getByLabel("Task title").press("Enter"),
+    () => ownerPage.getByLabel("Task title").press("ControlOrMeta+Enter"),
+  ]) {
+    await submit();
+    await expect(ownerPage.getByText("Add the feature or cancel it first")).toBeVisible();
+    await expect(nameInput(ownerPage)).toBeFocused();
+    await expect(nameInput(ownerPage)).toHaveValue(name);
+  }
+  expect(sent).toEqual([]);
+  await ownerPage.keyboard.press("Enter");
+  await expect(ownerPage.getByRole("dialog").getByRole("combobox", { name: "Feature" })).toContainText(name);
+  await create.click();
+  await expect(ownerPage.getByRole("dialog", { name: title }).getByRole("combobox", { name: "Feature" })).toContainText(name);
+});
+
+test("a task is not created while its feature is being added", async ({ ownerPage }) => {
+  const name = `Search ${stamp()}`;
+  const sent = tasksSent(ownerPage);
+  const release = await hold(ownerPage, "POST", "/features");
+  await nameFeatureInComposer(ownerPage, `Composed ${stamp()}`, name);
+  await ownerPage.keyboard.press("Enter");
+  await ownerPage.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(ownerPage.getByText("The feature is still being added")).toBeVisible();
+  await expect(nameInput(ownerPage)).toBeFocused();
+  release();
+  await expect(ownerPage.getByRole("dialog").getByRole("combobox", { name: "Feature" })).toContainText(name);
+  expect(sent).toEqual([]);
 });
 
 test("adding a feature from an open task fits a phone and a finger", async ({ browser, ownerPage }) => {

@@ -11,6 +11,7 @@ import { canCreateInColumn, canManageFeatures } from "@/lib/permissions";
 import { projectRepositoryId } from "@/lib/repository-view";
 import { statusColors, statusLabels } from "@/lib/task-config";
 import { taskPriorities, taskStatuses, type TaskPriority, type TaskStatus } from "@/lib/types";
+import type { UnfinishedName } from "./feature-name-field";
 import { FeaturePicker } from "./feature-picker";
 import { useProject } from "./project-provider";
 import { RepositoryPicker } from "./repository-picker";
@@ -51,6 +52,7 @@ export function TaskComposer({
   const columns = taskStatuses.filter((column) => canCreateInColumn(role, column));
   const titleRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
+  const unfinishedFeatureName = useRef<UnfinishedName>(null);
   const dismissed = useRef(false);
   const created = useRef(false);
   const [title, setTitle] = useState("");
@@ -75,6 +77,10 @@ export function TaskComposer({
     if (!trimmed) {
       setTitleMissing(true);
       titleRef.current?.focus();
+      return;
+    }
+    if (unfinishedFeatureName.current) {
+      unfinishedFeatureName.current.askToFinish();
       return;
     }
     setCreating(true);
@@ -193,7 +199,14 @@ export function TaskComposer({
                 <label htmlFor={`${id}-feature`} className="sr-only">
                   Feature
                 </label>
-                <FeaturePicker id={`${id}-feature`} value={featureId} onChange={setFeatureId} disabled={creating} className={CHIP} />
+                <FeaturePicker
+                  id={`${id}-feature`}
+                  value={featureId}
+                  onChange={setFeatureId}
+                  disabled={creating}
+                  unfinishedName={unfinishedFeatureName}
+                  className={CHIP}
+                />
               </div>
             ) : null}
           </div>
