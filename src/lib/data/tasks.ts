@@ -320,7 +320,7 @@ export async function updateTask(
     const dropsDeployNote = !waitsForDeploy && existing.deployNote !== null;
     const reviewsPassed = reviewsAfter(existing, status, input.reviews, options.reviewsBy);
     delete (updates as { reviews?: ReviewsInput }).reviews;
-    await assertProjectRepository(projectId, input.repositoryId, tx);
+    if (input.repositoryId !== existing.repositoryId) await assertProjectRepository(projectId, input.repositoryId, tx);
     if (input.assignedTo !== undefined || input.reviewerId !== undefined) {
       const agencyId = (await agencyIdOfProject(projectId, tx))!;
       await assertProjectPerson(agencyId, projectId, input.assignedTo, tx);
