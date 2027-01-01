@@ -13,6 +13,7 @@ import {
   canManageAgency,
   canManageApiKeys,
   canManageProjectMembers,
+  canManageRepositories,
   canReorder,
   canViewDashboard,
   effectiveRole,
@@ -69,6 +70,10 @@ const MATRIX: Record<string, [(role: EffectiveRole) => boolean, Record<Effective
   ],
   "edit project settings": [
     canEditProject,
+    { owner: true, manager: true, member: false, contributor: false, client: false },
+  ],
+  "add, rename and remove repositories": [
+    canManageRepositories,
     { owner: true, manager: true, member: false, contributor: false, client: false },
   ],
   "delete project": [
