@@ -23,6 +23,24 @@ async function changeElsewhere(page: Page, taskId: string, data: Record<string, 
 const nextTaskList = (page: Page) =>
   page.waitForResponse((response) => response.request().method() === "GET" && isTaskList(new URL(response.url())));
 
+async function holdNextTaskList(page: Page) {
+  let deliver = () => {};
+  const released = new Promise<void>((resolve) => (deliver = resolve));
+  let caught = () => {};
+  const held = new Promise<void>((resolve) => (caught = resolve));
+  await page.route(
+    isTaskList,
+    async (route) => {
+      const answerFromNow = await route.fetch();
+      caught();
+      await released;
+      await route.fulfill({ response: answerFromNow });
+    },
+    { times: 1 },
+  );
+  return { held, deliver };
+}
+
 test("a task that is created elsewhere appears on the open board, and a half-typed new task stays", async ({ ownerPage }) => {
   const title = `From elsewhere ${stamp()}`;
   await ownerPage.goto(BOARD);
@@ -38,18 +56,24 @@ test("a task that is created elsewhere appears on the open board, and a half-typ
   await expect(quickAdd).toBeFocused();
 });
 
-test("a new task stays open, with what is being typed, while the board refreshes", async ({ ownerPage }) => {
+test("a list that was asked for before a new task was added does not take the task away", async ({ ownerPage }) => {
+  const title = `Not in the late answer ${stamp()}`;
   await ownerPage.goto(BOARD);
+  const { held, deliver } = await holdNextTaskList(ownerPage);
+  await held;
   await ownerPage.getByRole("button", { name: "New task" }).click();
-  await ownerPage.getByLabel("Task title").fill(`Open while refreshing ${stamp()}`);
+  await ownerPage.getByLabel("Task title").fill(title);
   await ownerPage.keyboard.press("Enter");
   const description = ownerPage.getByRole("dialog").getByPlaceholder("What is this about? Markdown works.");
   await expect(description).toBeFocused();
   await ownerPage.keyboard.type("Half-written");
 
-  const other = `Meanwhile ${stamp()}`;
-  await createElsewhere(ownerPage, other);
-  await expect(ownerPage.getByText(other)).toBeVisible({ timeout: SEVERAL_FETCHES_MS });
+  const answered = nextTaskList(ownerPage);
+  deliver();
+  await (await answered).finished();
+  const card = ownerPage.locator("[data-open-task]").filter({ hasText: title });
+  const takenAway = await card.waitFor({ state: "detached", timeout: 1000 }).then(() => true, () => false);
+  expect(takenAway).toBe(false);
   await expect(description).toHaveValue("Half-written");
   await expect(description).toBeFocused();
 });
@@ -104,20 +128,7 @@ test("a list that was asked for before a move does not put the card back", async
   await createElsewhere(ownerPage, title);
   await ownerPage.goto(BOARD);
 
-  let deliver = () => {};
-  const released = new Promise<void>((resolve) => (deliver = resolve));
-  let caught = () => {};
-  const held = new Promise<void>((resolve) => (caught = resolve));
-  await ownerPage.route(
-    isTaskList,
-    async (route) => {
-      const answerFromBeforeTheMove = await route.fetch();
-      caught();
-      await released;
-      await route.fulfill({ response: answerFromBeforeTheMove });
-    },
-    { times: 1 },
-  );
+  const { held, deliver } = await holdNextTaskList(ownerPage);
   await held;
   await cardIn(ownerPage, "Backlog", title).hover();
   await ownerPage.getByRole("button", { name: `Move ${title} to To Do` }).click();

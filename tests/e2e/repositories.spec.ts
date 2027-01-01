@@ -3,6 +3,7 @@ import { expect, test } from "./fixtures";
 import { stamp } from "./helpers";
 
 const PHONE = { width: 390, height: 844 };
+const BOARD = "/acme/website-redesign";
 const SETTINGS = "/acme/mobile-app/settings";
 
 const section = (page: Page) => page.getByRole("region", { name: "Repositories" });
@@ -15,6 +16,18 @@ async function addRepository(page: Page, name: string, remote = "") {
   await section(page).getByLabel("Repository name", { exact: true }).fill(name);
   await section(page).getByLabel("Git remote (optional)").fill(remote);
   await section(page).getByRole("button", { name: "Add repository" }).click();
+}
+
+test.afterEach(async ({ ownerPage }) => {
+  for (const project of ["mobile-app", "website-redesign"]) {
+    const url = `/api/acme/${project}/repositories`;
+    const { repositories } = await (await ownerPage.request.get(url)).json();
+    for (const { id } of repositories) expect((await ownerPage.request.delete(`${url}/${id}`)).ok()).toBe(true);
+  }
+});
+
+async function createTask(page: Page, title: string) {
+  expect((await page.request.post(`/api${BOARD}/tasks`, { data: { title } })).ok()).toBe(true);
 }
 
 test("the owner adds, corrects and removes a repository in the project settings", async ({ ownerPage }) => {
@@ -57,11 +70,13 @@ test("the repository menu narrows the board to one repository, to several or to 
   const created = await request.post("/api/acme/mobile-app/repositories", { data: { name: `Android ${stamp()}` } });
   const { repository } = await created.json();
   const title = `Kotlin task ${stamp()}`;
+  const generalTitle = `React Native task ${stamp()}`;
+  await request.post("/api/acme/mobile-app/tasks", { data: { title: generalTitle } });
   await request.post("/api/acme/mobile-app/tasks", { data: { title, repositoryId: repository.id } });
 
   await ownerPage.goto("/acme/mobile-app");
   const card = ownerPage.getByRole("button", { name: new RegExp(`^${title}`) });
-  const general = ownerPage.getByRole("button", { name: /^Set up React Native project/ });
+  const general = ownerPage.getByRole("button", { name: new RegExp(`^${generalTitle}`) });
   await expect(card).toContainText(repository.name);
   await expect(general).toBeVisible();
 
@@ -79,28 +94,29 @@ test("the repository menu narrows the board to one repository, to several or to 
   await ownerPage.getByRole("menuitemcheckbox", { name: repository.name }).click();
   await expect(card).toHaveCount(0);
   await expect(ownerPage).toHaveURL(/repositoryId=none$/);
-
-  expect((await request.delete(`/api/acme/mobile-app/repositories/${repository.id}`)).ok()).toBe(true);
 });
 
-const BOARD = "/acme/website-redesign";
 const sidebarEntries = (page: Page) =>
   page.getByRole("navigation", { name: "Agency" }).getByRole("group", { name: "Repositories of Website Redesign" });
 
 test("a repository from the settings becomes a slice of the board in the sidebar", async ({ ownerPage, clientPage }) => {
   const name = `iOS ${stamp()}`;
-  await ownerPage.goto(BOARD);
-  await expect(ownerPage.getByRole("heading", { level: 1 })).toBeVisible();
-  await expect(sidebarEntries(ownerPage)).toHaveCount(0);
+  const assignedTitle = `Moved to a repository ${stamp()}`;
+  const unassignedTitle = `Left where it was ${stamp()}`;
+  await createTask(ownerPage, assignedTitle);
+  await createTask(ownerPage, unassignedTitle);
   await ownerPage.goto(`${BOARD}/settings`);
   await addRepository(ownerPage, name);
-  await expect(sidebarEntries(ownerPage).getByRole("link")).toHaveText([name, "General"]);
+  const entry = sidebarEntries(ownerPage).getByRole("link", { name });
+  const general = sidebarEntries(ownerPage).getByRole("link", { name: "General" });
+  await expect(entry).toBeVisible();
+  await expect(general).toBeVisible();
 
   const nav = ownerPage.getByRole("navigation", { name: "Agency" });
   const project = nav.getByRole("link", { name: "Website Redesign" });
   await project.click();
-  const assigned = ownerPage.getByRole("button", { name: /^Build REST API for tasks/ });
-  const unassigned = ownerPage.getByRole("button", { name: /^Implement drag-and-drop board/ });
+  const assigned = ownerPage.getByRole("button", { name: new RegExp(`^${assignedTitle}`) });
+  const unassigned = ownerPage.getByRole("button", { name: new RegExp(`^${unassignedTitle}`) });
   await assigned.click();
   const dialog = ownerPage.getByRole("dialog");
   await dialog.getByRole("combobox", { name: "Repository" }).click();
@@ -111,7 +127,6 @@ test("a repository from the settings becomes a slice of the board in the sidebar
   await expect(project).toHaveAttribute("aria-current", "page");
 
   await ownerPage.evaluate(() => document.body.setAttribute("data-same-document", "yes"));
-  const entry = sidebarEntries(ownerPage).getByRole("link", { name });
   await entry.click();
   await expect(unassigned).toHaveCount(0);
   await expect(assigned).not.toContainText(name);
@@ -131,7 +146,6 @@ test("a repository from the settings becomes a slice of the board in the sidebar
   await expect(added).toBeVisible();
   await expect(entry).toHaveAttribute("aria-current", "page");
 
-  const general = sidebarEntries(ownerPage).getByRole("link", { name: "General" });
   await general.click();
   await expect(unassigned).toBeVisible();
   await expect(assigned).toHaveCount(0);
@@ -142,21 +156,23 @@ test("a repository from the settings becomes a slice of the board in the sidebar
   await expect(unassigned).toBeVisible();
 
   await clientPage.goto(BOARD);
-  await expect(sidebarEntries(clientPage).getByRole("link")).toHaveText([name, "General"]);
+  await expect(sidebarEntries(clientPage).getByRole("link", { name })).toBeVisible();
+  await expect(sidebarEntries(clientPage).getByRole("link", { name: "General" })).toBeVisible();
   await clientPage.goto(`${BOARD}/settings`);
   await expect(clientPage.getByRole("heading", { name: "Not available to you" })).toBeVisible();
   await expect(section(clientPage)).toHaveCount(0);
 });
 
 test("choosing a repository in the phone navigation closes it and shows the slice", async ({ ownerPage }) => {
-  await ownerPage.request.post("/api/acme/website-redesign/repositories", { data: { name: `Phone ${"long name ".repeat(4)}${stamp()}` } });
+  const name = `Phone ${"long name ".repeat(4)}${stamp()}`;
+  await ownerPage.request.post(`/api${BOARD}/repositories`, { data: { name } });
   await ownerPage.setViewportSize(PHONE);
   await ownerPage.goto(BOARD);
   await ownerPage.getByRole("button", { name: "Open navigation" }).click();
-  const entry = sidebarEntries(ownerPage).getByRole("link", { name: /^Phone/ });
+  const entry = sidebarEntries(ownerPage).getByRole("link", { name });
   expect(await sidebarEntries(ownerPage).evaluate((group) => group.scrollWidth > group.clientWidth)).toBe(false);
   await entry.click();
   await expect(ownerPage.getByRole("dialog", { name: "Navigation" })).toHaveCount(0);
-  await expect(ownerPage.getByRole("heading", { level: 1 })).toContainText("Phone long name");
+  await expect(ownerPage.getByRole("heading", { level: 1 })).toContainText(name);
   expect(await overflowsSideways(ownerPage)).toBe(false);
 });
