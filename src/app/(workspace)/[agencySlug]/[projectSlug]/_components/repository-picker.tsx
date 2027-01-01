@@ -22,9 +22,10 @@ export function RepositoryPicker({
   const { repositories } = useProject();
   const entryOf = (repositoryId: string | null) =>
     repositories.find((repository) => repository.id === repositoryId) ?? GENERAL_ENTRY;
+  const valueNotOffered = repositories.some((repository) => repository.id === value) ? null : value;
 
   return (
-    <Select value={value} onValueChange={(next) => onChange(next)} disabled={disabled}>
+    <Select key={valueNotOffered} value={value} onValueChange={(next) => onChange(next)} disabled={disabled}>
       <SelectTrigger id={id} size="sm" className={cn("max-w-48", className)}>
         <SelectValue>{(current: string | null) => <RepositoryLabel repository={entryOf(current)} />}</SelectValue>
       </SelectTrigger>

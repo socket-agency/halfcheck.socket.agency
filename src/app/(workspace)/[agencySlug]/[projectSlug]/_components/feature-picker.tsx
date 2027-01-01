@@ -21,9 +21,11 @@ export function FeaturePicker({
 }) {
   const { features } = useProject();
   const entryOf = (featureId: string | null) => features.find((feature) => feature.id === featureId) ?? NO_FEATURE_ENTRY;
+  const offered = openFeatures(features);
+  const valueNotOffered = offered.some(({ id: offeredId }) => offeredId === value) ? null : value;
 
   return (
-    <Select value={value} onValueChange={(next) => onChange(next)} disabled={disabled}>
+    <Select key={valueNotOffered} value={value} onValueChange={(next) => onChange(next)} disabled={disabled}>
       <SelectTrigger id={id} size="sm" className={cn("max-w-56", className)}>
         <SelectValue>{(current: string | null) => <FeatureLabel feature={entryOf(current)} />}</SelectValue>
       </SelectTrigger>
@@ -31,7 +33,7 @@ export function FeaturePicker({
         <SelectItem value={null}>
           <FeatureLabel feature={NO_FEATURE_ENTRY} className="max-w-56" />
         </SelectItem>
-        {openFeatures(features).map((feature) => (
+        {offered.map((feature) => (
           <SelectItem key={feature.id} value={feature.id}>
             <FeatureLabel feature={feature} className="max-w-56" />
           </SelectItem>

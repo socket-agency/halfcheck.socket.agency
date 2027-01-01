@@ -5,6 +5,7 @@ import { stamp } from "./helpers";
 const PHONE = { width: 390, height: 844 };
 const BOARD = "/acme/website-redesign";
 const SETTINGS = "/acme/mobile-app/settings";
+const UNASKED_WRITE_MS = 1_500;
 
 const section = (page: Page) => page.getByRole("region", { name: "Repositories" });
 
@@ -161,6 +162,47 @@ test("a repository from the settings becomes a slice of the board in the sidebar
   await clientPage.goto(`${BOARD}/settings`);
   await expect(clientPage.getByRole("heading", { name: "Not available to you" })).toBeVisible();
   await expect(section(clientPage)).toHaveCount(0);
+});
+
+async function storeRepository(page: Page, name: string): Promise<{ id: string; name: string }> {
+  const created = await page.request.post(`/api${BOARD}/repositories`, { data: { name: `${name} ${stamp()}` } });
+  expect(created.ok()).toBe(true);
+  return (await created.json()).repository;
+}
+
+test("an open task whose repository is removed goes to General, not back to the repository that it had before", async ({ ownerPage }) => {
+  const earlier = await storeRepository(ownerPage, "iOS");
+  const removed = await storeRepository(ownerPage, "Web");
+  const created = await ownerPage.request.post(`/api${BOARD}/tasks`, { data: { title: `Left alone ${stamp()}`, repositoryId: earlier.id } });
+  const { task } = await created.json();
+  const taskUrl = `/api${BOARD}/tasks/${task.id}`;
+  await ownerPage.goto(`${BOARD}/tasks/${task.id}`);
+  const dialog = ownerPage.getByRole("dialog");
+  const picker = dialog.getByRole("combobox", { name: "Repository" });
+  await picker.click();
+  await ownerPage.getByRole("option", { name: removed.name }).click();
+  await expect(dialog).toContainText(`to ${removed.name}`);
+
+  const writes: string[] = [];
+  ownerPage.on("request", (request) => {
+    if (request.method() === "PATCH") writes.push(request.postData() ?? "");
+  });
+  let answer = () => {};
+  const released = new Promise<void>((resolve) => (answer = resolve));
+  await ownerPage.route(
+    (url) => url.pathname.startsWith(`/api${BOARD}/tasks`),
+    async (route) => {
+      if (route.request().method() === "GET") await released;
+      await route.continue();
+    },
+  );
+  expect((await ownerPage.request.delete(`/api${BOARD}/repositories/${removed.id}`)).ok()).toBe(true);
+  await expect(picker).not.toContainText(removed.name);
+  await ownerPage.waitForTimeout(UNASKED_WRITE_MS);
+  answer();
+  expect(writes).toEqual([]);
+  await expect(picker).toContainText("General");
+  expect((await ownerPage.request.delete(taskUrl)).ok()).toBe(true);
 });
 
 test("choosing a repository in the phone navigation closes it and shows the slice", async ({ ownerPage }) => {

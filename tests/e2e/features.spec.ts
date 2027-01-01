@@ -6,6 +6,7 @@ const PHONE = { width: 390, height: 844 };
 const PROJECT = "/acme/mobile-app";
 const SETTINGS = `${PROJECT}/settings`;
 const REFRESH_SETTLED_MS = 6_000;
+const UNASKED_WRITE_MS = 1_500;
 
 const section = (page: Page) => page.getByRole("region", { name: "Features" });
 const nameInput = (page: Page) => section(page).getByLabel("Feature name");
@@ -194,6 +195,28 @@ test("a client chooses the feature of their own task", async ({ ownerPage, clien
   await dialog.getByRole("combobox", { name: "Feature" }).click();
   await clientPage.getByRole("option", { name: feature.name }).click();
   await expect(dialog).toContainText(`changed the feature from No feature to ${feature.name}`);
+});
+
+test("an open task keeps its feature when the feature is finished after it was chosen there", async ({ ownerPage }) => {
+  const feature = await storeFeature(ownerPage, `Checkout ${stamp()}`);
+  await storeFeature(ownerPage, `Search ${stamp()}`);
+  const task = await storeTask(ownerPage, { title: `Kept ${stamp()}` });
+  await ownerPage.goto(`${PROJECT}/tasks/${task.id}`);
+  const dialog = ownerPage.getByRole("dialog");
+  const picker = dialog.getByRole("combobox", { name: "Feature" });
+  await picker.click();
+  await ownerPage.getByRole("option", { name: feature.name }).click();
+  await expect(dialog).toContainText(`changed the feature from No feature to ${feature.name}`);
+
+  const writes: string[] = [];
+  ownerPage.on("request", (request) => {
+    if (request.method() === "PATCH") writes.push(request.postData() ?? "");
+  });
+  await finishFeature(ownerPage, feature.id);
+  await expect(picker).toContainText(`${feature.name} (finished)`);
+  await ownerPage.waitForTimeout(UNASKED_WRITE_MS);
+  expect(writes).toEqual([]);
+  await expect(picker).toContainText(`${feature.name} (finished)`);
 });
 
 test("a project without features has no feature picker", async ({ ownerPage }) => {
