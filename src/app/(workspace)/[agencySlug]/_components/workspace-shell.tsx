@@ -1,14 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { usePathname, useRouter, useSearchParams, useSelectedLayoutSegments } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Menu, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Wordmark } from "@/components/wordmark";
-import { useReturnToTab } from "@/hooks/use-return-to-tab";
 import { useSidebarHidden } from "@/hooks/use-sidebar-hidden";
-import { useTasksChanged } from "@/hooks/use-tasks-changed";
+import { TASKS_CHANGED_EVENT } from "@/lib/chat-changes";
 import { isSidebarShortcut } from "@/lib/sidebar-preference";
 import { ChatPanel } from "./chat/chat-panel";
 import { Sidebar, SidebarRail } from "./sidebar";
@@ -16,7 +15,6 @@ import { Sidebar, SidebarRail } from "./sidebar";
 const SIDEBAR_SHORTCUT_LABEL = "Cmd/Ctrl+B";
 const SIDEBAR_TOGGLE_SELECTOR = "[data-sidebar-toggle]";
 const APPLE_PLATFORM = /Mac|iPhone|iPad/;
-const SEGMENTS_ABOVE_THE_PAGE = 2;
 const FIXED_SIDEBAR_WIDTH = "(min-width: 1024px)";
 
 /** Fixed sidebar from `lg` up; a top bar with a slide-in sheet below that. */
@@ -40,14 +38,11 @@ export function WorkspaceShell({
     setSidebarHidden(!sidebarHidden);
   }, [setSidebarHidden, sidebarHidden]);
 
-  const renderedPath = useSelectedLayoutSegments().join("/");
-  const shownPath = pathname.split("/").slice(SEGMENTS_ABOVE_THE_PAGE).join("/");
-  const refreshWouldRebuildThePage = renderedPath !== shownPath;
-  const refreshInPlace = () => {
-    if (!refreshWouldRebuildThePage) router.refresh();
-  };
-  useTasksChanged(refreshInPlace);
-  useReturnToTab(refreshInPlace);
+  useEffect(() => {
+    const reload = () => router.refresh();
+    window.addEventListener(TASKS_CHANGED_EVENT, reload);
+    return () => window.removeEventListener(TASKS_CHANGED_EVENT, reload);
+  }, [router]);
 
   useEffect(() => {
     if (!focusToggleNext.current) return;
