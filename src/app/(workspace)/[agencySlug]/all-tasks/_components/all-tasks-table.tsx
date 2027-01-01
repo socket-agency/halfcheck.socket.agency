@@ -9,11 +9,12 @@ import {
   useReactTable,
   type SortingState,
 } from "@tanstack/react-table";
-import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, RefreshCw } from "lucide-react";
 import { PriorityBadge } from "@/components/priority-badge";
 import { RepositoryTag } from "@/components/repository-tag";
 import { TaskFilterBar } from "@/components/task-filter-bar";
 import { UserAvatar } from "@/components/user-avatar";
+import { Button } from "@/components/ui/button";
 import { useFollowedList } from "@/hooks/use-followed-list";
 import { useLiveRefresh } from "@/hooks/use-live-refresh";
 import { useTasksChanged } from "@/hooks/use-tasks-changed";
@@ -53,7 +54,7 @@ const columnHelper = createColumnHelper<Task>();
 const SORTABLE: ReadonlySet<string> = new Set<TaskSortField>(["title", "priority", "dueDate", "updatedAt"]);
 
 export function AllTasksTable({ agencySlug, initialTasks, people, projects }: Props) {
-  const { items: tasks, refresh, follow } = useFollowedList<Task>({
+  const { items: tasks, error, refresh, follow } = useFollowedList<Task>({
     url: allTasksApi(agencySlug),
     field: "tasks",
     failureText: "Could not load tasks",
@@ -195,6 +196,16 @@ export function AllTasksTable({ agencySlug, initialTasks, people, projects }: Pr
       </div>
 
       <TaskFilterBar filters={filters} onChange={setFilters} people={people} projects={projects} showStatus />
+
+      {error ? (
+        <div role="alert" className="flex items-center justify-between gap-3 rounded-lg bg-primary/10 px-3 py-2 text-sm text-primary">
+          <span>{error}</span>
+          <Button size="sm" variant="ghost" onClick={() => void refresh()}>
+            <RefreshCw aria-hidden data-icon="inline-start" />
+            Retry
+          </Button>
+        </div>
+      ) : null}
 
       {tasks.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border px-6 py-12 text-center">
