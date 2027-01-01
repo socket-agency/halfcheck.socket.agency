@@ -8,8 +8,7 @@ import { FeatureLabel } from "@/components/feature-tag";
 import { Button } from "@/components/ui/button";
 import { useFocusNext } from "@/hooks/use-focus-next";
 import { ApiError } from "@/lib/api-client";
-import type { LaneEntry } from "@/lib/board-lanes";
-import { featureRemovalText, openFeatures } from "@/lib/feature-view";
+import { featureRemovalText, type FeatureEntry } from "@/lib/feature-view";
 import { canManageFeatures } from "@/lib/permissions";
 import { NO_FEATURE } from "@/lib/schemas/task";
 import { hasActiveFilters, type TaskFilters } from "@/lib/task-filters";
@@ -18,6 +17,7 @@ import { cn } from "@/lib/utils";
 import { BESIDE_THE_LANES, BoardLanes, type BoardLanesProps } from "./board-lanes";
 import { FeatureMenu } from "./feature-menu";
 import { FeatureNameField } from "./feature-name-field";
+import { FinishedFeatures } from "./finished-features";
 import { useProject } from "./project-provider";
 import { useFeatureWrites } from "./use-feature-writes";
 
@@ -25,6 +25,8 @@ const NOTE_CLASSES = cn(BESIDE_THE_LANES, "px-2 text-sm text-muted-foreground");
 
 type AddPlace = "intro" | "footer";
 type OpenForm = { kind: "none" } | { kind: "add"; place: AddPlace } | { kind: "rename" | "remove"; featureId: string };
+
+type LaneFeature = Pick<FeatureEntry, "id" | "name">;
 
 const CLOSED: OpenForm = { kind: "none" };
 
@@ -61,19 +63,24 @@ export function FeatureLanes({
   const [busy, setBusy] = useState(false);
   const focusNext = useFocusNext();
   const canManage = canManageFeatures(role);
-  const noneOpen = openFeatures(features).length === 0;
+  const finished = features.filter((feature) => feature.finished);
+  const noneOpen = finished.length === features.length;
   const nothingToGroup = noneOpen && !hasActiveFilters(filters) && lanes.every(({ count }) => count === 0);
   const filterHidesEveryLane = lanes.length === 0;
   const addsInIntro = form.kind === "add" && form.place === "intro";
   const showsIntro = addsInIntro || (noneOpen && !filterHidesEveryLane);
   const addPlace: AddPlace = form.kind === "add" ? form.place : showsIntro ? "intro" : "footer";
   const title = features.length === 0 ? "No features yet" : noneOpen ? "No open features" : "Features";
+  const formOf = "featureId" in form ? form : null;
   const addButtonId = `${id}-add`;
+  const finishedToggleId = `${id}-finished`;
+  const reopenId = (featureId: string) => `${id}-reopen-${featureId}`;
+  const removeId = (featureId: string) => `${id}-remove-${featureId}`;
   const menuId = (featureId: string) => `${id}-menu-${featureId}`;
   const taskCount = (featureId: string) => tasks.filter((task) => task.featureId === featureId).length;
 
-  function close(focusId: string) {
-    focusNext(focusId);
+  function close(...focusIds: string[]) {
+    focusNext(...focusIds);
     setForm(CLOSED);
   }
 
@@ -100,28 +107,35 @@ export function FeatureLanes({
     }
   }
 
-  function keepPlace(vanishingId: string, nextId: string) {
+  function keepPlace(vanishingId: string, ...nextIds: string[]) {
     const focused = document.activeElement;
-    if (!focused || focused === document.body || focused.id === vanishingId) focusNext(nextId);
+    if (!focused || focused === document.body || focused.id === vanishingId) focusNext(...nextIds);
   }
 
-  const finish = ({ id: featureId, name }: LaneEntry) =>
+  const finish = ({ id: featureId, name }: LaneFeature) =>
     attempt(async () => {
       await writes.update(featureId, { finished: true });
       toast.success(`${name} marked finished`);
-      keepPlace(menuId(featureId), addButtonId);
+      keepPlace(menuId(featureId), finishedToggleId);
     }, "Could not change the feature");
 
-  const remove = ({ id: featureId, name }: LaneEntry) =>
+  const reopen = ({ id: featureId, name }: LaneFeature) =>
+    attempt(async () => {
+      await writes.update(featureId, { finished: false });
+      toast.success(`${name} reopened`);
+      keepPlace(reopenId(featureId), menuId(featureId), finishedToggleId, addButtonId);
+    }, "Could not change the feature");
+
+  const remove = ({ id: featureId, name }: LaneFeature, ...nextIds: string[]) =>
     attempt(async () => {
       await writes.remove(featureId);
       toast.success(`${name} removed`);
-      close(addButtonId);
+      close(...nextIds, addButtonId);
     }, "Could not remove the feature");
 
-  function laneHeading(feature: LaneEntry, heading: ReactNode) {
+  function laneHeading(feature: LaneFeature, heading: ReactNode) {
     if (!canManage || feature.id === NO_FEATURE) return heading;
-    const opened = "featureId" in form && form.featureId === feature.id ? form.kind : null;
+    const opened = formOf?.featureId === feature.id ? formOf.kind : null;
     if (opened === "rename") {
       return (
         <FeatureNameField
@@ -201,7 +215,30 @@ export function FeatureLanes({
       footer={
         <>
           {addition && addPlace === "footer" ? <div className={cn(BESIDE_THE_LANES, "mt-2")}>{addition}</div> : null}
-          {note ? <p className={cn(NOTE_CLASSES, "mt-4")}>{note}</p> : null}
+          {finished.length > 0 ? (
+            <div className={cn(BESIDE_THE_LANES, "mt-4")}>
+              <FinishedFeatures
+                toggleId={finishedToggleId}
+                features={finished}
+                taskCount={taskCount}
+                note={note}
+                actions={
+                  canManage
+                    ? {
+                        busy,
+                        removingId: formOf?.kind === "remove" ? formOf.featureId : null,
+                        reopenId,
+                        removeId,
+                        onReopen: (feature) => void reopen(feature),
+                        onAskRemoval: ({ id: featureId }) => setForm({ kind: "remove", featureId }),
+                        onRemove: (feature) => void remove(feature, finishedToggleId),
+                        onKeep: ({ id: featureId }) => close(removeId(featureId)),
+                      }
+                    : null
+                }
+              />
+            </div>
+          ) : null}
         </>
       }
     />

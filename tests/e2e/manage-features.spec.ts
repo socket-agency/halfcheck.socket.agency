@@ -20,6 +20,8 @@ const laneNames = (page: Page) => page.getByRole("main").getByRole("region").get
 const nameInput = (page: Page) => page.getByLabel("Feature name");
 const newFeature = (page: Page) => page.getByRole("button", { name: "New feature", exact: true });
 const manage = (page: Page, name: string) => page.getByRole("button", { name: `Manage ${name}`, exact: true });
+const finishedToggle = (page: Page) => page.getByRole("button", { name: /^Finished \(\d+\)$/ });
+const finishedRows = (page: Page) => page.getByRole("list", { name: "Finished features" }).getByRole("listitem");
 
 const overflowsSideways = (page: Page) =>
   page.evaluate(() => [...document.querySelectorAll("html, main")].some((element) => element.scrollWidth > element.clientWidth));
@@ -297,4 +299,84 @@ test("a person who does not manage the project sees the rows of the features wit
   await openByFeature(memberPage);
   await expect(lane(memberPage, feature.name)).toBeVisible();
   await expect(memberPage.getByRole("button", { name: /^Manage / })).toHaveCount(0);
+});
+
+test("finished features are listed in one closed row under the board, and are reopened or removed there", async ({ ownerPage }) => {
+  const done = await storeFeature(ownerPage, "Old login");
+  const open = await storeFeature(ownerPage, "Checkout");
+  const title = `Finished work ${stamp()}`;
+  await storeTask(ownerPage, title, done);
+  await openByFeature(ownerPage);
+  await expect(finishedToggle(ownerPage)).toHaveCount(0);
+
+  await choose(ownerPage, done.name, "Mark finished");
+  await expect(finishedToggle(ownerPage)).toHaveText("Finished (1)");
+  await expect(finishedToggle(ownerPage)).toBeFocused();
+  await expect(finishedToggle(ownerPage)).toHaveAttribute("aria-expanded", "false");
+  await expect(finishedRows(ownerPage)).toHaveCount(0);
+  await expect(ownerPage.getByText("1 task of a finished feature is not shown here. It is in the Columns view.")).toBeVisible();
+
+  await ownerPage.keyboard.press("Enter");
+  await expect(finishedToggle(ownerPage)).toHaveAttribute("aria-expanded", "true");
+  await expect(finishedRows(ownerPage)).toHaveCount(1);
+  await expect(finishedRows(ownerPage)).toContainText(done.name);
+  await expect(finishedRows(ownerPage)).toContainText("1 task");
+  await finishedRows(ownerPage).getByRole("button", { name: `Reopen ${done.name}` }).click();
+  await expect(lane(ownerPage, done.name)).toContainText(title);
+  await expect(finishedToggle(ownerPage)).toHaveCount(0);
+  await expect(manage(ownerPage, done.name)).toBeFocused();
+
+  await choose(ownerPage, open.name, "Mark finished");
+  await choose(ownerPage, done.name, "Mark finished");
+  await expect(finishedToggle(ownerPage)).toHaveText("Finished (2)");
+  await expect(ownerPage.getByText("No open features")).toBeVisible();
+  await finishedToggle(ownerPage).click();
+  const row = finishedRows(ownerPage).filter({ hasText: done.name });
+  await row.getByRole("button", { name: `Remove ${done.name}` }).click();
+  await expect(row).toContainText(`Remove ${done.name}? Its 1 task moves to No feature.`);
+  await row.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(finishedToggle(ownerPage)).toHaveText("Finished (1)");
+  await expect(finishedToggle(ownerPage)).toBeFocused();
+  await expect(lane(ownerPage, "No feature")).toContainText(title);
+});
+
+test("the keyboard keeps its place when a finished feature cannot be reopened", async ({ ownerPage }) => {
+  const feature = await storeFeature(ownerPage, "Old login");
+  await finishFeature(ownerPage, feature);
+  await ownerPage.route(`**${API}/features/${feature.id}`, (route) =>
+    route.fulfill({ status: 500, json: { error: "The server is having a bad day" } }),
+  );
+  await openByFeature(ownerPage);
+  await finishedToggle(ownerPage).click();
+  const reopen = ownerPage.getByRole("button", { name: `Reopen ${feature.name}` });
+  await reopen.focus();
+  await ownerPage.keyboard.press("Enter");
+  await expect(ownerPage.getByText("The server is having a bad day")).toBeVisible();
+  await expect(reopen).toBeEnabled();
+  await expect(reopen).toBeFocused();
+});
+
+test("the finished features fit a phone and a finger", async ({ browser, ownerPage }) => {
+  const feature = await storeFeature(ownerPage, `Old login ${"with a long name ".repeat(2)}`);
+  await storeTask(ownerPage, `Finished work ${stamp()}`, feature);
+  await finishFeature(ownerPage, feature);
+  const page = await phonePage(browser);
+  await openByFeature(page);
+  await finishedToggle(page).click();
+  for (const button of [finishedToggle(page), page.getByRole("button", { name: `Reopen ${feature.name}` }), page.getByRole("button", { name: `Remove ${feature.name}` })]) {
+    await button.scrollIntoViewIfNeeded();
+    await expect(button).toBeInViewport(WHOLE);
+    expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(COMFORTABLE_TOUCH_PX);
+  }
+  expect(await overflowsSideways(page)).toBe(false);
+  await page.context().close();
+});
+
+test("a person who does not manage the project can read the finished features but not change them", async ({ ownerPage, memberPage }) => {
+  const feature = await storeFeature(ownerPage, "Old login");
+  await finishFeature(ownerPage, feature);
+  await openByFeature(memberPage);
+  await finishedToggle(memberPage).click();
+  await expect(finishedRows(memberPage)).toContainText(feature.name);
+  await expect(finishedRows(memberPage).getByRole("button")).toHaveCount(0);
 });
