@@ -86,6 +86,10 @@ export function DateField({
       aria-label={label}
       onFocus={() => setEditing(true)}
       onBlur={leave}
+      onMouseDown={(event) => {
+        const typingHere = event.currentTarget.contains(document.activeElement);
+        if (typingHere && !(event.target as HTMLElement).closest("input, button")) event.preventDefault();
+      }}
       onKeyDown={(event) => {
         if (event.key === "Enter") commit(parts, "done");
         if (event.key === "Escape" && segmentsToIso(parts, "done") !== value) {

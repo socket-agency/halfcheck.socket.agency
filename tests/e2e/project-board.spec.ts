@@ -484,6 +484,20 @@ test("a due date is saved once, after its month and its day were both retyped", 
   await expect(reopened.getByLabel("Day")).toHaveValue("20");
 });
 
+test("a click between the parts of a due date keeps what is being typed", async ({ ownerPage }) => {
+  const title = `Dash click ${stamp()}`;
+  await quickAdd(ownerPage, title);
+  await ownerPage.getByRole("button", { name: new RegExp(`^${title}`) }).click();
+  const due = ownerPage.getByRole("dialog").getByRole("group", { name: "Due date" });
+  await due.getByLabel("Year").click();
+  await ownerPage.keyboard.type("2031");
+  await due.getByText("-", { exact: true }).first().click();
+  await expect(due.getByLabel("Year")).toHaveValue("2031");
+  await ownerPage.keyboard.type("0420");
+  await expect(due.getByLabel("Day")).toHaveValue("20");
+  await ownerPage.keyboard.press("Escape");
+});
+
 test("Escape in a half-changed due date puts the saved date back and keeps the task open", async ({ ownerPage }) => {
   const title = `Escape date ${stamp()}`;
   await quickAdd(ownerPage, title);
