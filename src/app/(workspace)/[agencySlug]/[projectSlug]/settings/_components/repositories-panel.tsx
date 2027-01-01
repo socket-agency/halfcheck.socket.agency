@@ -116,7 +116,7 @@ export function RepositoriesPanel({ scope, repositories }: { scope: ProjectScope
                   </p>
                   <div className="flex items-center gap-2">
                     <Button size="sm" variant="destructive" disabled={busy} onClick={() => void remove(repository)}>
-                      {busy ? <Loader2 className="animate-spin" aria-hidden /> : null}
+                      {busy ? <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden /> : null}
                       Remove
                     </Button>
                     <Button
@@ -256,6 +256,7 @@ function RepositoryForm({
         <Input
           ref={nameInput}
           id={`${id}-name`}
+          name="repository-name"
           autoFocus
           autoComplete="off"
           required
@@ -273,6 +274,7 @@ function RepositoryForm({
         <Input
           ref={remoteInput}
           id={`${id}-remote`}
+          name="repository-remote"
           autoComplete="off"
           autoCapitalize="none"
           spellCheck={false}
@@ -297,7 +299,7 @@ function RepositoryForm({
       ) : null}
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" disabled={saving} className="hover:bg-primary/90">
-          {saving ? <Loader2 className="animate-spin" aria-hidden /> : null}
+          {saving ? <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden /> : null}
           {submitLabel}
         </Button>
         <Button type="button" variant="ghost" disabled={saving} onClick={onCancel}>
