@@ -15,6 +15,10 @@ export function laneIdOf({ repositoryId }: InRepository, repositories: readonly 
   return repositories.some(({ id }) => id === repositoryId) ? repositoryId! : NO_REPOSITORY;
 }
 
+export function repositoryIdOfLane(laneId: string): string | null {
+  return laneId === NO_REPOSITORY ? null : laneId;
+}
+
 export function cellName(status: TaskStatus, { name }: RepositoryEntry): string {
   return `${statusLabels[status]}, ${name}`;
 }

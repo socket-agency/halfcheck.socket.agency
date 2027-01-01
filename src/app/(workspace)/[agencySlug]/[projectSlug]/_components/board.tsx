@@ -32,7 +32,7 @@ import { canCreateInColumn, canReorder } from "@/lib/permissions";
 import { knownRepositoryIds, selectedRepository } from "@/lib/repository-view";
 import { reviewsVisibleTo } from "@/lib/reviews";
 import { statusLabels } from "@/lib/task-config";
-import { NO_REPOSITORY, applyTaskFilters, compareByPlace, hasActiveFilters } from "@/lib/task-filters";
+import { applyTaskFilters, compareByPlace, hasActiveFilters } from "@/lib/task-filters";
 import { taskStatuses, type Task, type TaskStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useColumnSorts } from "@/hooks/use-column-sorts";
@@ -40,7 +40,7 @@ import { columnSortLabels, sortColumn } from "@/lib/column-sort";
 import { useBoardView } from "@/hooks/use-board-view";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { markStoredLanesScript } from "@/lib/board-view";
-import { cellName, groupIntoLanes } from "@/lib/board-lanes";
+import { cellName, groupIntoLanes, repositoryIdOfLane } from "@/lib/board-lanes";
 import { BoardLanes } from "./board-lanes";
 import { Column, ColumnCards, ColumnHeader, type ColumnCardsProps, type ColumnHeaderProps } from "./column";
 import { useProject } from "./project-provider";
@@ -82,7 +82,7 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
   );
   const filtered = hasActiveFilters(filters);
   const repository = selectedRepository(filters.repositoryId, repositories);
-  const shownRepositoryId = repository && repository.id !== NO_REPOSITORY ? repository.id : null;
+  const shownRepositoryId = repository ? repositoryIdOfLane(repository.id) : null;
   const visibleTasks = useMemo(() => applyTaskFilters(tasks, filters), [tasks, filters]);
   const selectedTaskId = selectedFromPath(pathname);
   const dragContextId = useId();
@@ -247,7 +247,7 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
     onSortChange: (sort) => setSort(status, sort),
   });
 
-  const cardsOf = (status: TaskStatus): ColumnCardsProps => ({
+  const cardsOf = (status: TaskStatus, laneRepositoryId?: string): ColumnCardsProps => ({
     status,
     name: statusLabels[status],
     tasks: byStatus.get(status) ?? [],
@@ -261,7 +261,12 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
           )
       : undefined,
     onAddTask: canCreateInColumn(role, status)
-      ? (title, after, draft) => addTask({ title, status, place: "bottom" }, after === "open", draft)
+      ? (title, after, draft) =>
+          addTask(
+            { title, status, place: "bottom", ...(laneRepositoryId ? { repositoryId: repositoryIdOfLane(laneRepositoryId) } : {}) },
+            after === "open",
+            draft,
+          )
       : undefined,
     showRepository,
     draggable,
@@ -321,10 +326,9 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
               renderHeader={(status) => <ColumnHeader {...headerOf(status)} />}
               renderCell={(status, lane) => (
                 <ColumnCards
-                  {...cardsOf(status)}
+                  {...cardsOf(status, lane.repository.id)}
                   name={cellName(status, lane.repository)}
                   tasks={lane.cells.get(status) ?? []}
-                  onAddTask={undefined}
                   draggable={false}
                 />
               )}

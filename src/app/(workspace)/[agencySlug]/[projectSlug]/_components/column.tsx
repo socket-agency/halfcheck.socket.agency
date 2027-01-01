@@ -159,7 +159,7 @@ export interface ColumnCardsProps {
   draggable: boolean;
   highlighted?: boolean;
   emptyLabel?: string;
-  className?: string;
+  scrolls?: boolean;
 }
 
 export function ColumnCards({
@@ -175,7 +175,7 @@ export function ColumnCards({
   draggable,
   highlighted = false,
   emptyLabel = "Nothing here yet.",
-  className,
+  scrolls = false,
 }: ColumnCardsProps) {
   const { setNodeRef } = useDroppable({ id: status, disabled: !draggable });
   return (
@@ -184,7 +184,7 @@ export function ColumnCards({
       className={cn(
         "flex-1 rounded-lg p-1 transition-colors",
         highlighted && "bg-primary/5",
-        className,
+        scrolls && "min-h-[8rem] scroll-pb-12 overflow-y-auto",
       )}
     >
       <ul className="flex flex-col gap-2.5">
@@ -206,7 +206,7 @@ export function ColumnCards({
         </SortableContext>
         {tasks.length === 0 ? <li className="px-2 py-3 text-xs text-muted-foreground">{emptyLabel}</li> : null}
       </ul>
-      {onAddTask ? <ColumnNewTask columnName={name} onAdd={onAddTask} /> : null}
+      {onAddTask ? <ColumnNewTask columnName={name} onAdd={onAddTask} pinned={scrolls} /> : null}
     </div>
   );
 }
@@ -215,7 +215,7 @@ export function Column({ header, cards }: { header: ColumnHeaderProps; cards: Co
   return (
     <section aria-labelledby={`column-${header.status}`} className="flex w-72 shrink-0 flex-col gap-3">
       <ColumnHeader {...header} />
-      <ColumnCards {...cards} className="min-h-[8rem] scroll-pb-12 overflow-y-auto" />
+      <ColumnCards {...cards} scrolls />
     </section>
   );
 }

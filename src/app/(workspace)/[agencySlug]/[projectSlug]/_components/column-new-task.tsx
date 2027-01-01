@@ -4,12 +4,13 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { useFocusNext } from "@/hooks/use-focus-next";
+import { cn } from "@/lib/utils";
 
 export type AfterAdding = "open" | "another";
 
 export type AddToColumn = (title: string, after: AfterAdding, draft: HTMLElement | null) => Promise<boolean>;
 
-export function ColumnNewTask({ columnName, onAdd }: { columnName: string; onAdd: AddToColumn }) {
+export function ColumnNewTask({ columnName, onAdd, pinned }: { columnName: string; onAdd: AddToColumn; pinned: boolean }) {
   const id = useId();
   const draftRef = useRef<HTMLDivElement>(null);
   const [drafting, setDrafting] = useState(false);
@@ -66,7 +67,7 @@ export function ColumnNewTask({ columnName, onAdd }: { columnName: string; onAdd
 
   if (!drafting) {
     return (
-      <div className="sticky -bottom-1.5 -mx-1 -mb-1.5 bg-background px-1 pt-1.5 pb-1.5">
+      <div className={cn("-mx-1 -mb-1.5 bg-background px-1 pt-1.5 pb-1.5", pinned && "sticky -bottom-1.5")}>
         <button
           id={`${id}-button`}
           type="button"

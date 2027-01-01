@@ -168,3 +168,27 @@ test("lanes fit a phone: the switch is large enough for a finger and only the bo
   expect(title.y + title.height).toBeLessThanOrEqual(top);
   await context.close();
 });
+
+test("a new task under a cell belongs to the repository of its lane, and a half-typed title stays while the board updates", async ({ ownerPage }) => {
+  const api = await addRepository(ownerPage, "API");
+  const suffix = stamp();
+  await openLanes(ownerPage);
+  const plus = (place: string) => ownerPage.getByRole("button", { name: `New task in ${place}` });
+
+  await plus(`To Do, ${api.name}`).click();
+  await ownerPage.keyboard.type(`For the API ${suffix}`);
+  await ownerPage.keyboard.press("Shift+Enter");
+  await expect(cardsOf(ownerPage, "To Do", api.name)).toContainText([`For the API ${suffix}`]);
+
+  await ownerPage.keyboard.type("Half-typed");
+  await addTask(ownerPage, `From elsewhere ${suffix}`, "todo", api);
+  await expect(cardsOf(ownerPage, "To Do", api.name)).toContainText([`For the API ${suffix}`, `From elsewhere ${suffix}`]);
+  await expect(cell(ownerPage, "To Do", api.name).getByLabel("Task title")).toHaveValue("Half-typed");
+
+  await plus("In Progress, General").click();
+  await ownerPage.keyboard.type(`For nobody ${suffix}`);
+  await ownerPage.keyboard.press("Enter");
+  await expect(ownerPage.getByRole("dialog").getByRole("combobox", { name: "Repository" })).toContainText("General");
+  await ownerPage.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+  await expect(cardsOf(ownerPage, "In Progress", "General").last()).toContainText(`For nobody ${suffix}`);
+});
