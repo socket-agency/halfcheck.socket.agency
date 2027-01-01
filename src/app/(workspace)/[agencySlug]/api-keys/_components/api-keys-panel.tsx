@@ -3,6 +3,7 @@
 import { useId, useState } from "react";
 import { Check, Copy, KeyRound, Loader2, Plus } from "lucide-react";
 import { toast } from "sonner";
+import { ConfirmRow } from "@/components/confirm-row";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -16,6 +17,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useFocusNext } from "@/hooks/use-focus-next";
 import { ApiError, apiFetch } from "@/lib/api-client";
 import { PRODUCT_ID } from "@/lib/brand";
 import type { PublicApiKey } from "@/lib/data/api-keys";
@@ -69,6 +71,10 @@ export function ApiKeysPanel({
   initialKeys: PublicApiKey[];
   mcpUrl: string;
 }) {
+  const id = useId();
+  const newKeyButtonId = `${id}-new`;
+  const revokeButtonId = (keyId: string) => `${id}-revoke-${keyId}`;
+  const focusNext = useFocusNext();
   const [keys, setKeys] = useState(initialKeys);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
@@ -79,6 +85,7 @@ export function ApiKeysPanel({
       await apiFetch(`/api/${encodeURIComponent(agencySlug)}/api-keys/${encodeURIComponent(key.id)}`, { method: "DELETE" });
       setKeys((current) => current.filter((candidate) => candidate.id !== key.id));
       setConfirmingId(null);
+      focusNext(newKeyButtonId);
       toast.success(`${key.name} revoked`);
     } catch (failure) {
       toast.error(failure instanceof ApiError ? failure.message : "Could not revoke the key");
@@ -96,7 +103,7 @@ export function ApiKeysPanel({
             Keys let tools act as you in this agency, with exactly your access. Each one is shown once.
           </p>
         </div>
-        <CreateKeyDialog agencySlug={agencySlug} onCreated={(key) => setKeys((current) => [key, ...current])} />
+        <CreateKeyDialog triggerId={newKeyButtonId} agencySlug={agencySlug} onCreated={(key) => setKeys((current) => [key, ...current])} />
       </div>
 
       {keys.length === 0 ? (
@@ -129,18 +136,19 @@ export function ApiKeysPanel({
                   </p>
                 </div>
                 {confirmingId === key.id ? (
-                  <div className="flex items-center gap-2" role="group" aria-label={`Revoke ${key.name}?`}>
-                    <span className="text-sm">Revoke {key.name}?</span>
-                    <Button size="sm" variant="destructive" disabled={busy} onClick={() => void revoke(key)}>
-                      {busy ? <Loader2 className="animate-spin" aria-hidden /> : null}
-                      Revoke
-                    </Button>
-                    <Button size="sm" variant="ghost" disabled={busy} onClick={() => setConfirmingId(null)}>
-                      Keep
-                    </Button>
-                  </div>
+                  <ConfirmRow
+                    question={`Revoke ${key.name}?`}
+                    confirmLabel="Revoke"
+                    busy={busy}
+                    onConfirm={() => void revoke(key)}
+                    onKeep={() => {
+                      setConfirmingId(null);
+                      focusNext(revokeButtonId(key.id));
+                    }}
+                  />
                 ) : (
                   <Button
+                    id={revokeButtonId(key.id)}
                     size="sm"
                     variant="ghost"
                     className="text-muted-foreground hover:text-primary"
@@ -176,7 +184,15 @@ export function ApiKeysPanel({
   );
 }
 
-function CreateKeyDialog({ agencySlug, onCreated }: { agencySlug: string; onCreated: (key: PublicApiKey) => void }) {
+function CreateKeyDialog({
+  triggerId,
+  agencySlug,
+  onCreated,
+}: {
+  triggerId: string;
+  agencySlug: string;
+  onCreated: (key: PublicApiKey) => void;
+}) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
@@ -225,7 +241,7 @@ function CreateKeyDialog({ agencySlug, onCreated }: { agencySlug: string; onCrea
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogTrigger render={<Button />}>
+      <DialogTrigger id={triggerId} render={<Button />}>
         <Plus aria-hidden data-icon="inline-start" />
         New key
       </DialogTrigger>

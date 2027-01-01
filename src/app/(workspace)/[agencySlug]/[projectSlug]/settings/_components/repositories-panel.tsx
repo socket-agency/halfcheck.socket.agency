@@ -4,9 +4,11 @@ import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Plus } from "lucide-react";
 import { toast } from "sonner";
+import { ConfirmRow } from "@/components/confirm-row";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useFocusNext } from "@/hooks/use-focus-next";
 import { ApiError, apiFetch } from "@/lib/api-client";
 import { projectApi, type ProjectScope } from "@/lib/api-paths";
 import { removalText } from "@/lib/repository-view";
@@ -34,22 +36,16 @@ export function RepositoriesPanel({ scope, repositories }: { scope: ProjectScope
   const [pending, startTransition] = useTransition();
   const [open, setOpen] = useState<OpenRow>(CLOSED);
   const [busy, setBusy] = useState(false);
-  const focusNext = useRef<string | null>(null);
+  const focusNext = useFocusNext();
   const apiUrl = `${projectApi(scope)}/repositories`;
   const rowUrl = (repositoryId: string) => `${apiUrl}/${encodeURIComponent(repositoryId)}`;
   const empty = repositories.length === 0;
   const addButtonId = `${id}-add`;
   const editButtonId = (repositoryId: string) => `${id}-edit-${repositoryId}`;
-  const keepButtonId = (repositoryId: string) => `${id}-keep-${repositoryId}`;
+  const removeButtonId = (repositoryId: string) => `${id}-remove-${repositoryId}`;
 
-  useEffect(() => {
-    if (focusNext.current === null) return;
-    document.getElementById(focusNext.current)?.focus();
-    focusNext.current = null;
-  }, [open]);
-
-  function show(next: OpenRow, focusId: string | null = null) {
-    focusNext.current = focusId;
+  function show(next: OpenRow, focusId?: string) {
+    if (focusId) focusNext(focusId);
     setOpen(next);
   }
 
@@ -110,26 +106,14 @@ export function RepositoriesPanel({ scope, repositories }: { scope: ProjectScope
                   onCancel={() => show(CLOSED, editButtonId(repository.id))}
                 />
               ) : open.kind === "remove" && open.id === repository.id ? (
-                <div role="group" aria-labelledby={`${id}-remove-${repository.id}`} className="flex flex-wrap items-center gap-2">
-                  <p id={`${id}-remove-${repository.id}`} className="min-w-0 flex-1 basis-48 text-sm break-words">
-                    {removalText(repository.name, repository.taskCount)}
-                  </p>
-                  <div className="flex items-center gap-2">
-                    <Button size="sm" variant="destructive" disabled={busy} onClick={() => void remove(repository)}>
-                      {busy ? <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden /> : null}
-                      Remove
-                    </Button>
-                    <Button
-                      id={keepButtonId(repository.id)}
-                      size="sm"
-                      variant="ghost"
-                      disabled={busy}
-                      onClick={() => show(CLOSED, editButtonId(repository.id))}
-                    >
-                      Keep
-                    </Button>
-                  </div>
-                </div>
+                <ConfirmRow
+                  question={removalText(repository.name, repository.taskCount)}
+                  confirmLabel="Remove"
+                  busy={busy}
+                  questionClassName="min-w-0 flex-1 basis-48 break-words"
+                  onConfirm={() => void remove(repository)}
+                  onKeep={() => show(CLOSED, removeButtonId(repository.id))}
+                />
               ) : (
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                   <div className="min-w-0 flex-1 basis-40">
@@ -151,12 +135,13 @@ export function RepositoriesPanel({ scope, repositories }: { scope: ProjectScope
                       Edit
                     </Button>
                     <Button
+                      id={removeButtonId(repository.id)}
                       size="sm"
                       variant="ghost"
                       className="text-muted-foreground hover:text-primary"
                       aria-label={`Remove ${repository.name}`}
                       disabled={busy}
-                      onClick={() => show({ kind: "remove", id: repository.id }, keepButtonId(repository.id))}
+                      onClick={() => show({ kind: "remove", id: repository.id })}
                     >
                       Remove
                     </Button>

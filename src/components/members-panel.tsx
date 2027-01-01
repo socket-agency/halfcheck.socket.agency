@@ -4,6 +4,7 @@ import { useId, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Mail, UserPlus } from "lucide-react";
 import { toast } from "sonner";
+import { ConfirmRow } from "@/components/confirm-row";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -19,6 +20,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { UserAvatar } from "@/components/user-avatar";
 import { useCurrentUser } from "@/components/user-provider";
+import { useFocusNext } from "@/hooks/use-focus-next";
 import { ApiError, apiFetch } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 
@@ -99,7 +101,12 @@ export function MembersPanel({ title, description, members, invites, roles, defa
   const [pending, startTransition] = useTransition();
   const [busyUserId, setBusyUserId] = useState<string | null>(null);
   const [confirmingUserId, setConfirmingUserId] = useState<string | null>(null);
-  const invitesHeadingId = useId();
+  const id = useId();
+  const invitesHeadingId = `${id}-invites`;
+  const addButtonId = `${id}-add`;
+  const removeButtonId = (userId: string) => `${id}-remove-${userId}`;
+  const cancelButtonId = (inviteId: string) => `${id}-cancel-${inviteId}`;
+  const focusNext = useFocusNext();
   const [busyInviteId, setBusyInviteId] = useState<string | null>(null);
   const [confirmingInviteId, setConfirmingInviteId] = useState<string | null>(null);
 
@@ -127,6 +134,7 @@ export function MembersPanel({ title, description, members, invites, roles, defa
       await apiFetch(`${apiBase}/${encodeURIComponent(member.userId)}`, { method: "DELETE" });
       toast.success(`${member.name} removed`);
       setConfirmingUserId(null);
+      focusNext(addButtonId);
       refresh();
     } catch (failure) {
       toast.error(failure instanceof ApiError ? failure.message : "Could not remove the member");
@@ -141,6 +149,7 @@ export function MembersPanel({ title, description, members, invites, roles, defa
       await apiFetch(`${apiBase}/invites/${encodeURIComponent(invite.id)}`, { method: "DELETE" });
       toast.success(`Invite to ${invite.email} cancelled`);
       setConfirmingInviteId(null);
+      focusNext(addButtonId);
       refresh();
     } catch (failure) {
       toast.error(failure instanceof ApiError ? failure.message : "Could not cancel the invite");
@@ -156,7 +165,7 @@ export function MembersPanel({ title, description, members, invites, roles, defa
           <h1 className="text-2xl font-semibold">{title}</h1>
           <p className="text-sm text-muted-foreground">{description}</p>
         </div>
-        <AddMemberDialog roles={roles} defaultRole={defaultRole} apiBase={apiBase} invitesEnabled={invitesEnabled} onAdded={refresh} />
+        <AddMemberDialog triggerId={addButtonId} roles={roles} defaultRole={defaultRole} apiBase={apiBase} invitesEnabled={invitesEnabled} onAdded={refresh} />
       </div>
 
       {members.length === 0 ? (
@@ -181,16 +190,17 @@ export function MembersPanel({ title, description, members, invites, roles, defa
                   <p className="text-xs break-all text-muted-foreground sm:truncate">{member.email}</p>
                 </div>
                 {confirming ? (
-                  <div className="flex w-full flex-wrap items-center gap-2 pl-11 sm:w-auto sm:pl-0" role="group" aria-label={`Remove ${member.name}?`}>
-                    <span className="text-sm">Remove {member.name}?</span>
-                    <Button size="sm" variant="destructive" disabled={busy} onClick={() => void remove(member)}>
-                      {busy ? <Loader2 className="animate-spin" aria-hidden /> : null}
-                      Remove
-                    </Button>
-                    <Button size="sm" variant="ghost" disabled={busy} onClick={() => setConfirmingUserId(null)}>
-                      Keep
-                    </Button>
-                  </div>
+                  <ConfirmRow
+                    question={`Remove ${member.name}?`}
+                    confirmLabel="Remove"
+                    busy={busy}
+                    className="w-full pl-11 sm:w-auto sm:pl-0"
+                    onConfirm={() => void remove(member)}
+                    onKeep={() => {
+                      setConfirmingUserId(null);
+                      focusNext(removeButtonId(member.userId));
+                    }}
+                  />
                 ) : (
                   <div className="flex w-full items-center gap-2 pl-11 sm:w-auto sm:pl-0">
                     <RoleSelect
@@ -201,6 +211,7 @@ export function MembersPanel({ title, description, members, invites, roles, defa
                       label={`Role of ${member.name}`}
                     />
                     <Button
+                      id={removeButtonId(member.userId)}
                       size="sm"
                       variant="ghost"
                       className="text-muted-foreground hover:text-primary"
@@ -246,23 +257,22 @@ export function MembersPanel({ title, description, members, invites, roles, defa
                     </p>
                   </div>
                   {confirmingInviteId === invite.id ? (
-                    <div
-                      className="flex w-full flex-wrap items-center gap-2 pl-11 sm:w-auto sm:pl-0"
-                      role="group"
-                      aria-label={`Cancel invite to ${invite.email}?`}
-                    >
-                      <span className="text-sm">Cancel this invite?</span>
-                      <Button size="sm" variant="destructive" disabled={busy} onClick={() => void cancelInvite(invite)}>
-                        {busy ? <Loader2 className="animate-spin" aria-hidden /> : null}
-                        Cancel invite
-                      </Button>
-                      <Button size="sm" variant="ghost" disabled={busy} onClick={() => setConfirmingInviteId(null)}>
-                        Keep
-                      </Button>
-                    </div>
+                    <ConfirmRow
+                      question="Cancel this invite?"
+                      label={`Cancel invite to ${invite.email}?`}
+                      confirmLabel="Cancel invite"
+                      busy={busy}
+                      className="w-full pl-11 sm:w-auto sm:pl-0"
+                      onConfirm={() => void cancelInvite(invite)}
+                      onKeep={() => {
+                        setConfirmingInviteId(null);
+                        focusNext(cancelButtonId(invite.id));
+                      }}
+                    />
                   ) : (
                     <div className="flex w-full items-center gap-2 pl-11 sm:w-auto sm:pl-0">
                       <Button
+                        id={cancelButtonId(invite.id)}
                         size="sm"
                         variant="ghost"
                         className="text-muted-foreground hover:text-primary"
@@ -286,12 +296,14 @@ export function MembersPanel({ title, description, members, invites, roles, defa
 type AddResult = { invited: false; userId: string; role: string } | { invited: true; email: string };
 
 function AddMemberDialog({
+  triggerId,
   roles,
   defaultRole,
   apiBase,
   invitesEnabled,
   onAdded,
 }: {
+  triggerId: string;
   roles: RoleOption[];
   defaultRole: string;
   apiBase: string;
@@ -337,7 +349,7 @@ function AddMemberDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogTrigger render={<Button />}>
+      <DialogTrigger id={triggerId} render={<Button />}>
         <UserPlus aria-hidden data-icon="inline-start" />
         Add member
       </DialogTrigger>

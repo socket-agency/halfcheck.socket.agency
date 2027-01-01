@@ -62,9 +62,10 @@ export function useConversations(agencySlug: string) {
   );
 
   const remove = useCallback(
-    async (conversationId: string) => {
+    async (conversationId: string, onRemoved: () => void) => {
       await apiFetch(`${base(agencySlug)}/${encodeURIComponent(conversationId)}`, { method: "DELETE" });
       setConversations((current) => current.filter((conversation) => conversation.id !== conversationId));
+      onRemoved();
     },
     [agencySlug],
   );

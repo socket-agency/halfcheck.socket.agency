@@ -3,6 +3,7 @@
 import { useId, useRef, useState } from "react";
 import { ArrowRight, Bot, Calendar, Check, Link as LinkIcon, Loader2, Pencil, Trash2, UserRound } from "lucide-react";
 import { toast } from "sonner";
+import { ConfirmRow } from "@/components/confirm-row";
 import { PriorityBadge } from "@/components/priority-badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -11,6 +12,7 @@ import { Markdown } from "@/components/ui/markdown";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useCurrentUser } from "@/components/user-provider";
+import { useFocusNext } from "@/hooks/use-focus-next";
 import { useTask } from "@/hooks/use-task";
 import { followServer, isUntouched, startDraft, type Draft } from "@/lib/draft";
 import { taskPageUrl } from "@/lib/api-paths";
@@ -68,6 +70,7 @@ export function TaskDetailDialog({
   const noteSave = useRef<Promise<boolean>>(Promise.resolve(true));
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const focusNext = useFocusNext();
   const [copied, setCopied] = useState(false);
 
   if (task && editingTitle) {
@@ -470,17 +473,21 @@ export function TaskDetailDialog({
             {canDeleteTask(role) ? (
               <div className="flex items-center justify-end gap-2 border-t border-border px-5 py-3">
                 {confirmingDelete ? (
-                  <>
-                    <span className="text-xs text-muted-foreground">Delete this task? Its history is kept.</span>
-                    <Button size="sm" variant="destructive" onClick={() => void handleDelete()} disabled={deleting}>
-                      {deleting ? "Deleting…" : "Delete"}
-                    </Button>
-                    <Button size="sm" variant="ghost" onClick={() => setConfirmingDelete(false)} disabled={deleting}>
-                      Keep it
-                    </Button>
-                  </>
+                  <ConfirmRow
+                    question="Delete this task? Its history is kept."
+                    confirmLabel="Delete"
+                    keepLabel="Keep it"
+                    busy={deleting}
+                    className="justify-end"
+                    questionClassName="text-xs text-muted-foreground"
+                    onConfirm={() => void handleDelete()}
+                    onKeep={() => {
+                      setConfirmingDelete(false);
+                      focusNext(`${id}-delete`);
+                    }}
+                  />
                 ) : (
-                  <Button size="sm" variant="ghost" onClick={() => setConfirmingDelete(true)} className="text-muted-foreground hover:text-primary">
+                  <Button id={`${id}-delete`} size="sm" variant="ghost" onClick={() => setConfirmingDelete(true)} className="text-muted-foreground hover:text-primary">
                     <Trash2 aria-hidden data-icon="inline-start" />
                     Delete task
                   </Button>

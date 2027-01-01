@@ -6,6 +6,7 @@ import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, type UIMessage } from "ai";
 import { History, Loader2, Plus, SendHorizontal, Sparkles, Square, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { ConfirmRow } from "@/components/confirm-row";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -20,6 +21,7 @@ import { Markdown } from "@/components/ui/markdown";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { useConversations } from "@/hooks/use-conversations";
+import { useFocusNext } from "@/hooks/use-focus-next";
 import { ApiError } from "@/lib/api-client";
 import { TASKS_CHANGED_EVENT, turnChangedTasks } from "@/lib/chat-changes";
 import { projectSlugFromPath } from "@/lib/chat-scope";
@@ -31,6 +33,9 @@ interface OpenChat {
   id: string;
   messages: UIMessage[];
 }
+
+const MESSAGE_INPUT_ID = "assistant-input";
+const DELETE_BUTTON_ID = "assistant-delete-chat";
 
 const newChat = (): OpenChat => ({ id: crypto.randomUUID(), messages: [] });
 
@@ -47,6 +52,7 @@ export function ChatPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
   const [chat, setChat] = useState<OpenChat>(newChat);
   const [opening, setOpening] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const focusNext = useFocusNext();
 
   async function openConversation(id: string) {
     setOpening(true);
@@ -60,11 +66,17 @@ export function ChatPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
     }
   }
 
+  function startNewChat() {
+    setChat(newChat());
+    setConfirmDelete(false);
+  }
+
   async function deleteCurrent() {
     try {
-      await history.remove(chat.id);
-      setChat(newChat());
-      setConfirmDelete(false);
+      await history.remove(chat.id, () => {
+        startNewChat();
+        focusNext(MESSAGE_INPUT_ID);
+      });
       toast.success("Chat deleted");
     } catch (failure) {
       toast.error(failure instanceof ApiError ? failure.message : "Could not delete the chat");
@@ -113,7 +125,7 @@ export function ChatPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
               </DropdownMenuGroup>
             </DropdownMenuContent>
           </DropdownMenu>
-          <Button variant="ghost" size="icon-sm" aria-label="New chat" onClick={() => setChat(newChat())}>
+          <Button variant="ghost" size="icon-sm" aria-label="New chat" onClick={startNewChat}>
             <Plus />
           </Button>
         </div>
@@ -139,17 +151,18 @@ export function ChatPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
             footer={
               saved ? (
                 confirmDelete ? (
-                  <div className="flex items-center gap-2 text-xs" role="group" aria-label="Delete this chat?">
-                    <span>Delete this chat?</span>
-                    <Button size="xs" variant="destructive" onClick={() => void deleteCurrent()}>
-                      Delete
-                    </Button>
-                    <Button size="xs" variant="ghost" onClick={() => setConfirmDelete(false)}>
-                      Keep
-                    </Button>
-                  </div>
+                  <ConfirmRow
+                    question="Delete this chat?"
+                    confirmLabel="Delete"
+                    size="xs"
+                    onConfirm={() => void deleteCurrent()}
+                    onKeep={() => {
+                      setConfirmDelete(false);
+                      focusNext(DELETE_BUTTON_ID);
+                    }}
+                  />
                 ) : (
-                  <Button size="xs" variant="ghost" className="text-muted-foreground" onClick={() => setConfirmDelete(true)}>
+                  <Button id={DELETE_BUTTON_ID} size="xs" variant="ghost" className="text-muted-foreground" onClick={() => setConfirmDelete(true)}>
                     <Trash2 aria-hidden data-icon="inline-start" />
                     Delete chat
                   </Button>
@@ -291,12 +304,12 @@ function Conversation({
         }}
         className="border-t border-border p-3"
       >
-        <label htmlFor="assistant-input" className="sr-only">
+        <label htmlFor={MESSAGE_INPUT_ID} className="sr-only">
           Message
         </label>
         <div className="flex items-end gap-2">
           <Textarea
-            id="assistant-input"
+            id={MESSAGE_INPUT_ID}
             rows={1}
             value={input}
             onChange={(event) => setInput(event.target.value)}
