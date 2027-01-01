@@ -1,0 +1,104 @@
+"use client";
+
+import { useEffect, useId, useRef, useState } from "react";
+import { Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { ApiError } from "@/lib/api-client";
+import { cn } from "@/lib/utils";
+
+export function FeatureNameField({
+  initialName = "",
+  submitLabel,
+  onSubmit,
+  onCancel,
+  className,
+}: {
+  initialName?: string;
+  submitLabel: string;
+  onSubmit: (name: string) => Promise<unknown>;
+  onCancel: () => void;
+  className?: string;
+}) {
+  const id = useId();
+  const field = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const [name, setName] = useState(initialName);
+  const [refusal, setRefusal] = useState<{ message: string } | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    field.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, []);
+
+  useEffect(() => {
+    if (refusal) input.current?.focus();
+  }, [refusal]);
+
+  async function submit() {
+    if (saving) return;
+    const trimmed = name.trim();
+    if (!trimmed) {
+      setRefusal({ message: "The feature needs a name" });
+      return;
+    }
+    setSaving(true);
+    setRefusal(null);
+    try {
+      await onSubmit(trimmed);
+    } catch (failure) {
+      setRefusal({ message: failure instanceof ApiError ? failure.message : "Could not save the feature" });
+      setSaving(false);
+    }
+  }
+
+  function handleKeyDown(event: React.KeyboardEvent) {
+    if (event.nativeEvent.isComposing) return;
+    if (event.key === "Escape") {
+      event.stopPropagation();
+      if (!saving) onCancel();
+    }
+    if (event.key === "Enter" && event.target === input.current) {
+      event.preventDefault();
+      void submit();
+    }
+  }
+
+  return (
+    <div ref={field} onKeyDown={handleKeyDown} className={cn("space-y-1.5", className)}>
+      <div className="flex flex-wrap items-center gap-2">
+        <label htmlFor={`${id}-name`} className="sr-only">
+          Feature name
+        </label>
+        <Input
+          ref={input}
+          id={`${id}-name`}
+          autoFocus
+          autoComplete="off"
+          enterKeyHint="done"
+          required
+          maxLength={60}
+          readOnly={saving}
+          placeholder="Name, such as New checkout"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          aria-invalid={refusal ? true : undefined}
+          aria-describedby={refusal ? `${id}-refusal` : undefined}
+          className="w-64 max-w-full pointer-coarse:h-11"
+        />
+        <Button type="button" disabled={saving} onClick={() => void submit()} className="hover:bg-primary/90 pointer-coarse:h-11">
+          {saving ? <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden /> : null}
+          {submitLabel}
+        </Button>
+        <Button type="button" variant="ghost" disabled={saving} onClick={onCancel} className="pointer-coarse:h-11">
+          Cancel
+        </Button>
+      </div>
+      {refusal ? (
+        <p id={`${id}-refusal`} role="alert" className="text-xs text-primary">
+          {refusal.message}
+        </p>
+      ) : null}
+    </div>
+  );
+}

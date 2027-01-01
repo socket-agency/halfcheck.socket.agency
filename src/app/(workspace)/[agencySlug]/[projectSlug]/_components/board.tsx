@@ -367,7 +367,7 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
           {view === "lanes" ? (
             <BoardLanes {...laneProps} renderLaneName={(entry) => <RepositoryLabel repository={entry} />} />
           ) : view === "features" ? (
-            <FeatureLanes {...laneProps} note={grouping ? leftOutNote(visibleTasks, grouping) : null} filtered={filtered} />
+            <FeatureLanes {...laneProps} note={grouping ? leftOutNote(visibleTasks, grouping) : null} filters={filters} />
           ) : (
             <div className="flex h-full gap-4">
               {taskStatuses.map((status) => (

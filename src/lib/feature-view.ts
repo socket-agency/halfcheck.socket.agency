@@ -33,6 +33,12 @@ export function withFeatureColors(featuresInListOrder: readonly StoredFeature[])
   }));
 }
 
+export function withStoredFeature(features: readonly FeatureEntry[], { id, name, finishedAt }: StoredFeature): FeatureEntry[] {
+  const fields = { name, finished: finishedAt !== null };
+  if (!features.some((feature) => feature.id === id)) return [...features, { id, color: repositoryColorAt(features.length), ...fields }];
+  return features.map((feature) => (feature.id === id ? { ...feature, ...fields } : feature));
+}
+
 export function openFeatures<T extends { finished: boolean }>(features: readonly T[]): T[] {
   return features.filter((feature) => !feature.finished);
 }

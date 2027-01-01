@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { useLiveRefresh } from "@/hooks/use-live-refresh";
 import { useTasksChanged } from "@/hooks/use-tasks-changed";
 import { apiFetch, endedAccess } from "@/lib/api-client";
@@ -12,7 +12,13 @@ const FOLLOWED: Record<"everything" | "structure", LiveRefreshOptions> = {
   structure: STRUCTURE_ONLY,
 };
 
-export function useFollowedValue<T extends object>(url: string, rendered: T, follows: keyof typeof FOLLOWED): T {
+export type ChangeValue<T> = <A>(save: () => Promise<A>, applied: (current: T, answer: A) => T) => Promise<A>;
+
+export function useFollowedValue<T extends object>(
+  url: string,
+  rendered: T,
+  follows: keyof typeof FOLLOWED,
+): { value: T; change: ChangeValue<T> } {
   const [followed, setFollowed] = useState({ rendered, value: rendered });
   const [guard] = useState(createAnswerGuard);
   if (followed.rendered !== rendered) setFollowed({ rendered, value: rendered });
@@ -35,5 +41,15 @@ export function useFollowedValue<T extends object>(url: string, rendered: T, fol
     if (follows === "everything") void follow();
   });
 
-  return followed.value;
+  const change = useCallback<ChangeValue<T>>(
+    (save, applied) =>
+      guard.whileSaving(async () => {
+        const answer = await save();
+        setFollowed((latest) => ({ ...latest, value: applied(latest.value, answer) }));
+        return answer;
+      }),
+    [guard],
+  );
+
+  return { value: followed.value, change };
 }

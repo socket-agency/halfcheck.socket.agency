@@ -1,12 +1,13 @@
 "use client";
 
 import { createContext, useContext, useMemo } from "react";
-import { useFollowedValue } from "@/hooks/use-followed-value";
+import { useFollowedValue, type ChangeValue } from "@/hooks/use-followed-value";
 import { workspaceApi } from "@/lib/api-paths";
 import type { WorkspaceValue } from "@/lib/workspace-value";
 
 interface WorkspaceContextValue extends WorkspaceValue {
   ownProjectSlug: string | null;
+  changeWorkspace: ChangeValue<WorkspaceValue>;
 }
 
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
@@ -20,8 +21,8 @@ export function WorkspaceProvider({
   ownProjectSlug: string | null;
   children: React.ReactNode;
 }) {
-  const followed = useFollowedValue(workspaceApi(workspace.agency.slug), workspace, "structure");
-  const value = useMemo(() => ({ ...followed, ownProjectSlug }), [followed, ownProjectSlug]);
+  const { value: followed, change } = useFollowedValue(workspaceApi(workspace.agency.slug), workspace, "structure");
+  const value = useMemo(() => ({ ...followed, ownProjectSlug, changeWorkspace: change }), [followed, ownProjectSlug, change]);
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
 }
 

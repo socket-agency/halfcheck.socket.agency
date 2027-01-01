@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { featureIdOfNewTask, featureRemovalText, knownFeatureIds, openFeatures, openFirst, withFeatureColors } from "@/lib/feature-view";
+import { featureIdOfNewTask, featureRemovalText, knownFeatureIds, openFeatures, openFirst, withFeatureColors, withStoredFeature } from "@/lib/feature-view";
 
 const stored = (id: string, name: string, finishedAt: Date | null = null) => ({
   id,
@@ -23,6 +23,20 @@ describe("withFeatureColors", () => {
     const colorsOf = (finishedAt: Date | null) =>
       withFeatureColors([stored("a", "Checkout", finishedAt), stored("b", "Onboarding")]).map(({ color }) => color);
     expect(colorsOf(new Date(0))).toEqual(colorsOf(null));
+  });
+});
+
+describe("withStoredFeature", () => {
+  const list = [stored("a", "Checkout"), stored("b", "Onboarding")];
+
+  it("adds a new feature in the last place, as the server lists it", () => {
+    const added = stored("c", "Search");
+    expect(withStoredFeature(withFeatureColors(list), added)).toEqual(withFeatureColors([...list, added]));
+  });
+
+  it("gives a known feature its new name and state, and keeps its place and color", () => {
+    const changed = stored("a", "Cart", new Date(0));
+    expect(withStoredFeature(withFeatureColors(list), changed)).toEqual(withFeatureColors([changed, list[1]]));
   });
 });
 
