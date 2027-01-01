@@ -17,6 +17,7 @@ export function ColumnNewTask({ status, onAdd }: { status: TaskStatus; onAdd: Ad
   const [drafting, setDrafting] = useState(false);
   const [title, setTitle] = useState("");
   const [saving, setSaving] = useState<AfterAdding | null>(null);
+  const saves = useRef({ last: Promise.resolve(), waiting: 0 });
   const focusNext = useFocusNext();
 
   useEffect(() => {
@@ -25,21 +26,25 @@ export function ColumnNewTask({ status, onAdd }: { status: TaskStatus; onAdd: Ad
     }
   }, [drafting, saving]);
 
-  async function add(after: AfterAdding) {
+  function add(after: AfterAdding) {
     const trimmed = title.trim();
-    if (!trimmed || saving) return;
+    if (!trimmed || saving === "open") return;
     setSaving(after);
     if (after === "another") setTitle("");
-    const added = await onAdd(trimmed, after, draftRef.current);
-    setSaving(null);
-    if (added && after === "open") {
-      setTitle("");
-      setDrafting(false);
-    }
-    if (!added) {
-      setTitle((typedSince) => typedSince || trimmed);
-      setDrafting(true);
-    }
+    saves.current.waiting += 1;
+    saves.current.last = saves.current.last.then(async () => {
+      const added = await onAdd(trimmed, after, draftRef.current);
+      saves.current.waiting -= 1;
+      if (saves.current.waiting === 0 || !added) setSaving(null);
+      if (added && after === "open") {
+        setTitle("");
+        setDrafting(false);
+      }
+      if (!added) {
+        setTitle((typedSince) => typedSince || trimmed);
+        if (draftRef.current) setDrafting(true);
+      }
+    });
   }
 
   function cancel() {
@@ -53,7 +58,7 @@ export function ColumnNewTask({ status, onAdd }: { status: TaskStatus; onAdd: Ad
     if (event.key === "Escape" && saving !== "open") cancel();
     if (event.key === "Enter") {
       event.preventDefault();
-      void add(event.shiftKey ? "another" : "open");
+      add(event.shiftKey ? "another" : "open");
     }
   }
 

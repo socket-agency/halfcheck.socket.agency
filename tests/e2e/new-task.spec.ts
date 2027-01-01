@@ -85,6 +85,23 @@ test("the next title can be typed while the task before it is still being saved"
   await expect(draftIn(ownerPage, "To Do")).toHaveValue("Typed in the meantime");
 });
 
+test("titles entered faster than they are saved each become a task of their own", async ({ ownerPage }) => {
+  await ownerPage.goto(BOARD);
+  const save = await holdTheSave(ownerPage);
+  await plusIn(ownerPage, "To Do").click();
+  const first = `Fast one ${stamp()}`;
+  const second = `Fast two ${stamp()}`;
+  await ownerPage.keyboard.type(first);
+  await ownerPage.keyboard.press("Shift+Enter");
+  await ownerPage.keyboard.type(second);
+  await ownerPage.keyboard.press("Shift+Enter");
+  await ownerPage.keyboard.type("Third, still typed");
+  save();
+  await expect(cards(ownerPage, "To Do").last()).toContainText(second);
+  await expect(cards(ownerPage, "To Do").nth(-2)).toContainText(first);
+  await expect(draftIn(ownerPage, "To Do")).toHaveValue("Third, still typed");
+});
+
 test("leaving the draft closes it when it is empty and keeps it when a title is typed", async ({ ownerPage }) => {
   await ownerPage.goto(BOARD);
   await plusIn(ownerPage, "To Do").click();
