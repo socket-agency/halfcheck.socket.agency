@@ -355,3 +355,26 @@ test("a column ordered by priority from its header stays so after a reload, and 
   await ownerPage.keyboard.press("Escape");
   await expect.poll(() => backlog.getByRole("listitem").allTextContents()).toEqual(dragged);
 });
+
+test("two filters chosen one right after the other both apply", async ({ ownerPage }) => {
+  await ownerPage.goto(BOARD);
+  const filterBar = ownerPage.getByRole("group", { name: "Filter tasks" });
+  await filterBar.getByRole("button", { name: /^Priority/ }).click();
+  await ownerPage.getByRole("menuitemcheckbox", { name: "High" }).click();
+  await ownerPage.getByRole("menuitemcheckbox", { name: "Urgent" }).click();
+  await expect(ownerPage.getByRole("menuitemcheckbox", { name: "High" })).toBeChecked();
+  await expect(ownerPage.getByRole("menuitemcheckbox", { name: "Urgent" })).toBeChecked();
+  await expect(ownerPage).toHaveURL(/priority=high(,|%2C)urgent/);
+});
+
+test("a filter chosen right after typing a search keeps the filter and the search", async ({ ownerPage }) => {
+  await ownerPage.goto(BOARD);
+  const filterBar = ownerPage.getByRole("group", { name: "Filter tasks" });
+  await filterBar.getByLabel("Search tasks").fill("homepage");
+  await filterBar.getByRole("button", { name: "Overdue" }).click();
+  await expect(ownerPage).toHaveURL(/search=homepage/);
+  await ownerPage.waitForTimeout(400);
+  await expect(ownerPage).toHaveURL(/overdue=/);
+  await expect(ownerPage).toHaveURL(/search=homepage/);
+  await expect(filterBar.getByRole("button", { name: "Overdue" })).toHaveAttribute("aria-pressed", "true");
+});

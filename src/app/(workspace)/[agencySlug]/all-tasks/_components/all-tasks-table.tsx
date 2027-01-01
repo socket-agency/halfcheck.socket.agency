@@ -2,7 +2,6 @@
 
 import { useMemo } from "react";
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   createColumnHelper,
   flexRender,
@@ -22,11 +21,9 @@ import {
   applyTaskFilters,
   compareTasks,
   hasActiveFilters,
-  parseTaskFilters,
-  serializeTaskFilters,
-  type TaskFilters,
   type TaskSortField,
 } from "@/lib/task-filters";
+import { useUrlFilters } from "@/hooks/use-url-filters";
 import type { Task } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -49,10 +46,7 @@ const columnHelper = createColumnHelper<Task>();
 const SORTABLE: ReadonlySet<string> = new Set<TaskSortField>(["title", "priority", "dueDate", "updatedAt"]);
 
 export function AllTasksTable({ agencySlug, initialTasks, people, projects }: Props) {
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const filters = useMemo(() => parseTaskFilters(searchParams), [searchParams]);
+  const { filters, setFilters } = useUrlFilters();
   const filtered = hasActiveFilters(filters);
 
   const projectById = useMemo(() => new Map(projects.map((project) => [project.id, project])), [projects]);
@@ -65,11 +59,6 @@ export function AllTasksTable({ agencySlug, initialTasks, people, projects }: Pr
     () => applyTaskFilters(initialTasks, filters).sort(compareTasks(filters.sort, filters.order)),
     [initialTasks, filters],
   );
-
-  function setFilters(next: TaskFilters) {
-    const query = serializeTaskFilters(next).toString();
-    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
-  }
 
   const columns = useMemo(
     () => [

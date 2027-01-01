@@ -1,7 +1,6 @@
 "use client";
 
 import { useId, useMemo, useState } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   DndContext,
   DragOverlay,
@@ -20,19 +19,14 @@ import { TaskFilterBar } from "@/components/task-filter-bar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useTasks } from "@/hooks/use-tasks";
+import { useUrlFilters } from "@/hooks/use-url-filters";
 import { taskPageUrl } from "@/lib/api-paths";
 import { boardCollision } from "@/lib/board-collision";
 import { computeMove, moveBack, moveToNextColumn, wayBack, type WayBack } from "@/lib/board-move";
 import { canReorder } from "@/lib/permissions";
 import { reviewsVisibleTo } from "@/lib/reviews";
 import { statusLabels } from "@/lib/task-config";
-import {
-  applyTaskFilters,
-  hasActiveFilters,
-  parseTaskFilters,
-  serializeTaskFilters,
-  type TaskFilters,
-} from "@/lib/task-filters";
+import { applyTaskFilters, hasActiveFilters } from "@/lib/task-filters";
 import { taskStatuses, type Task, type TaskStatus } from "@/lib/types";
 import { useColumnSorts } from "@/hooks/use-column-sorts";
 import { columnSortLabels, sortColumn } from "@/lib/column-sort";
@@ -61,10 +55,7 @@ function targetOf(over: DragEndEvent["over"]): { status: TaskStatus; overTaskId:
 export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
   const { scope, project, role, people } = useProject();
   const { tasks, error, refresh, createTask, moveTask, setTaskStatus, setHumanReview, currentTasks, replaceTask, removeTask } = useTasks(scope, initialTasks);
-  const pathname = usePathname();
-  const router = useRouter();
-  const searchParams = useSearchParams();
-  const filters = useMemo(() => parseTaskFilters(searchParams), [searchParams]);
+  const { filters, setFilters, searchParams, pathname } = useUrlFilters();
   const filtered = hasActiveFilters(filters);
   const visibleTasks = useMemo(() => applyTaskFilters(tasks, filters), [tasks, filters]);
   const selectedTaskId = selectedFromPath(pathname);
@@ -89,12 +80,6 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
     for (const status of taskStatuses) groups.set(status, sortColumn(groups.get(status) ?? [], sorts[status] ?? "manual"));
     return groups;
   }, [visibleTasks, sorts]);
-
-  /** Filters live in the URL so they survive reloads and can be shared. */
-  function setFilters(next: TaskFilters) {
-    const query = serializeTaskFilters(next).toString();
-    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
-  }
 
   function openTask(taskId: string | null) {
     const query = searchParams.toString();

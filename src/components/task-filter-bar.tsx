@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { ChevronDown, Search, X } from "lucide-react";
 import { PriorityBadge } from "@/components/priority-badge";
 import { Button } from "@/components/ui/button";
@@ -81,21 +81,28 @@ export function TaskFilterBar({ filters, onChange, people, projects, showStatus 
     if (draft.trim() !== committed) setDraft(committed);
   }
 
+  const latest = useRef(filters);
+  useEffect(() => {
+    latest.current = filters;
+  }, [filters]);
+
+  const change = (next: TaskFilters) => {
+    latest.current = next;
+    onChange(next);
+  };
+  const commitSearch = useEffectEvent((search: string | undefined) => change({ ...latest.current, search }));
+
   useEffect(() => {
     const next = draft.trim();
     if (next === committed) return;
-    const handle = window.setTimeout(() => {
-      onChange({ ...filters, search: next || undefined });
-    }, SEARCH_DELAY_MS);
+    const handle = window.setTimeout(() => commitSearch(next || undefined), SEARCH_DELAY_MS);
     return () => window.clearTimeout(handle);
-    // `filters`/`onChange` change only when the URL does, which the sync above already handles.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft, committed]);
 
   const toggle = <F extends "status" | "priority" | "team" | "assignedTo" | "projectId" | "reviewOwed">(
     field: F,
     value: NonNullable<TaskFilters[F]>[number],
-  ) => onChange(toggleFilterValue(filters, field, value));
+  ) => change(toggleFilterValue(latest.current, field, value));
   const active = hasActiveFilters(filters);
 
   return (
@@ -234,7 +241,7 @@ export function TaskFilterBar({ filters, onChange, people, projects, showStatus 
         size="sm"
         aria-pressed={filters.overdue}
         className={cn(filters.overdue && "border-primary/50 bg-primary/10 text-primary hover:bg-primary/15")}
-        onClick={() => onChange({ ...filters, overdue: !filters.overdue })}
+        onClick={() => change({ ...latest.current, overdue: !latest.current.overdue })}
       >
         Overdue
       </Button>
@@ -244,7 +251,10 @@ export function TaskFilterBar({ filters, onChange, people, projects, showStatus 
           type="button"
           variant="ghost"
           size="sm"
-          onClick={() => onChange({ ...EMPTY_FILTERS, sort: filters.sort, order: filters.order })}
+          onClick={() => {
+            setDraft("");
+            change({ ...EMPTY_FILTERS, sort: filters.sort, order: filters.order });
+          }}
         >
           <X aria-hidden data-icon="inline-start" />
           Clear
