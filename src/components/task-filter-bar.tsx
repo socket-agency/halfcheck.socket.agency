@@ -16,7 +16,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { featureEntries, type FeatureEntry } from "@/lib/feature-view";
+import { featureEntries, openFirst, type FeatureEntry } from "@/lib/feature-view";
 import { repositoryEntries, type RepositoryEntry } from "@/lib/repository-view";
 import { reviewLabels, statusLabels, teamLabels } from "@/lib/task-config";
 import {
@@ -161,7 +161,7 @@ export function TaskFilterBar({ filters, onChange, people, projects, repositorie
 
       {features.length > 0 ? (
         <FilterMenu label="Feature" count={filters.featureId?.length ?? 0}>
-          {featureEntries(features).map((feature) => (
+          {featureEntries(openFirst(features)).map((feature) => (
             <DropdownMenuCheckboxItem
               key={feature.id}
               checked={filters.featureId?.includes(feature.id) ?? false}

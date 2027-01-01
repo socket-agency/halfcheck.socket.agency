@@ -373,7 +373,7 @@ test("the feature menu narrows the board to one feature, to several or to No fea
   const menu = ownerPage.getByRole("group", { name: "Filter tasks" }).getByRole("button", { name: /^Feature/ });
   await menu.click();
   const entries = ownerPage.getByRole("menuitemcheckbox");
-  await expect(entries).toHaveText([`${finished.name} (finished)`, open.name, "No feature"]);
+  await expect(entries).toHaveText([open.name, `${finished.name} (finished)`, "No feature"]);
   await entries.filter({ hasText: open.name }).click();
   await expect(card(ownerPage, openTitle)).toBeVisible();
   await expect(card(ownerPage, plainTitle)).toHaveCount(0);
