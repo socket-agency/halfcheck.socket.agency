@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef } from "react";
+import { useFollowedList } from "@/hooks/use-followed-list";
 import { apiFetch } from "@/lib/api-client";
 import { projectApi, taskApi, type ProjectScope } from "@/lib/api-paths";
 import { withHumanReview } from "@/lib/reviews";
@@ -8,49 +9,27 @@ import { applyMoveLocally, topOf, mergeColumn, restoreTask, type MoveTarget } fr
 import type { CreateTaskInput } from "@/lib/schemas/task";
 import type { Task, TaskStatus } from "@/lib/types";
 
-const REFRESH_ATTEMPTS = 3;
-
 /** The board's task list. Starts from what the server rendered; mutations update it in place. */
 export function useTasks(scope: ProjectScope, initialTasks: Task[]) {
-  const [tasks, replaceTasks] = useState<Task[]>(initialTasks);
-  const [error, setError] = useState<string | null>(null);
-  const base = projectApi(scope);
-  const latestTasks = useRef(tasks);
-
-  useEffect(() => {
-    latestTasks.current = tasks;
-  }, [tasks]);
-
-  const currentTasks = useCallback(() => latestTasks.current, []);
-
-  const changes = useRef(0);
-  const setTasks = useCallback((update: React.SetStateAction<Task[]>) => {
-    changes.current += 1;
-    replaceTasks(update);
-  }, []);
-
-  const refresh = useCallback(async () => {
-    try {
-      for (let attempt = 0; attempt < REFRESH_ATTEMPTS; attempt += 1) {
-        const seen = changes.current;
-        const { tasks: fresh } = await apiFetch<{ tasks: Task[] }>(`${base}/tasks`);
-        if (changes.current !== seen) continue;
-        replaceTasks(fresh);
-        setError(null);
-        return;
-      }
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Could not load tasks");
-    }
-  }, [base]);
+  const url = `${projectApi(scope)}/tasks`;
+  const {
+    items: tasks,
+    error,
+    guard,
+    current: currentTasks,
+    setItems: setTasks,
+    refresh,
+    follow,
+  } = useFollowedList<Task>({ url, field: "tasks", failureText: "Could not load tasks", initial: initialTasks });
 
   const createTask = useCallback(
-    async (input: Partial<CreateTaskInput> & { title: string }): Promise<Task> => {
-      const { task } = await apiFetch<{ task: Task }>(`${base}/tasks`, { json: input });
-      setTasks((prev) => [...prev, task]);
-      return task;
-    },
-    [base, setTasks],
+    (input: Partial<CreateTaskInput> & { title: string }): Promise<Task> =>
+      guard.whileSaving(async () => {
+        const { task } = await apiFetch<{ task: Task }>(url, { json: input });
+        setTasks((prev) => [...prev, task]);
+        return task;
+      }),
+    [url, guard, setTasks],
   );
 
   const replaceTask = useCallback((task: Task) => {
@@ -63,42 +42,44 @@ export function useTasks(scope: ProjectScope, initialTasks: Task[]) {
    * the task alone goes back to where it was and the error is rethrown for the caller to show.
    */
   const moveTask = useCallback(
-    async (taskId: string, target: MoveTarget) => {
-      let original: Task | undefined;
-      setTasks((prev) => {
-        original = prev.find((candidate) => candidate.id === taskId);
-        return applyMoveLocally(prev, taskId, target);
-      });
-      try {
-        const { column } = await apiFetch<{ task: Task; column: Task[] }>(`${taskApi(scope, taskId)}/move`, {
-          method: "PATCH",
-          json: target,
+    (taskId: string, target: MoveTarget) =>
+      guard.whileSaving(async () => {
+        let original: Task | undefined;
+        setTasks((prev) => {
+          original = prev.find((candidate) => candidate.id === taskId);
+          return applyMoveLocally(prev, taskId, target);
         });
-        setTasks((prev) => mergeColumn(prev, column));
-      } catch (failure) {
-        setTasks((prev) => (original ? restoreTask(prev, original) : prev));
-        throw failure;
-      }
-    },
-    [scope, setTasks],
+        try {
+          const { column } = await apiFetch<{ task: Task; column: Task[] }>(`${taskApi(scope, taskId)}/move`, {
+            method: "PATCH",
+            json: target,
+          });
+          setTasks((prev) => mergeColumn(prev, column));
+        } catch (failure) {
+          setTasks((prev) => (original ? restoreTask(prev, original) : prev));
+          throw failure;
+        }
+      }),
+    [scope, guard, setTasks],
   );
 
   const setTaskStatus = useCallback(
-    async (taskId: string, status: TaskStatus, deployNote?: string) => {
-      let original: Task | undefined;
-      setTasks((prev) => {
-        original = prev.find((candidate) => candidate.id === taskId);
-        return applyMoveLocally(prev, taskId, topOf(status));
-      });
-      try {
-        const { task } = await apiFetch<{ task: Task }>(taskApi(scope, taskId), { method: "PATCH", json: { status, deployNote } });
-        setTasks((prev) => restoreTask(prev, task));
-      } catch (failure) {
-        setTasks((prev) => (original ? restoreTask(prev, original) : prev));
-        throw failure;
-      }
-    },
-    [scope, setTasks],
+    (taskId: string, status: TaskStatus, deployNote?: string) =>
+      guard.whileSaving(async () => {
+        let original: Task | undefined;
+        setTasks((prev) => {
+          original = prev.find((candidate) => candidate.id === taskId);
+          return applyMoveLocally(prev, taskId, topOf(status));
+        });
+        try {
+          const { task } = await apiFetch<{ task: Task }>(taskApi(scope, taskId), { method: "PATCH", json: { status, deployNote } });
+          setTasks((prev) => restoreTask(prev, task));
+        } catch (failure) {
+          setTasks((prev) => (original ? restoreTask(prev, original) : prev));
+          throw failure;
+        }
+      }),
+    [scope, guard, setTasks],
   );
 
   const savingHumanReview = useRef(new Set<string>());
@@ -110,7 +91,9 @@ export function useTasks(scope: ProjectScope, initialTasks: Task[]) {
         setTasks((prev) => prev.map((candidate) => (candidate.id === taskId ? withHumanReview(candidate, value) : candidate)));
       setHuman(passed);
       try {
-        const { task } = await apiFetch<{ task: Task }>(taskApi(scope, taskId), { method: "PATCH", json: { reviews: { human: passed } } });
+        const { task } = await guard.whileSaving(() =>
+          apiFetch<{ task: Task }>(taskApi(scope, taskId), { method: "PATCH", json: { reviews: { human: passed } } }),
+        );
         setTasks((prev) =>
           prev.map((candidate) => (candidate.id === taskId ? { ...candidate, reviewsPassed: task.reviewsPassed } : candidate)),
         );
@@ -121,12 +104,25 @@ export function useTasks(scope: ProjectScope, initialTasks: Task[]) {
         savingHumanReview.current.delete(taskId);
       }
     },
-    [scope, setTasks],
+    [scope, guard, setTasks],
   );
 
   const removeTask = useCallback((taskId: string) => {
     setTasks((prev) => prev.filter((candidate) => candidate.id !== taskId));
   }, [setTasks]);
 
-  return { tasks, error, refresh, createTask, moveTask, setTaskStatus, setHumanReview, currentTasks, replaceTask, removeTask, setTasks };
+  return {
+    tasks,
+    error,
+    refresh,
+    follow,
+    holdTasks: guard.hold,
+    createTask,
+    moveTask,
+    setTaskStatus,
+    setHumanReview,
+    currentTasks,
+    replaceTask,
+    removeTask,
+  };
 }

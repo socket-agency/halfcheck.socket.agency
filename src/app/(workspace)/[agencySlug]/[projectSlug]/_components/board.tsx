@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import {
   DndContext,
   DragOverlay,
@@ -19,11 +19,12 @@ import { RepositoryLabel } from "@/components/repository-tag";
 import { TaskFilterBar } from "@/components/task-filter-bar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useLiveRefresh } from "@/hooks/use-live-refresh";
 import { useTasks } from "@/hooks/use-tasks";
+import { useTasksChanged } from "@/hooks/use-tasks-changed";
 import { useUrlFilters } from "@/hooks/use-url-filters";
 import { taskPageUrl } from "@/lib/api-paths";
 import { boardCollision } from "@/lib/board-collision";
-import { TASKS_CHANGED_EVENT } from "@/lib/chat-changes";
 import { dragAnnouncements } from "@/lib/drag-announcements";
 import { computeMove, moveBack, moveToNextColumn, wayBack, type WayBack } from "@/lib/board-move";
 import { canReorder } from "@/lib/permissions";
@@ -58,7 +59,7 @@ function targetOf(over: DragEndEvent["over"]): { status: TaskStatus; overTaskId:
 
 export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
   const { scope, project, role, people, repositories } = useProject();
-  const { tasks, error, refresh, createTask, moveTask, setTaskStatus, setHumanReview, currentTasks, replaceTask, removeTask } = useTasks(scope, initialTasks);
+  const { tasks, error, refresh, follow, holdTasks, createTask, moveTask, setTaskStatus, setHumanReview, currentTasks, replaceTask, removeTask } = useTasks(scope, initialTasks);
   const { filters: addressFilters, setFilters, searchParams, pathname } = useUrlFilters();
   const filters = useMemo(
     () => ({ ...addressFilters, repositoryId: knownRepositoryIds(addressFilters.repositoryId, repositories) }),
@@ -85,11 +86,8 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
 
   const announcements = useMemo(() => dragAnnouncements(tasks), [tasks]);
 
-  useEffect(() => {
-    const reload = () => void refresh();
-    window.addEventListener(TASKS_CHANGED_EVENT, reload);
-    return () => window.removeEventListener(TASKS_CHANGED_EVENT, reload);
-  }, [refresh]);
+  useLiveRefresh(follow);
+  useTasksChanged(() => void refresh());
 
   const byStatus = useMemo(() => {
     const groups = new Map<TaskStatus, Task[]>(taskStatuses.map((status) => [status, []]));
@@ -105,7 +103,14 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
   }
 
   function handleDragStart(event: DragStartEvent) {
+    holdTasks(true);
     setActiveId(String(event.active.id));
+  }
+
+  function endDrag() {
+    holdTasks(false);
+    setActiveId(null);
+    setOverStatus(null);
   }
 
   function handleDragOver(event: DragOverEvent) {
@@ -113,8 +118,7 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
   }
 
   async function handleDragEnd(event: DragEndEvent) {
-    setActiveId(null);
-    setOverStatus(null);
+    endDrag();
     const taskId = String(event.active.id);
     const task = tasks.find((candidate) => candidate.id === taskId);
     const target = targetOf(event.over);
@@ -276,10 +280,7 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
           onDragStart={handleDragStart}
           onDragOver={handleDragOver}
           onDragEnd={(event) => void handleDragEnd(event)}
-          onDragCancel={() => {
-            setActiveId(null);
-            setOverStatus(null);
-          }}
+          onDragCancel={endDrag}
         >
           <div className="flex h-full gap-4">
             {taskStatuses.map((status) => (
