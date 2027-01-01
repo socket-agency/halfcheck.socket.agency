@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { ApiError, apiFetch } from "@/lib/api-client";
 import { taskApi, type ProjectScope } from "@/lib/api-paths";
 import type { UpdateTaskInput } from "@/lib/schemas/task";
@@ -14,7 +14,8 @@ const describeFailure = (failure: unknown): string =>
       : "Could not load the task";
 
 /** One task for the detail dialog. `initial` (from the board) avoids a loading flash. */
-export function useTask(scope: ProjectScope, taskId: string, initial: Task | null) {
+export function useTask(scope: ProjectScope, taskId: string, initial: Task | null, onLoaded?: (task: Task) => void) {
+  const onFresh = useEffectEvent((fresh: Task) => onLoaded?.(fresh));
   const [task, setTask] = useState<Task | null>(initial);
   const [error, setError] = useState<string | null>(null);
   const url = taskApi(scope, taskId);
@@ -29,25 +30,29 @@ export function useTask(scope: ProjectScope, taskId: string, initial: Task | nul
     }
   }, [url]);
 
+  const savedSinceOpen = useRef(false);
+
   useEffect(() => {
-    if (initial !== null) return;
     let active = true;
+    savedSinceOpen.current = false;
     apiFetch<{ task: Task }>(url)
       .then(({ task: fresh }) => {
-        if (!active) return;
+        if (!active || savedSinceOpen.current) return;
         setTask(fresh);
         setError(null);
+        onFresh(fresh);
       })
       .catch((failure: unknown) => {
-        if (active) setError(describeFailure(failure));
+        if (active && !savedSinceOpen.current) setError(describeFailure(failure));
       });
     return () => {
       active = false;
     };
-  }, [initial, url]);
+  }, [url]);
 
   const update = useCallback(
     async (updates: UpdateTaskInput): Promise<Task> => {
+      savedSinceOpen.current = true;
       const { task: updated } = await apiFetch<{ task: Task }>(url, { method: "PATCH", json: updates });
       setTask(updated);
       return updated;

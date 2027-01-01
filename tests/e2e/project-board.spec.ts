@@ -407,3 +407,22 @@ test("a due date is saved once, after its month and its day were both retyped", 
   await expect(reopened.getByLabel("Month")).toHaveValue("04");
   await expect(reopened.getByLabel("Day")).toHaveValue("20");
 });
+
+test("an opened task shows what the server holds now, not what the board loaded earlier", async ({ ownerPage }) => {
+  const title = `Changed elsewhere ${stamp()}`;
+  await quickAdd(ownerPage, title);
+  const card = ownerPage.getByRole("button", { name: new RegExp(`^${title}`) });
+  await card.click();
+  await expect(ownerPage).toHaveURL(/\/tasks\/[0-9a-f-]{36}/);
+  const taskId = /\/tasks\/([0-9a-f-]{36})/.exec(ownerPage.url())?.[1];
+  await ownerPage.keyboard.press("Escape");
+  await expect(ownerPage.getByRole("dialog")).toBeHidden();
+
+  const changed = await ownerPage.request.patch(`/api${BOARD}/tasks/${taskId}`, { data: { description: "Written in another tab" } });
+  expect(changed.ok()).toBe(true);
+
+  await card.click();
+  await expect(ownerPage.getByRole("dialog")).toContainText("Written in another tab");
+  await ownerPage.keyboard.press("Escape");
+  await expect(ownerPage.getByRole("dialog")).toBeHidden();
+});

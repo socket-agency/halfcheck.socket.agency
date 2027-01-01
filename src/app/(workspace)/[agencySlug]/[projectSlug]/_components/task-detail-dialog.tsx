@@ -54,7 +54,7 @@ export function TaskDetailDialog({
 }) {
   const user = useCurrentUser();
   const { scope, role } = useProject();
-  const { task, error, update, remove } = useTask(scope, taskId, initialTask);
+  const { task, error, update, remove } = useTask(scope, taskId, initialTask, onChanged);
   const id = useId();
   const contentRef = useRef<HTMLDivElement>(null);
   const [activityKey, setActivityKey] = useState(0);
