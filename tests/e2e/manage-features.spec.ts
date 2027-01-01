@@ -26,6 +26,9 @@ const finishedRows = (page: Page) => page.getByRole("list", { name: "Finished fe
 const overflowsSideways = (page: Page) =>
   page.evaluate(() => [...document.querySelectorAll("html, main")].some((element) => element.scrollWidth > element.clientWidth));
 
+const afterNextPaint = (page: Page) =>
+  page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+
 async function openByFeature(page: Page, address = PROJECT) {
   await page.goto(address);
   await page.getByRole("radio", { name: "By feature" }).click();
@@ -117,27 +120,36 @@ test("a new feature stays on the board when an answer from before it arrives", a
   const name = `At once ${stamp()}`;
   await openByFeature(ownerPage);
   await expect(newFeature(ownerPage)).toBeVisible();
-  let release = () => {};
-  const added = new Promise<void>((resolve) => (release = resolve));
-  let answeredOld = false;
+  let releaseOld = () => {};
+  let releaseLater = () => {};
+  const old = new Promise<void>((resolve) => (releaseOld = resolve));
+  const later = new Promise<void>((resolve) => (releaseLater = resolve));
+  let asked = 0;
   await ownerPage.route("**/api/acme/workspace", async (route) => {
+    asked += 1;
+    if (asked > 1) {
+      await later;
+      await route.fallback();
+      return;
+    }
     const before = await route.fetch();
-    if (!answeredOld) await added;
+    await old;
     await route.fulfill({ response: before });
-    answeredOld = true;
   });
-  const asked = ownerPage.waitForRequest("**/api/acme/workspace");
   const other = await storeFeature(ownerPage, "Someone else's");
-  await asked;
+  await expect.poll(() => asked).toBe(1);
 
   await newFeature(ownerPage).click();
   await ownerPage.keyboard.type(name);
   await ownerPage.keyboard.press("Enter");
   await expect(lane(ownerPage, name)).toBeVisible();
-  release();
-  await expect.poll(() => answeredOld).toBe(true);
-  await expect(lane(ownerPage, name)).toBeVisible();
-  await expect(lane(ownerPage, other.name)).toBeVisible({ timeout: MISSED_ANSWER_REPEATED_MS });
+  releaseOld();
+  await expect.poll(() => asked, { timeout: MISSED_ANSWER_REPEATED_MS }).toBe(2);
+  await afterNextPaint(ownerPage);
+  expect(await lane(ownerPage, name).count()).toBe(1);
+  expect(await lane(ownerPage, other.name).count()).toBe(0);
+  releaseLater();
+  await expect(lane(ownerPage, other.name)).toBeVisible();
   await expect(lane(ownerPage, name)).toBeVisible();
 });
 
