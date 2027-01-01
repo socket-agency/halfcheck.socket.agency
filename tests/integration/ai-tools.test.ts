@@ -91,4 +91,14 @@ describe("the assistant and who created a task", () => {
     const sorted = (await run(tools.listTasks, { sort: "priority", order: "desc" })) as { id: string }[];
     expect(sorted.map((task) => task.id)).toEqual([byPerson.id, byAgent.id]);
   });
+
+  it("accepts only a user id or 'none' as the assignee filter", async () => {
+    const ws = await createWorkspace();
+    const tools = getTools(contextFor(ws, ws.owner, "owner"));
+    const schema = tools.listTasks.inputSchema as { safeParse: (input: unknown) => { success: boolean } };
+
+    expect(schema.safeParse({ assignedTo: "Jane" }).success).toBe(false);
+    expect(schema.safeParse({ assignedTo: "none" }).success).toBe(true);
+    expect(schema.safeParse({ assignedTo: ws.member.id }).success).toBe(true);
+  });
 });

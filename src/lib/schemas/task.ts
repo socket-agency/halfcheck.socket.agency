@@ -78,12 +78,14 @@ export type TaskSortField = (typeof taskSortFields)[number];
 /** Sentinel for "no assignee" in the `assignedTo` filter. */
 export const UNASSIGNED = "none";
 
+export const assigneeFilterSchema = z.union([uuidSchema, z.literal(UNASSIGNED)]);
+
 /** Query-string friendly filters shared by the board, All Tasks and the AI tools. */
 export const taskFiltersSchema = z.object({
   status: csvList(z.enum(taskStatuses)),
   priority: csvList(z.enum(taskPriorities)),
   team: csvList(z.enum(taskTeams)),
-  assignedTo: csvList(z.union([uuidSchema, z.literal(UNASSIGNED)])),
+  assignedTo: csvList(assigneeFilterSchema),
   projectId: csvList(uuidSchema),
   reviewOwed: csvList(z.enum(reviewKinds)),
   overdue: flagSchema,

@@ -85,6 +85,17 @@ describe("MCP server", () => {
     expect(client).toContain("add_comment");
   });
 
+  it("refuses an assignee filter that is neither a user id nor 'none', instead of listing every task", async () => {
+    const ws = await createWorkspace();
+    const client = await clientFor(ws, ws.owner);
+    await client.callTool({ name: "create_task", arguments: { title: "Unassigned task" } });
+
+    const refused = await client.callTool({ name: "list_tasks", arguments: { assignedTo: "Jane" } });
+    expect(refused.isError).toBe(true);
+    expect(json(await client.callTool({ name: "list_tasks", arguments: { assignedTo: "none" } }))).toHaveLength(1);
+    expect(json(await client.callTool({ name: "list_tasks", arguments: { assignedTo: ws.member.id } }))).toEqual([]);
+  });
+
   it("creates, reads, updates and deletes tasks inside the caller's projects", async () => {
     const ws = await createWorkspace();
     const client = await clientFor(ws, ws.owner);

@@ -7,7 +7,7 @@ import { definedEntries } from "@/lib/data/shared";
 import { getBoardSummary } from "@/lib/data/summary";
 import { createTask as createTaskRow, deleteTask as deleteTaskRow, updateTask as updateTaskRow } from "@/lib/data/tasks";
 import { allowedCreateStatus, canChangeStatus, canDeleteTask, canEditTask, filterClientUpdates, isAgencyStaff } from "@/lib/permissions";
-import { createTaskSchema, taskSortFields, updateTaskSchema } from "@/lib/schemas/task";
+import { assigneeFilterSchema, createTaskSchema, taskSortFields, updateTaskSchema } from "@/lib/schemas/task";
 import type { ChatContext } from "./context";
 import { NOT_FOUND, collectTasks, isToolError as isError, projectFor, reachableTask, roleOn, summarizeTask, today, visibleTask } from "./scope";
 
@@ -22,7 +22,7 @@ function readTools(ctx: ChatContext) {
         status: z.enum(taskStatuses).optional(),
         priority: z.enum(taskPriorities).optional(),
         team: z.enum(taskTeams).optional().describe("Which side owns the task"),
-        assignedTo: z.string().optional().describe("A user id from listMembers, or 'none' for unassigned"),
+        assignedTo: assigneeFilterSchema.optional().describe("A user id from listMembers, or 'none' for unassigned"),
         overdue: z.boolean().optional().describe("Only tasks past their due date and not done"),
         reviewOwed: z.enum(reviewKinds).optional().describe('Only tasks in "In Review" that still owe this review'),
         search: z.string().max(200).optional().describe("Match against title and description"),

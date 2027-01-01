@@ -14,7 +14,7 @@ import { getBoardSummary } from "@/lib/data/summary";
 import { createTask, createTasks, deleteTask, updateTask } from "@/lib/data/tasks";
 import { allowedCreateStatus, canChangeStatus, canDeleteTask, canEditTask, filterClientUpdates, isAgencyStaff } from "@/lib/permissions";
 import { createCommentSchema } from "@/lib/schemas/comment";
-import { agentReviewsSchema, createTaskSchema, taskSortFields, updateTaskSchema } from "@/lib/schemas/task";
+import { agentReviewsSchema, assigneeFilterSchema, createTaskSchema, taskSortFields, updateTaskSchema } from "@/lib/schemas/task";
 import { PRODUCT_ID } from "@/lib/brand";
 import { defineTool } from "./define-tool";
 import type { McpContext } from "./context";
@@ -58,7 +58,7 @@ function registerReadTools(server: McpServer, ctx: McpContext) {
       status: z.enum(taskStatuses).optional(),
       priority: z.enum(taskPriorities).optional(),
       team: z.enum(taskTeams).optional(),
-      assignedTo: z.string().optional().describe("A user id, or 'none' for unassigned"),
+      assignedTo: assigneeFilterSchema.optional().describe("A user id, or 'none' for unassigned"),
       overdue: z.boolean().optional(),
       reviewOwed: z.enum(reviewKinds).optional().describe('Only tasks in "In Review" that still owe this review'),
       search: z.string().max(200).optional(),
