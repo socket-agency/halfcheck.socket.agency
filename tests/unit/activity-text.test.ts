@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isMigrationArchive, resolvePersonRef } from "@/lib/activity-text";
+import { isMigrationArchive, repositoryText, resolvePersonRef } from "@/lib/activity-text";
 
 const names = new Map([["39320fe8-9cd3-4123-b683-7c8e70a80ddf", "Mykola"]]);
 
@@ -33,5 +33,21 @@ describe("isMigrationArchive", () => {
   it("does not match a reviewer that a person removed", () => {
     expect(isMigrationArchive({ type: "reviewer_changed", newValue: null, metadata: null })).toBe(false);
     expect(isMigrationArchive({ type: "status_changed", newValue: null, metadata: { migration: "x" } })).toBe(false);
+  });
+});
+
+describe("repositoryText", () => {
+  const repositories = new Map([["5f0c2f4e-3d0b-4a53-9f5a-0f3f5f0c2f4e", "iOS app"]]);
+
+  it("names a repository of the project", () => {
+    expect(repositoryText("5f0c2f4e-3d0b-4a53-9f5a-0f3f5f0c2f4e", repositories)).toBe("iOS app");
+  });
+
+  it("calls a task without a repository General", () => {
+    expect(repositoryText(null, repositories)).toBe("General");
+  });
+
+  it("says that a repository was deleted when its id is unknown", () => {
+    expect(repositoryText("00000000-0000-4000-8000-000000000000", repositories)).toBe("a deleted repository");
   });
 });

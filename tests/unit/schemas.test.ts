@@ -10,6 +10,7 @@ import {
   acceptInviteSchema,
 } from "@/lib/schemas/member";
 import { createProjectSchema, updateProjectSchema } from "@/lib/schemas/project";
+import { createRepositorySchema, updateRepositorySchema } from "@/lib/schemas/repository";
 import {
   createTaskSchema,
   moveTaskSchema,
@@ -67,6 +68,12 @@ describe("createTaskSchema", () => {
 });
 
 describe("updateTaskSchema", () => {
+  it("takes the id of a repository, or null to clear it", () => {
+    expect(updateTaskSchema.parse({ repositoryId: UUID })).toEqual({ repositoryId: UUID });
+    expect(updateTaskSchema.parse({ repositoryId: null })).toEqual({ repositoryId: null });
+    expect(updateTaskSchema.safeParse({ repositoryId: "api" }).success).toBe(false);
+  });
+
   it("takes one line of at most 200 characters on why a task is not live yet", () => {
     expect(updateTaskSchema.parse({ deployNote: " No access " })).toEqual({ deployNote: "No access" });
     expect(updateTaskSchema.safeParse({ deployNote: "x".repeat(200) }).success).toBe(true);
@@ -269,5 +276,21 @@ describe("auth schemas", () => {
   it("enforces the password policy on the new password", () => {
     expect(changePasswordSchema.safeParse({ currentPassword: "a", newPassword: "short" }).success).toBe(false);
     expect(changePasswordSchema.safeParse({ currentPassword: "a", newPassword: "long enough" }).success).toBe(true);
+  });
+});
+
+describe("repository schemas", () => {
+  it("trim the name and keep it between 1 and 60 characters", () => {
+    expect(createRepositorySchema.parse({ name: "  iOS app " })).toEqual({ name: "iOS app" });
+    expect(createRepositorySchema.safeParse({ name: "x".repeat(60) }).success).toBe(true);
+    for (const name of ["", "   ", "x".repeat(61)]) {
+      expect(createRepositorySchema.safeParse({ name }).success).toBe(false);
+      expect(updateRepositorySchema.safeParse({ name }).success).toBe(false);
+    }
+  });
+
+  it("let an update name only what changes, and clear the remote", () => {
+    expect(updateRepositorySchema.parse({ remote: null })).toEqual({ remote: null });
+    expect(updateRepositorySchema.parse({ name: "API" })).toEqual({ name: "API" });
   });
 });

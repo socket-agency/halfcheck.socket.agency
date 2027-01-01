@@ -20,6 +20,7 @@ import { REVIEW_STATUS, reviewsSetBy, type ReviewSetter } from "@/lib/reviews";
 import { logTaskChanges, logTaskEvent } from "@/lib/task-events";
 import { resolveProjectAccess } from "./access";
 import { DataError } from "./errors";
+import { assertProjectRepository } from "./repositories";
 import { agencyIdOfProject, deriveTeam, teamOf } from "./shared";
 
 /** One project, a whole agency, or an explicit list of projects (a viewer's reach when they are not agency staff). */
@@ -233,6 +234,7 @@ async function insertTask(
 ): Promise<Task> {
   await assertProjectPerson(agencyId, projectId, input.assignedTo, tx);
   await assertProjectPerson(agencyId, projectId, input.reviewerId, tx);
+  await assertProjectRepository(projectId, input.repositoryId, tx);
   const team = input.team ?? (await deriveTeam(agencyId, projectId, input.assignedTo, tx));
   const [task] = await tx
     .insert(tasks)
@@ -246,6 +248,7 @@ async function insertTask(
       reviewerId: input.reviewerId ?? null,
       team,
       dueDate: input.dueDate ?? null,
+      repositoryId: input.repositoryId ?? null,
       position: await topPosition(projectId, input.status, tx),
       createdBy: actorId,
       createdVia,
@@ -265,6 +268,7 @@ async function insertTask(
         assignedTo: task.assignedTo,
         team: task.team,
         dueDate: task.dueDate,
+        repositoryId: task.repositoryId,
       },
     },
     tx,
@@ -309,6 +313,7 @@ export async function updateTask(
     const dropsDeployNote = !waitsForDeploy && existing.deployNote !== null;
     const reviewsPassed = reviewsAfter(existing, status, input.reviews, options.reviewsBy);
     delete (updates as { reviews?: ReviewsInput }).reviews;
+    await assertProjectRepository(projectId, input.repositoryId, tx);
     if (input.assignedTo !== undefined || input.reviewerId !== undefined) {
       const agencyId = (await agencyIdOfProject(projectId, tx))!;
       await assertProjectPerson(agencyId, projectId, input.assignedTo, tx);

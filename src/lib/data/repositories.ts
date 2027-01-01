@@ -1,0 +1,103 @@
+import { and, asc, eq, sql } from "drizzle-orm";
+import { db, type Executor } from "@/db";
+import { repositories, type Repository } from "@/db/schema";
+import { normalizeRemote } from "@/lib/git-remote";
+import { isUniqueViolation } from "@/lib/http";
+import type { CreateRepositoryInput, UpdateRepositoryInput } from "@/lib/schemas/repository";
+import { DataError } from "./errors";
+import { definedEntries } from "./shared";
+
+const notFound = () => new DataError("not_found", "Repository not found");
+
+const inProject = (projectId: string, repositoryId: string) =>
+  and(eq(repositories.projectId, projectId), eq(repositories.id, repositoryId));
+
+function storedRemote(remote: string | null | undefined): string | null | undefined {
+  if (typeof remote !== "string") return remote;
+  const normalized = normalizeRemote(remote);
+  if (normalized === null) {
+    throw new DataError("invalid", "That is not a git remote; use an address such as git@github.com:org/repo.git");
+  }
+  return normalized;
+}
+
+async function refusingDuplicates<T>(write: () => Promise<T>): Promise<T> {
+  try {
+    return await write();
+  } catch (err) {
+    if (isUniqueViolation(err)) throw new DataError("conflict", "This project already has a repository with this name or remote");
+    throw err;
+  }
+}
+
+export async function listRepositories(projectId: string, executor: Executor = db): Promise<Repository[]> {
+  return executor
+    .select()
+    .from(repositories)
+    .where(eq(repositories.projectId, projectId))
+    .orderBy(asc(repositories.position), asc(repositories.name), asc(repositories.id));
+}
+
+async function lastPosition(projectId: string, executor: Executor): Promise<number> {
+  const [row] = await executor
+    .select({ max: sql<number>`coalesce(max(${repositories.position}), 0)`.mapWith(Number) })
+    .from(repositories)
+    .where(eq(repositories.projectId, projectId));
+  return row.max;
+}
+
+export async function createRepository(
+  projectId: string,
+  input: CreateRepositoryInput,
+  executor: Executor = db,
+): Promise<Repository> {
+  const remote = storedRemote(input.remote) ?? null;
+  const position = (await lastPosition(projectId, executor)) + 1;
+  return refusingDuplicates(async () => {
+    const [repository] = await executor
+      .insert(repositories)
+      .values({ projectId, name: input.name, remote, position })
+      .returning();
+    return repository;
+  });
+}
+
+export async function updateRepository(
+  projectId: string,
+  repositoryId: string,
+  input: UpdateRepositoryInput,
+  executor: Executor = db,
+): Promise<Repository> {
+  const changes = definedEntries({ name: input.name, remote: storedRemote(input.remote) });
+  return refusingDuplicates(async () => {
+    const [repository] = await executor
+      .update(repositories)
+      .set({ ...changes, updatedAt: new Date() })
+      .where(inProject(projectId, repositoryId))
+      .returning();
+    if (!repository) throw notFound();
+    return repository;
+  });
+}
+
+export async function deleteRepository(projectId: string, repositoryId: string, executor: Executor = db): Promise<void> {
+  const [deleted] = await executor
+    .delete(repositories)
+    .where(inProject(projectId, repositoryId))
+    .returning({ id: repositories.id });
+  if (!deleted) throw notFound();
+}
+
+export async function assertProjectRepository(
+  projectId: string,
+  repositoryId: string | null | undefined,
+  executor: Executor,
+): Promise<void> {
+  if (!repositoryId) return;
+  const [repository] = await executor
+    .select({ id: repositories.id })
+    .from(repositories)
+    .where(inProject(projectId, repositoryId))
+    .limit(1);
+  if (!repository) throw new DataError("invalid", "That repository is not part of this project");
+}

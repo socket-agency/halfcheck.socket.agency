@@ -5,6 +5,7 @@ import { db } from "@/db";
 import { attachments, taskEvents } from "@/db/schema";
 import {
   createTask as createTaskData,
+  createTasks,
   deleteTask,
   findTaskAcrossProjects,
   getTask,
@@ -14,7 +15,7 @@ import {
 } from "@/lib/data/tasks";
 import * as tasksData from "@/lib/data/tasks";
 import { EMPTY_FILTERS } from "@/lib/task-filters";
-import { createProject, createTask, createWorkspace } from "../../helpers/factories";
+import { createProject, createRepository, createTask, createWorkspace } from "../../helpers/factories";
 
 const eventsFor = async (taskId: string) =>
   db.select().from(taskEvents).where(eq(taskEvents.taskId, taskId)).orderBy(asc(taskEvents.createdAt));
@@ -576,5 +577,45 @@ describe("who created a task", () => {
     const filters = { ...EMPTY_FILTERS, sort: "priority", order: "desc" } as const;
     const sorted = await listTasks({ projectId: project.id }, filters, { personFirst: true });
     expect(sorted.map((task) => task.id)).toEqual([urgentByAgent.id, byPerson.id, unknown.id, byAgent.id]);
+  });
+});
+
+describe("the repository of a task", () => {
+  const input = { title: "Fix login", status: "todo", priority: "medium" } as const;
+
+  it("is stored when the task is created, and is empty unless given", async () => {
+    const { project, owner } = await createWorkspace();
+    const api = await createRepository(project.id);
+    const [inApi, general] = await createTasks(project.id, [{ ...input, repositoryId: api.id }, input], owner.id, "person");
+    expect([inApi.repositoryId, general.repositoryId]).toEqual([api.id, null]);
+    expect((await eventsFor(inApi.id))[0].newValue).toMatchObject({ repositoryId: api.id });
+  });
+
+  it("can be changed and cleared, and each change is logged", async () => {
+    const { project, owner } = await createWorkspace();
+    const api = await createRepository(project.id);
+    const ios = await createRepository(project.id);
+    const task = await createTask(project.id, { repositoryId: api.id });
+
+    expect((await updateTask(project.id, task.id, { repositoryId: ios.id }, owner.id))?.repositoryId).toBe(ios.id);
+    expect((await updateTask(project.id, task.id, { title: "Renamed" }, owner.id))?.repositoryId).toBe(ios.id);
+    expect((await updateTask(project.id, task.id, { repositoryId: null }, owner.id))?.repositoryId).toBeNull();
+
+    const changes = (await eventsFor(task.id)).filter((event) => event.type === "repository_changed");
+    expect(changes.map((event) => [event.oldValue, event.newValue])).toEqual([
+      [api.id, ios.id],
+      [ios.id, null],
+    ]);
+  });
+
+  it("must be a repository of the task's own project", async () => {
+    const ws = await createWorkspace();
+    const foreign = await createRepository((await createProject(ws.agency.id)).id);
+    const task = await createTask(ws.project.id);
+
+    await expect(createTaskData(ws.project.id, { ...input, repositoryId: foreign.id }, ws.owner.id, "person")).rejects.toMatchObject({ code: "invalid" });
+    await expect(createTasks(ws.project.id, [input, { ...input, repositoryId: foreign.id }], ws.owner.id, "agent")).rejects.toMatchObject({ code: "invalid" });
+    await expect(updateTask(ws.project.id, task.id, { repositoryId: foreign.id }, ws.owner.id)).rejects.toMatchObject({ code: "invalid" });
+    expect(await listTasks({ projectId: ws.project.id }, EMPTY_FILTERS)).toEqual([expect.objectContaining({ id: task.id, repositoryId: null })]);
   });
 });

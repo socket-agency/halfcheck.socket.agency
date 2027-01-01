@@ -1,6 +1,8 @@
 import { teamLabels } from "@/lib/task-config";
 import type { TaskTeam } from "@/lib/types";
 
+const GENERAL = "General";
+
 export type PersonRef = { kind: "person"; name: string } | { kind: "team"; label: string } | { kind: "gone" };
 
 const isTeam = (value: string): value is TaskTeam => Object.hasOwn(teamLabels, value);
@@ -16,6 +18,11 @@ export function personRefText(ref: PersonRef): string {
   if (ref.kind === "person") return ref.name;
   if (ref.kind === "team") return ref.label;
   return "someone no longer on the project";
+}
+
+export function repositoryText(value: unknown, nameById: ReadonlyMap<string, string>): string {
+  if (typeof value !== "string") return GENERAL;
+  return nameById.get(value) ?? "a deleted repository";
 }
 
 export function isMigrationArchive(event: { type: string; newValue: unknown; metadata: unknown }): boolean {

@@ -10,6 +10,7 @@ import {
   jsonb,
   index,
   unique,
+  uniqueIndex,
   check,
 } from "drizzle-orm/pg-core";
 import { eq, sql } from "drizzle-orm";
@@ -69,6 +70,7 @@ export const taskEventTypes = [
   "description_changed",
   "deploy_note_changed",
   "review_changed",
+  "repository_changed",
   "comment_added",
   "attachment_added",
   "attachment_removed",
@@ -195,6 +197,31 @@ export const projectFormerSlugs = pgTable(
   ],
 );
 
+export const repositories = pgTable(
+  "repositories",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    remote: text("remote"),
+    position: integer("position").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    uniqueIndex("repositories_project_name").on(table.projectId, sql`lower(${table.name})`),
+    unique("repositories_project_remote").on(table.projectId, table.remote),
+    index("repositories_project_id_idx").on(table.projectId),
+  ],
+);
+
 // ---------------------------------------------------------------------------
 // Users — global identity, no inherent role (roles are per-agency/project)
 // ---------------------------------------------------------------------------
@@ -240,6 +267,9 @@ export const tasks = pgTable(
     reviewerId: uuid("reviewer_id").references(() => users.id, {
       onDelete: "set null",
     }),
+    repositoryId: uuid("repository_id").references(() => repositories.id, {
+      onDelete: "set null",
+    }),
     position: integer("position").notNull().default(0),
     dueDate: date("due_date"),
     deployNote: text("deploy_note"),
@@ -263,6 +293,7 @@ export const tasks = pgTable(
       table.status,
       table.position,
     ),
+    index("tasks_repository_id_idx").on(table.repositoryId),
     enumCheck("tasks_status_check", "status", taskStatuses),
     enumCheck("tasks_priority_check", "priority", taskPriorities),
     enumCheck("tasks_team_check", "team", taskTeams),
@@ -513,6 +544,8 @@ export type Project = typeof projects.$inferSelect;
 export type NewProject = typeof projects.$inferInsert;
 export type ProjectMember = typeof projectMembers.$inferSelect;
 export type NewProjectMember = typeof projectMembers.$inferInsert;
+export type Repository = typeof repositories.$inferSelect;
+export type NewRepository = typeof repositories.$inferInsert;
 export type Task = typeof tasks.$inferSelect;
 export type NewTask = typeof tasks.$inferInsert;
 export type Comment = typeof comments.$inferSelect;

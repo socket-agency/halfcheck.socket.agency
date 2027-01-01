@@ -28,6 +28,10 @@ export const agentReviewsSchema = reviewsSchema.describe(
 );
 export type ReviewsInput = NonNullable<z.infer<typeof reviewsSchema>>;
 
+const repositoryIdSchema = uuidSchema
+  .nullish()
+  .describe("The id of the project's git repository that the task is about; null for a task that is about no single repository");
+
 /** Fields a task accepts from any caller (REST, AI tools, MCP). Position is server-owned. */
 export const createTaskSchema = z.object({
   title: taskTitleSchema,
@@ -39,6 +43,7 @@ export const createTaskSchema = z.object({
   /** Derived from the assignee's membership when omitted. */
   team: z.enum(taskTeams).optional(),
   dueDate: dateOnlySchema.nullish(),
+  repositoryId: repositoryIdSchema,
 });
 export type CreateTaskInput = z.infer<typeof createTaskSchema>;
 
@@ -51,6 +56,7 @@ export const updateTaskSchema = z.object({
   reviewerId: uuidSchema.nullish(),
   team: z.enum(taskTeams).optional(),
   dueDate: dateOnlySchema.nullish(),
+  repositoryId: repositoryIdSchema,
   deployNote: deployNoteSchema,
   reviews: reviewsSchema,
 });

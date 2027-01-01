@@ -9,6 +9,7 @@ export type {
   Project,
   ProjectRole,
   ProjectStatus,
+  Repository,
   ReviewKind,
   Task,
   TaskCreator,

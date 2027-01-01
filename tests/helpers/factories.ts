@@ -4,16 +4,19 @@ import {
   agencyMembers,
   projectMembers,
   projects,
+  repositories,
   tasks,
   users,
   type Agency,
   type AgencyRole,
   type NewAgency,
   type NewProject,
+  type NewRepository,
   type NewTask,
   type NewUser,
   type Project,
   type ProjectRole,
+  type Repository,
   type Task,
   type User,
 } from "@/db/schema";
@@ -68,6 +71,18 @@ export async function addProjectMember(
   role: ProjectRole = "client",
 ): Promise<void> {
   await db.insert(projectMembers).values({ projectId, userId, role });
+}
+
+export async function createRepository(
+  projectId: string,
+  overrides: Partial<NewRepository> = {},
+): Promise<Repository> {
+  const n = next();
+  const [repository] = await db
+    .insert(repositories)
+    .values({ projectId, name: `Repository ${n}`, position: n, ...overrides })
+    .returning();
+  return repository;
 }
 
 export async function createTask(
