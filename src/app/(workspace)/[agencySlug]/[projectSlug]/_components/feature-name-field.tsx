@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { Loader2 } from "lucide-react";
+import { DIMMED_WHILE_BUSY } from "@/components/confirm-row";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiError } from "@/lib/api-client";
@@ -10,6 +11,8 @@ import { cn } from "@/lib/utils";
 export interface UnfinishedName {
   askToFinish: () => void;
 }
+
+const BUTTON_CLASSES = cn("pointer-coarse:h-11", DIMMED_WHILE_BUSY);
 
 export function FeatureNameField({
   ref,
@@ -97,11 +100,11 @@ export function FeatureNameField({
           aria-describedby={refusal ? `${id}-refusal` : undefined}
           className="w-64 max-w-full max-sm:w-44 pointer-coarse:h-11"
         />
-        <Button type="button" variant="secondary" disabled={saving} onClick={() => void submit()} className="pointer-coarse:h-11">
+        <Button type="button" variant="secondary" focusableWhenDisabled disabled={saving} onClick={() => void submit()} className={BUTTON_CLASSES}>
           {saving ? <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden /> : null}
           {submitLabel}
         </Button>
-        <Button type="button" variant="ghost" disabled={saving} onClick={onCancel} className="pointer-coarse:h-11">
+        <Button type="button" variant="ghost" focusableWhenDisabled disabled={saving} onClick={onCancel} className={BUTTON_CLASSES}>
           Cancel
         </Button>
       </div>

@@ -534,6 +534,28 @@ test("a task is not created while its feature is being added", async ({ ownerPag
   expect(sent).toEqual([]);
 });
 
+test("Escape in the name of a feature leaves the composer open, also while the feature is saved", async ({ ownerPage }) => {
+  const title = `Composed ${stamp()}`;
+  const name = `Search ${stamp()}`;
+  const release = await hold(ownerPage, "POST", "/features");
+  await nameFeatureInComposer(ownerPage, title, name);
+  const picker = ownerPage.getByRole("dialog").getByRole("combobox", { name: "Feature" });
+  await ownerPage.keyboard.press("Escape");
+  await expect(picker).toBeFocused();
+  await picker.click();
+  await ownerPage.getByRole("option", { name: "New feature..." }).click();
+  await ownerPage.keyboard.type(name);
+  await ownerPage.keyboard.press("Enter");
+  await expect(ownerPage.getByRole("button", { name: "Add", exact: true })).toBeDisabled();
+  await ownerPage.keyboard.press("Tab");
+  await ownerPage.keyboard.press("Escape");
+  await afterNextPaint(ownerPage);
+  await expect(ownerPage.getByLabel("Task title")).toHaveValue(title);
+  release();
+  await expect(picker).toContainText(name);
+  await expect(picker).toBeFocused();
+});
+
 test("adding a feature from an open task fits a phone and a finger", async ({ browser, ownerPage }) => {
   const task = await storeTask(ownerPage, `Picked ${stamp()}`);
   const page = await phonePage(browser);
