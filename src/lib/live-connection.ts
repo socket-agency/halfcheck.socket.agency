@@ -3,7 +3,9 @@ import { ACTION_EVENTS, LISTEN_BEFORE_THE_PAGE, STOP_AFTER_MS } from "@/lib/live
 
 export const RETRY_REFUSED_MS = 60_000;
 export const SILENCE_MS = 45_000;
+export const LASTING_STREAM_MS = 30_000;
 const SILENCE_CHECK_MS = 5_000;
+const FIRST_WAIT_MS = 2_000;
 const CLOSED_BY_THE_BROWSER = 2;
 
 type Source = EventTarget & Pick<EventSource, "close" | "readyState">;
@@ -26,6 +28,7 @@ export function startLiveConnection(
   let sleep: ReturnType<typeof setTimeout> | undefined;
   let touchedAt = Date.now();
   let asleep = false;
+  let wait = FIRST_WAIT_MS;
 
   function open() {
     if (source || document.hidden) return;
@@ -33,17 +36,28 @@ export function startLiveConnection(
     asleep = false;
     const opened = connect(url);
     source = opened;
+    let openedAt: number | undefined;
     for (const name of ["open", "ping", "changed"]) opened.addEventListener(name, () => (heardAt = Date.now()));
-    opened.addEventListener("open", () => feed.connected());
+    opened.addEventListener("open", () => {
+      openedAt = Date.now();
+      feed.connected();
+    });
     opened.addEventListener("changed", (event) => {
       feed.changed(JSON.parse((event as MessageEvent<string>).data) as LiveChange);
     });
     opened.addEventListener("error", () => {
       feed.disconnected();
-      if (source !== opened || opened.readyState !== CLOSED_BY_THE_BROWSER) return;
+      if (source !== opened) return;
+      const refused = opened.readyState === CLOSED_BY_THE_BROWSER;
+      const lasted = openedAt !== undefined && Date.now() - openedAt >= LASTING_STREAM_MS;
+      openedAt = undefined;
+      if (lasted) wait = FIRST_WAIT_MS;
+      if (lasted && !refused) return;
+      opened.close();
       source = undefined;
       clearInterval(silenceCheck);
-      retry = setTimeout(open, RETRY_REFUSED_MS);
+      retry = setTimeout(open, refused ? RETRY_REFUSED_MS : wait);
+      if (!refused) wait = Math.min(wait * 2, RETRY_REFUSED_MS);
     });
     heardAt = Date.now();
     silenceCheck = setInterval(reopenWhenSilent, SILENCE_CHECK_MS);

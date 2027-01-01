@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { RETRY_REFUSED_MS, SILENCE_MS, startLiveConnection } from "@/lib/live-connection";
+import { LASTING_STREAM_MS, RETRY_REFUSED_MS, SILENCE_MS, startLiveConnection } from "@/lib/live-connection";
 import { createLiveFeed, type LiveChange, type LiveSignal } from "@/lib/live-feed";
 import { STOP_AFTER_MS } from "@/lib/live-refresh";
 
@@ -76,12 +76,45 @@ describe("startLiveConnection", () => {
     expect(signals).toEqual(["connected", taskChanged, agencyChanged]);
   });
 
-  it("leaves it to the browser to connect again after a stream that ended", () => {
+  it("leaves it to the browser to connect again after a stream that lasted", () => {
     latest().answer();
+    vi.advanceTimersByTime(20_000);
+    latest().ping();
+    vi.advanceTimersByTime(LASTING_STREAM_MS - 20_000);
     latest().drop(CONNECTING);
     latest().answer();
     expect(signals).toEqual(["connected", "disconnected", "connected"]);
     expect(sources).toHaveLength(1);
+  });
+
+  it("waits longer each time before it connects again after streams that ended early", () => {
+    for (const wait of [2_000, 4_000, 8_000, 16_000, 32_000, RETRY_REFUSED_MS, RETRY_REFUSED_MS]) {
+      const before = sources.length;
+      latest().answer();
+      vi.advanceTimersByTime(1_000);
+      latest().drop(CONNECTING);
+      expect(working()).toBe(0);
+      vi.advanceTimersByTime(wait - 1);
+      expect(sources).toHaveLength(before);
+      vi.advanceTimersByTime(1);
+      expect(sources).toHaveLength(before + 1);
+    }
+  });
+
+  it("forgets the longer wait after a stream that lasted", () => {
+    latest().answer();
+    latest().drop(CONNECTING);
+    vi.advanceTimersByTime(2_000);
+    latest().answer();
+    vi.advanceTimersByTime(20_000);
+    latest().ping();
+    vi.advanceTimersByTime(LASTING_STREAM_MS - 20_000);
+    latest().drop(CONNECTING);
+    expect(working()).toBe(1);
+    latest().answer();
+    latest().drop(CONNECTING);
+    vi.advanceTimersByTime(2_000);
+    expect(sources).toHaveLength(3);
   });
 
   it("tries again after a while when the server refused", () => {
