@@ -7,7 +7,7 @@ export function RepositoryLabel({ repository, className }: { repository: Reposit
     <span className={cn("flex min-w-0 items-center gap-1.5", className)}>
       <span
         aria-hidden
-        className="size-2 shrink-0 rounded-full"
+        className="size-1.5 shrink-0 rounded-full"
         style={{ backgroundColor: repositoryColor(repository.id) }}
       />
       <span className="truncate">{repository.name}</span>

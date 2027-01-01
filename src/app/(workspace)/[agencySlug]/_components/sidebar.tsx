@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import {
   BarChart3,
   KeyRound,
@@ -29,7 +29,11 @@ import {
   isAgencyStaff,
 } from "@/lib/permissions";
 import { OwnProjectMark } from "@/components/own-project-mark";
+import { RepositoryLabel } from "@/components/repository-tag";
+import { projectPageUrl } from "@/lib/api-paths";
 import { projectColor } from "@/lib/project-color";
+import { repositoryEntries, selectedRepository } from "@/lib/repository-view";
+import { parseTaskFilters } from "@/lib/task-filters";
 import { cn } from "@/lib/utils";
 import { AgencySwitcher } from "./agency-switcher";
 import { CreateProjectDialog } from "./create-project-dialog";
@@ -39,12 +43,14 @@ function NavLink({
   href,
   exact = false,
   isActive,
+  className,
   children,
 }: {
   href: string;
   exact?: boolean;
   /** Overrides the prefix match, for a parent link whose children have links of their own. */
   isActive?: (pathname: string) => boolean;
+  className?: string;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -62,6 +68,7 @@ function NavLink({
         active
           ? "bg-primary/10 font-medium text-primary"
           : "text-muted-foreground hover:bg-accent hover:text-foreground",
+        className,
       )}
     >
       {children}
@@ -79,6 +86,7 @@ function ProjectLink({
   own?: boolean;
 }) {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const base = `/${agencySlug}/${project.slug}`;
   const membersHref = `${base}/members`;
   const settingsHref = `${base}/settings`;
@@ -86,11 +94,14 @@ function ProjectLink({
   const onSubPage = [membersHref, settingsHref].some(
     (href) => pathname === href || pathname.startsWith(`${href}/`),
   );
+  const onBoard = inside && !onSubPage;
+  const repositories = repositoryEntries(project.repositories);
+  const current = onBoard ? selectedRepository(parseTaskFilters(searchParams).repositoryId, project.repositories) : null;
   const showMembers = inside && canManageProjectMembers(project.role);
   const showSettings = inside && canEditProject(project.role);
   return (
     <>
-      <NavLink href={base} isActive={() => inside && !onSubPage}>
+      <NavLink href={base} isActive={() => onBoard && current === null}>
         {own ? (
           <OwnProjectMark className="-mx-px size-2.5" />
         ) : (
@@ -110,8 +121,22 @@ function ProjectLink({
           {project.name}
         </span>
       </NavLink>
-      {showMembers || showSettings ? (
+      {repositories.length > 0 || showMembers || showSettings ? (
         <div className="ml-4 space-y-0.5 border-l border-border pl-2">
+          {repositories.length > 0 ? (
+            <div role="group" aria-label={`Repositories of ${project.name}`}>
+              {repositories.map((repository) => (
+                <NavLink
+                  key={repository.id}
+                  href={projectPageUrl({ agencySlug, projectSlug: project.slug }, [], { repositoryId: repository.id })}
+                  isActive={() => current?.id === repository.id}
+                  className="py-1 text-xs pointer-coarse:py-2"
+                >
+                  <RepositoryLabel repository={repository} />
+                </NavLink>
+              ))}
+            </div>
+          ) : null}
           {showMembers ? (
             <NavLink href={membersHref}>
               <Users aria-hidden className="size-3.5" strokeWidth={1.75} />

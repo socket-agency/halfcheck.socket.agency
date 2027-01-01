@@ -15,6 +15,7 @@ import {
 import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import { Plus, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
+import { RepositoryLabel } from "@/components/repository-tag";
 import { TaskFilterBar } from "@/components/task-filter-bar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -29,7 +30,7 @@ import { canReorder } from "@/lib/permissions";
 import { selectedRepository } from "@/lib/repository-view";
 import { reviewsVisibleTo } from "@/lib/reviews";
 import { statusLabels } from "@/lib/task-config";
-import { applyTaskFilters, hasActiveFilters } from "@/lib/task-filters";
+import { NO_REPOSITORY, applyTaskFilters, hasActiveFilters } from "@/lib/task-filters";
 import { taskStatuses, type Task, type TaskStatus } from "@/lib/types";
 import { useColumnSorts } from "@/hooks/use-column-sorts";
 import { columnSortLabels, sortColumn } from "@/lib/column-sort";
@@ -170,7 +171,10 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
     if (!trimmed) return;
     setCreating(true);
     try {
-      const task = await createTask({ title: trimmed });
+      const task = await createTask({
+        title: trimmed,
+        repositoryId: repository && repository.id !== NO_REPOSITORY ? repository.id : undefined,
+      });
       setTitle("");
       setAdding(false);
       toast.success("Task added", { action: { label: "Open", onClick: () => openTask(task.id) } });
@@ -188,8 +192,16 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
     <div className="flex h-full min-h-0 flex-col">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-6">
         <div className="flex min-w-0 items-center gap-3">
-          <h1 className="truncate text-lg font-semibold">{project.name}</h1>
-          <span className="rounded-full bg-accent px-2.5 py-0.5 text-xs tabular-nums text-muted-foreground">
+          <h1 className="flex min-w-0 items-center gap-2 text-lg font-semibold">
+            <span className="truncate">{project.name}</span>
+            {repository ? (
+              <>
+                <span className="font-normal text-muted-foreground">/</span>
+                <RepositoryLabel repository={repository} />
+              </>
+            ) : null}
+          </h1>
+          <span className="shrink-0 rounded-full bg-accent px-2.5 py-0.5 text-xs tabular-nums text-muted-foreground">
             {filtered ? `${visibleTasks.length} of ${tasks.length}` : tasks.length} {tasks.length === 1 ? "task" : "tasks"}
           </span>
         </div>

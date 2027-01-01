@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Menu, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -25,8 +25,9 @@ export function WorkspaceShell({
   children: React.ReactNode;
   initialSidebarHidden: boolean;
 }) {
-  // Keyed by path so the sheet remounts closed after every navigation.
   const pathname = usePathname();
+  const repositoryFilter = useSearchParams().get("repositoryId") ?? "";
+  const sheetClosesWhenThisChanges = `${pathname}?${repositoryFilter}`;
   const router = useRouter();
   const [chatOpen, setChatOpen] = useState(false);
   const [sidebarHidden, setSidebarHidden] = useSidebarHidden(initialSidebarHidden);
@@ -74,7 +75,7 @@ export function WorkspaceShell({
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border bg-card px-3 lg:hidden">
-          <Sheet key={pathname}>
+          <Sheet key={sheetClosesWhenThisChanges}>
             <SheetTrigger render={<Button variant="ghost" size="icon" aria-label="Open navigation" />}>
               <Menu />
             </SheetTrigger>

@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext } from "react";
+import type { RepositoryEntry } from "@/lib/repository-view";
 import type { AgencyRole, EffectiveRole, ProjectStatus } from "@/lib/types";
 
 export interface WorkspaceAgency {
@@ -16,6 +17,7 @@ export interface WorkspaceProject {
   slug: string;
   status: ProjectStatus;
   role: EffectiveRole;
+  repositories: RepositoryEntry[];
 }
 
 export interface SwitchableAgency {

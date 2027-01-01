@@ -82,3 +82,82 @@ test("the repository menu narrows the board to one repository, to several or to 
 
   expect((await request.delete(`/api/acme/mobile-app/repositories/${repository.id}`)).ok()).toBe(true);
 });
+
+const BOARD = "/acme/website-redesign";
+const sidebarEntries = (page: Page) =>
+  page.getByRole("navigation", { name: "Agency" }).getByRole("group", { name: "Repositories of Website Redesign" });
+
+test("a repository from the settings becomes a slice of the board in the sidebar", async ({ ownerPage, clientPage }) => {
+  const name = `iOS ${stamp()}`;
+  await ownerPage.goto(BOARD);
+  await expect(ownerPage.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(sidebarEntries(ownerPage)).toHaveCount(0);
+  await ownerPage.goto(`${BOARD}/settings`);
+  await addRepository(ownerPage, name);
+  await expect(sidebarEntries(ownerPage).getByRole("link")).toHaveText([name, "General"]);
+
+  const nav = ownerPage.getByRole("navigation", { name: "Agency" });
+  const project = nav.getByRole("link", { name: "Website Redesign" });
+  await project.click();
+  const assigned = ownerPage.getByRole("button", { name: /^Build REST API for tasks/ });
+  const unassigned = ownerPage.getByRole("button", { name: /^Implement drag-and-drop board/ });
+  await assigned.click();
+  const dialog = ownerPage.getByRole("dialog");
+  await dialog.getByRole("combobox", { name: "Repository" }).click();
+  await ownerPage.getByRole("option", { name }).click();
+  await expect(dialog).toContainText(`moved this to ${name}`);
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(assigned).toContainText(name);
+  await expect(project).toHaveAttribute("aria-current", "page");
+
+  await ownerPage.evaluate(() => document.body.setAttribute("data-same-document", "yes"));
+  const entry = sidebarEntries(ownerPage).getByRole("link", { name });
+  await entry.click();
+  await expect(unassigned).toHaveCount(0);
+  await expect(assigned).not.toContainText(name);
+  await expect(entry).toHaveAttribute("aria-current", "page");
+  await expect(project).not.toHaveAttribute("aria-current", "page");
+  await expect(ownerPage.getByRole("heading", { level: 1 })).toHaveText(`Website Redesign/${name}`);
+  await expect(ownerPage.locator("body")).toHaveAttribute("data-same-document", "yes");
+
+  const title = `Swift task ${stamp()}`;
+  await ownerPage.getByRole("button", { name: "New task" }).click();
+  await ownerPage.getByLabel("Task title").fill(title);
+  await ownerPage.getByRole("button", { name: "Add", exact: true }).click();
+  const added = ownerPage.getByRole("button", { name: new RegExp(`^${title}`) });
+  await expect(added).toBeVisible();
+
+  await added.click();
+  await expect(ownerPage).toHaveURL(/\/tasks\/[0-9a-f-]{36}\?repositoryId=/);
+  await ownerPage.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+  await expect(entry).toHaveAttribute("aria-current", "page");
+
+  const general = sidebarEntries(ownerPage).getByRole("link", { name: "General" });
+  await general.click();
+  await expect(unassigned).toBeVisible();
+  await expect(assigned).toHaveCount(0);
+  await expect(added).toHaveCount(0);
+
+  await project.click();
+  await expect(assigned).toBeVisible();
+  await expect(unassigned).toBeVisible();
+
+  await clientPage.goto(BOARD);
+  await expect(sidebarEntries(clientPage).getByRole("link")).toHaveText([name, "General"]);
+  await clientPage.goto(`${BOARD}/settings`);
+  await expect(clientPage.getByRole("heading", { name: "Not available to you" })).toBeVisible();
+  await expect(section(clientPage)).toHaveCount(0);
+});
+
+test("choosing a repository in the phone navigation closes it and shows the slice", async ({ ownerPage }) => {
+  await ownerPage.request.post("/api/acme/website-redesign/repositories", { data: { name: `Phone ${"long name ".repeat(4)}${stamp()}` } });
+  await ownerPage.setViewportSize(PHONE);
+  await ownerPage.goto(BOARD);
+  await ownerPage.getByRole("button", { name: "Open navigation" }).click();
+  const entry = sidebarEntries(ownerPage).getByRole("link", { name: /^Phone/ });
+  expect(await sidebarEntries(ownerPage).evaluate((group) => group.scrollWidth > group.clientWidth)).toBe(false);
+  await entry.click();
+  await expect(ownerPage.getByRole("dialog", { name: "Navigation" })).toHaveCount(0);
+  await expect(ownerPage.getByRole("heading", { level: 1 })).toContainText("Phone long name");
+  expect(await overflowsSideways(ownerPage)).toBe(false);
+});

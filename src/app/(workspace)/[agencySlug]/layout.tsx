@@ -40,7 +40,14 @@ export default async function AgencyLayout({
     },
     agencyRole: ws.agencyRole,
     role: ws.role,
-    projects: ws.projects.map(({ id, name, slug, status, role }) => ({ id, name, slug, status, role })),
+    projects: ws.projects.map(({ id, name, slug, status, role, repositories }) => ({
+      id,
+      name,
+      slug,
+      status,
+      role,
+      repositories: repositories.map((repository) => ({ id: repository.id, name: repository.name })),
+    })),
     ownProjectSlug,
     agencies: ws.agencies.map(({ id, name, slug, agencyRole }) => ({ id, name, slug, agencyRole })),
   };
