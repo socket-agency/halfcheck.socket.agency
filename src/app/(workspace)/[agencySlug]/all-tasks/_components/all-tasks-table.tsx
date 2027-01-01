@@ -163,8 +163,7 @@ export function AllTasksTable({ agencySlug, initialTasks, people, projects }: Pr
   function toggleSort(columnId: string) {
     if (!SORTABLE.has(columnId)) return;
     const sort = columnId as TaskSortField;
-    const order = filters.sort === sort && filters.order === "asc" ? "desc" : "asc";
-    setFilters({ ...filters, sort, order });
+    setFilters((current) => ({ ...current, sort, order: current.sort === sort && current.order === "asc" ? "desc" : "asc" }));
   }
 
   return (

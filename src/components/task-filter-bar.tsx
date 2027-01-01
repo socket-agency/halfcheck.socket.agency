@@ -253,7 +253,7 @@ export function TaskFilterBar({ filters, onChange, people, projects, showStatus 
           size="sm"
           onClick={() => {
             setDraft("");
-            change({ ...EMPTY_FILTERS, sort: filters.sort, order: filters.order });
+            change({ ...EMPTY_FILTERS, sort: latest.current.sort, order: latest.current.order });
           }}
         >
           <X aria-hidden data-icon="inline-start" />
