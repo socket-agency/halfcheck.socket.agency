@@ -6,7 +6,9 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { openFeatureId } from "@/lib/feature-view";
 import { canCreateInColumn } from "@/lib/permissions";
+import { projectRepositoryId } from "@/lib/repository-view";
 import { statusColors, statusLabels } from "@/lib/task-config";
 import { taskPriorities, taskStatuses, type TaskPriority, type TaskStatus } from "@/lib/types";
 import { FeaturePicker } from "./feature-picker";
@@ -54,8 +56,10 @@ export function TaskComposer({
   const [title, setTitle] = useState("");
   const [status, setStatus] = useState<TaskStatus>("backlog");
   const [priority, setPriority] = useState<TaskPriority>("medium");
-  const [repositoryId, setRepositoryId] = useState(initialRepositoryId);
-  const [featureId, setFeatureId] = useState(initialFeatureId);
+  const [chosenRepositoryId, setRepositoryId] = useState(initialRepositoryId);
+  const [chosenFeatureId, setFeatureId] = useState(initialFeatureId);
+  const repositoryId = projectRepositoryId(chosenRepositoryId, repositories);
+  const featureId = openFeatureId(chosenFeatureId, features);
   const [titleMissing, setTitleMissing] = useState(false);
   const [creating, setCreating] = useState(false);
 

@@ -58,11 +58,14 @@ export function knownFeatureIds(
   return known.length > 0 ? known : undefined;
 }
 
+export function openFeatureId(featureId: string | null, features: readonly FeatureEntry[]): string | null {
+  return openFeatures(features).find(({ id }) => id === featureId)?.id ?? null;
+}
+
 export function featureIdOfNewTask(
   filter: readonly string[] | undefined,
   features: readonly FeatureEntry[],
 ): string | null {
   const known = knownFeatureIds(filter, features);
-  if (known?.length !== 1) return null;
-  return openFeatures(features).find(({ id }) => id === known[0])?.id ?? null;
+  return known?.length === 1 ? openFeatureId(known[0], features) : null;
 }

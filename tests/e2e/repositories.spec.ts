@@ -170,6 +170,23 @@ async function storeRepository(page: Page, name: string): Promise<{ id: string; 
   return (await created.json()).repository;
 }
 
+test("a new task does not ask for a repository that was removed while its composer was open", async ({ ownerPage }) => {
+  const chosen = await storeRepository(ownerPage, "iOS");
+  await storeRepository(ownerPage, "Web");
+  await ownerPage.goto(`${BOARD}?repositoryId=${chosen.id}`);
+  await ownerPage.getByRole("button", { name: "New task", exact: true }).click();
+  await ownerPage.getByLabel("Task title").fill(`Composed ${stamp()}`);
+  const picker = ownerPage.getByRole("dialog").getByRole("combobox", { name: "Repository" });
+  await expect(picker).toContainText(chosen.name);
+
+  expect((await ownerPage.request.delete(`/api${BOARD}/repositories/${chosen.id}`)).ok()).toBe(true);
+  await expect(picker).toContainText("General");
+  await ownerPage.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(ownerPage).toHaveURL(/\/tasks\/[0-9a-f-]{36}\?/);
+  await expect(picker).toContainText("General");
+  expect((await ownerPage.request.delete(`/api${new URL(ownerPage.url()).pathname}`)).ok()).toBe(true);
+});
+
 test("an open task whose repository is removed goes to General, not back to the repository that it had before", async ({ ownerPage }) => {
   const earlier = await storeRepository(ownerPage, "iOS");
   const removed = await storeRepository(ownerPage, "Web");

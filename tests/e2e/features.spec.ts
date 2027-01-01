@@ -186,6 +186,27 @@ test("a new task gets the feature that was chosen in the composer", async ({ own
   await expect(ownerPage.getByRole("dialog").getByRole("combobox", { name: "Feature" })).toContainText(open.name);
 });
 
+for (const ending of ["deleted", "finished"] as const) {
+  test(`a new task does not ask for a feature that was ${ending} while its composer was open`, async ({ ownerPage }) => {
+    const chosen = await storeFeature(ownerPage, `Checkout ${stamp()}`);
+    await storeFeature(ownerPage, `Search ${stamp()}`);
+    await ownerPage.goto(`${PROJECT}?featureId=${chosen.id}`);
+    await ownerPage.getByRole("button", { name: "New task", exact: true }).click();
+    await ownerPage.getByLabel("Task title").fill(`Composed ${stamp()}`);
+    const picker = ownerPage.getByRole("dialog").getByRole("combobox", { name: "Feature" });
+    await expect(picker).toContainText(chosen.name);
+
+    if (ending === "finished") await finishFeature(ownerPage, chosen.id);
+    else expect((await ownerPage.request.delete(`/api${PROJECT}/features/${chosen.id}`)).ok()).toBe(true);
+    await expect(picker).toContainText("No feature");
+
+    await ownerPage.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(ownerPage).toHaveURL(/\/tasks\/[0-9a-f-]{36}\?/);
+    addedTaskUrls.push(`/api${new URL(ownerPage.url()).pathname}`);
+    await expect(picker).toContainText("No feature");
+  });
+}
+
 test("a client chooses the feature of their own task", async ({ ownerPage, clientPage }) => {
   const board = "/acme/website-redesign";
   const feature = await storeFeature(ownerPage, `Launch ${stamp()}`, board);

@@ -26,6 +26,10 @@ export function repositoryEntries(repositories: readonly RepositoryEntry[]): Rep
   return repositories.length > 0 ? [...repositories, GENERAL_ENTRY] : [];
 }
 
+export function projectRepositoryId(repositoryId: string | null, repositories: readonly RepositoryEntry[]): string | null {
+  return repositories.find(({ id }) => id === repositoryId)?.id ?? null;
+}
+
 export function selectedRepository(
   filter: readonly string[] | undefined,
   repositories: readonly RepositoryEntry[],
