@@ -3,6 +3,7 @@
 import { RepositoryLabel } from "@/components/repository-tag";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { GENERAL_ENTRY } from "@/lib/repository-view";
+import { cn } from "@/lib/utils";
 import { useProject } from "./project-provider";
 
 export function RepositoryPicker({
@@ -10,11 +11,13 @@ export function RepositoryPicker({
   value,
   onChange,
   disabled,
+  className,
 }: {
   id: string;
   value: string | null;
   onChange: (repositoryId: string | null) => void;
   disabled?: boolean;
+  className?: string;
 }) {
   const { repositories } = useProject();
   const entryOf = (repositoryId: string | null) =>
@@ -22,7 +25,7 @@ export function RepositoryPicker({
 
   return (
     <Select value={value} onValueChange={(next) => onChange(next)} disabled={disabled}>
-      <SelectTrigger id={id} size="sm" className="max-w-48">
+      <SelectTrigger id={id} size="sm" className={cn("max-w-48", className)}>
         <SelectValue>{(current: string | null) => <RepositoryLabel repository={entryOf(current)} />}</SelectValue>
       </SelectTrigger>
       <SelectContent align="start" className="w-max max-w-72">

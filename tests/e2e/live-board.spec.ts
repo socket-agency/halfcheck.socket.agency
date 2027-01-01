@@ -41,19 +41,22 @@ async function holdNextTaskList(page: Page) {
   return { held, deliver };
 }
 
+const cardBehindTheDialog = (page: Page, name: string, title: string) =>
+  page.getByRole("region", { name, includeHidden: true }).getByRole("listitem", { includeHidden: true }).filter({ hasText: title });
+
 test("a task that is created elsewhere appears on the open board, and a half-typed new task stays", async ({ ownerPage }) => {
   const title = `From elsewhere ${stamp()}`;
   await ownerPage.goto(BOARD);
   await ownerPage.getByRole("button", { name: "New task", exact: true }).click();
-  const quickAdd = ownerPage.getByLabel("Task title");
-  await quickAdd.fill("Half-typed");
+  const newTitle = ownerPage.getByLabel("Task title");
+  await newTitle.fill("Half-typed");
 
   const taskId = await createElsewhere(ownerPage, title);
-  await expect(cardIn(ownerPage, "Backlog", title)).toBeVisible({ timeout: SEVERAL_FETCHES_MS });
+  await expect(cardBehindTheDialog(ownerPage, "Backlog", title)).toBeVisible({ timeout: SEVERAL_FETCHES_MS });
   await changeElsewhere(ownerPage, taskId, { status: "todo" });
-  await expect(cardIn(ownerPage, "To Do", title)).toBeVisible({ timeout: SEVERAL_FETCHES_MS });
-  await expect(quickAdd).toHaveValue("Half-typed");
-  await expect(quickAdd).toBeFocused();
+  await expect(cardBehindTheDialog(ownerPage, "To Do", title)).toBeVisible({ timeout: SEVERAL_FETCHES_MS });
+  await expect(newTitle).toHaveValue("Half-typed");
+  await expect(newTitle).toBeFocused();
 });
 
 test("a list that was asked for before a new task was added does not take the task away", async ({ ownerPage }) => {

@@ -20,14 +20,16 @@ test("a client only sees their own projects and never the agency pages", async (
   await expect(clientPage.getByRole("heading", { name: "Nothing here" })).toBeVisible();
 });
 
-test("a client cannot drag or change status, and quick-adds into the backlog", async ({ clientPage }) => {
+test("a client cannot drag or change status, and creates tasks in the backlog only", async ({ clientPage }) => {
   await clientPage.goto("/acme/website-redesign");
   await expect(clientPage.getByRole("button", { name: /^(Drag|Move) / })).toHaveCount(0);
 
   const title = `Client idea ${stamp()}`;
   await clientPage.getByRole("button", { name: "New task", exact: true }).click();
+  await expect(clientPage.getByRole("dialog").getByText("Backlog", { exact: true })).toBeVisible();
+  await expect(clientPage.getByRole("dialog").getByRole("combobox", { name: "Status" })).toHaveCount(0);
   await clientPage.getByLabel("Task title").fill(title);
-  await clientPage.getByRole("button", { name: "Add", exact: true }).click();
+  await clientPage.getByRole("button", { name: "Create", exact: true }).click();
 
   const dialog = clientPage.getByRole("dialog");
   await expect(dialog).toContainText(title);

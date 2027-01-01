@@ -138,7 +138,7 @@ test("a repository from the settings becomes a slice of the board in the sidebar
   const title = `Swift task ${stamp()}`;
   await ownerPage.getByRole("button", { name: "New task", exact: true }).click();
   await ownerPage.getByLabel("Task title").fill(title);
-  await ownerPage.getByRole("button", { name: "Add", exact: true }).click();
+  await ownerPage.getByRole("button", { name: "Create", exact: true }).click();
   await expect(dialog).toContainText(title);
   await expect(ownerPage).toHaveURL(/\/tasks\/[0-9a-f-]{36}\?repositoryId=/);
   await dialog.getByRole("button", { name: "Close" }).click();

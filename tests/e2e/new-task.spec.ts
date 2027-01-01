@@ -184,3 +184,198 @@ test("the button in a column is large enough for a finger on a phone", async ({ 
   expect((await draftIn(page, "Backlog").boundingBox())!.height).toBeGreaterThanOrEqual(COMFORTABLE_TOUCH_PX);
   await context.close();
 });
+
+const topButton = (page: Page) => page.getByRole("button", { name: "New task", exact: true });
+const composer = (page: Page) => page.getByRole("dialog", { name: "New task" });
+const composerTitle = (page: Page) => composer(page).getByLabel("Task title");
+const openTask = (page: Page, title: string) => page.getByRole("dialog", { name: title });
+
+async function openByKeyOnceThePageListens(page: Page) {
+  await expect(async () => {
+    if (!(await composer(page).isVisible())) await page.keyboard.press("n");
+    await expect(composerTitle(page)).toBeFocused({ timeout: 500 });
+  }).toPass();
+}
+
+test("the composer creates a task with the chosen status and priority on top of its column, and opens it", async ({ ownerPage }) => {
+  const title = `Composed ${stamp()}`;
+  await ownerPage.goto(BOARD);
+  await topButton(ownerPage).click();
+  await expect(composerTitle(ownerPage)).toBeFocused();
+  const status = composer(ownerPage).getByRole("combobox", { name: "Status" });
+  const priority = composer(ownerPage).getByRole("combobox", { name: "Priority" });
+  await expect(status).toContainText("Backlog");
+  await expect(priority).toContainText("Medium");
+  await expect(composer(ownerPage).getByText(/press N/)).toBeVisible();
+
+  await ownerPage.keyboard.type(title);
+  await status.click();
+  await ownerPage.getByRole("option", { name: "To Do" }).click();
+  await priority.click();
+  await ownerPage.getByRole("option", { name: "High" }).click();
+  await composer(ownerPage).getByRole("button", { name: "Create", exact: true }).click();
+
+  const task = openTask(ownerPage, title);
+  await expect(task.getByPlaceholder(DESCRIPTION_PLACEHOLDER)).toBeFocused();
+  await expect(composer(ownerPage)).toHaveCount(0);
+  await expect(task.getByRole("combobox", { name: "Status" })).toContainText("To Do");
+  await expect(task.getByRole("combobox", { name: "Priority" })).toContainText("High");
+  await task.getByRole("button", { name: "Close" }).click();
+  await expect(cards(ownerPage, "To Do").first()).toContainText(title);
+});
+
+test("N opens the composer, except while typing or while something is open", async ({ ownerPage }) => {
+  await ownerPage.goto(BOARD);
+  const search = ownerPage.getByLabel("Search tasks");
+  await search.click();
+  await ownerPage.keyboard.press("n");
+  await expect(search).toHaveValue("n");
+  await expect(composer(ownerPage)).toHaveCount(0);
+  await search.fill("");
+  await search.blur();
+
+  await ownerPage.getByRole("group", { name: "Filter tasks" }).getByRole("button", { name: /^Priority/ }).click();
+  await expect(ownerPage.getByRole("menu")).toBeVisible();
+  await ownerPage.keyboard.press("n");
+  await expect(composer(ownerPage)).toHaveCount(0);
+  await ownerPage.keyboard.press("Escape");
+  await expect(ownerPage.getByRole("menu")).toHaveCount(0);
+
+  await ownerPage.getByRole("button", { name: /^Review login page design/ }).click();
+  await expect(openTask(ownerPage, "Review login page design")).toBeVisible();
+  await ownerPage.keyboard.press("n");
+  await expect(composer(ownerPage)).toHaveCount(0);
+  await ownerPage.keyboard.press("Escape");
+  await expect(ownerPage.getByRole("dialog")).toHaveCount(0);
+
+  await ownerPage.keyboard.press("n");
+  await expect(composerTitle(ownerPage)).toBeFocused();
+  await expect(composerTitle(ownerPage)).toHaveValue("");
+});
+
+test("Ctrl+Enter creates the task from any field of the composer", async ({ ownerPage }) => {
+  const title = `From a chip ${stamp()}`;
+  await ownerPage.goto(BOARD);
+  await openByKeyOnceThePageListens(ownerPage);
+  await composerTitle(ownerPage).fill(title);
+  await composer(ownerPage).getByRole("combobox", { name: "Priority" }).focus();
+  await ownerPage.keyboard.press("ControlOrMeta+Enter");
+  await expect(openTask(ownerPage, title)).toBeVisible();
+  await expect(ownerPage.getByRole("option")).toHaveCount(0);
+});
+
+test("the composer closes on Escape and on Cancel, and gives the focus back to its button", async ({ ownerPage }) => {
+  await ownerPage.goto(BOARD);
+  await openByKeyOnceThePageListens(ownerPage);
+  await composerTitle(ownerPage).fill("Changed my mind");
+  await composer(ownerPage).getByRole("combobox", { name: "Status" }).click();
+  await expect(ownerPage.getByRole("option", { name: "To Do" })).toBeVisible();
+  await ownerPage.keyboard.press("Escape");
+  await expect(ownerPage.getByRole("option")).toHaveCount(0);
+  await expect(composerTitle(ownerPage)).toHaveValue("Changed my mind");
+  await ownerPage.keyboard.press("Escape");
+  await expect(composer(ownerPage)).toHaveCount(0);
+  await expect(topButton(ownerPage)).toBeFocused();
+
+  await topButton(ownerPage).click();
+  await expect(composerTitle(ownerPage)).toHaveValue("");
+  await composer(ownerPage).getByRole("button", { name: "Cancel" }).click();
+  await expect(composer(ownerPage)).toHaveCount(0);
+  await expect(topButton(ownerPage)).toBeFocused();
+});
+
+test("the composer asks for a title before it creates anything", async ({ ownerPage }) => {
+  await ownerPage.goto(BOARD);
+  await openByKeyOnceThePageListens(ownerPage);
+  await composer(ownerPage).getByRole("button", { name: "Create", exact: true }).click();
+  await expect(composer(ownerPage).getByRole("alert")).toHaveText("Write a title first.");
+  await expect(composerTitle(ownerPage)).toBeFocused();
+  await ownerPage.keyboard.type("T");
+  await expect(composer(ownerPage).getByRole("alert")).toHaveCount(0);
+});
+
+test("the composer starts with the repository that the board shows, and can change it", async ({ ownerPage }) => {
+  const repositories = `/api${BOARD}/repositories`;
+  const { repository } = await (await ownerPage.request.post(repositories, { data: { name: `Composer ${stamp()}` } })).json();
+  await ownerPage.goto(`${BOARD}?repositoryId=${repository.id}`);
+  await openByKeyOnceThePageListens(ownerPage);
+  const chip = composer(ownerPage).getByRole("combobox", { name: "Repository" });
+  await expect(chip).toContainText(repository.name);
+  await chip.click();
+  await ownerPage.getByRole("option", { name: "General" }).click();
+  const title = `For nobody's repository ${stamp()}`;
+  await composerTitle(ownerPage).fill(title);
+  await ownerPage.keyboard.press("Enter");
+  await expect(openTask(ownerPage, title).getByRole("combobox", { name: "Repository" })).toContainText("General");
+  expect((await ownerPage.request.delete(`${repositories}/${repository.id}`)).ok()).toBe(true);
+});
+
+test("a second, impatient click on Create makes one task and still opens it", async ({ ownerPage }) => {
+  const title = `Clicked twice ${stamp()}`;
+  await ownerPage.goto(BOARD);
+  const save = await holdTheSave(ownerPage);
+  await openByKeyOnceThePageListens(ownerPage);
+  await composerTitle(ownerPage).fill(title);
+  const create = await composer(ownerPage).getByRole("button", { name: "Create", exact: true }).boundingBox();
+  const middle = [create!.x + create!.width / 2, create!.y + create!.height / 2] as const;
+  await ownerPage.mouse.click(...middle);
+  await expect(composer(ownerPage).getByRole("button", { name: /^Creating/ })).toBeDisabled();
+  await ownerPage.mouse.click(...middle);
+  save();
+  await expect(openTask(ownerPage, title)).toBeVisible();
+  await ownerPage.keyboard.press("Escape");
+  await ownerPage.keyboard.press("Escape");
+  await expect(cards(ownerPage, "Backlog").filter({ hasText: title })).toHaveCount(1);
+});
+
+test("a composer that is closed during the save adds the task without opening it", async ({ ownerPage }) => {
+  const title = `Closed during the save ${stamp()}`;
+  await ownerPage.goto(BOARD);
+  const save = await holdTheSave(ownerPage);
+  await openByKeyOnceThePageListens(ownerPage);
+  await composerTitle(ownerPage).fill(title);
+  await ownerPage.keyboard.press("Enter");
+  await ownerPage.keyboard.press("Escape");
+  await expect(composer(ownerPage)).toHaveCount(0);
+  await ownerPage.keyboard.press("n");
+  await expect(composerTitle(ownerPage)).toBeFocused();
+  await ownerPage.keyboard.type("The next task");
+  save();
+  await expect(ownerPage.getByText("Task added")).toBeVisible();
+  await expect(composerTitle(ownerPage)).toHaveValue("The next task");
+  await expect(openTask(ownerPage, title)).toHaveCount(0);
+  await ownerPage.keyboard.press("Escape");
+  await expect(cards(ownerPage, "Backlog").first()).toContainText(title);
+});
+
+test("a composer whose task could not be saved stays open with its title", async ({ ownerPage }) => {
+  await ownerPage.goto(BOARD);
+  await ownerPage.route(`**${TASKS_API}`, (route) =>
+    route.request().method() === "POST" ? route.fulfill({ status: 500, json: { error: "The database is asleep" } }) : route.continue(),
+  );
+  await openByKeyOnceThePageListens(ownerPage);
+  await composerTitle(ownerPage).fill("Not lost");
+  await composer(ownerPage).getByRole("button", { name: "Create", exact: true }).click();
+  await expect(ownerPage.getByText("The database is asleep")).toBeVisible();
+  await expect(composerTitle(ownerPage)).toHaveValue("Not lost");
+  await expect(composerTitle(ownerPage)).toBeFocused();
+});
+
+test("the composer fits a phone, with fields large enough for a finger", async ({ browser }) => {
+  const context = await browser.newContext({ ...devices["Pixel 7"], storageState: storageStatePath("owner") });
+  const page = await context.newPage();
+  await page.goto(BOARD);
+  await topButton(page).tap();
+  await expect(composerTitle(page)).toBeFocused();
+  await expect(composer(page)).toBeInViewport({ ratio: 1 });
+  for (const control of [
+    composerTitle(page),
+    composer(page).getByRole("combobox", { name: "Status" }),
+    composer(page).getByRole("combobox", { name: "Priority" }),
+    composer(page).getByRole("button", { name: "Create", exact: true }),
+    composer(page).getByRole("button", { name: "Cancel" }),
+  ]) {
+    await expect.poll(async () => Math.round((await control.boundingBox())!.height)).toBeGreaterThanOrEqual(COMFORTABLE_TOUCH_PX);
+  }
+  await context.close();
+});

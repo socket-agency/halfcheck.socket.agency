@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useEffectEvent, useId, useMemo, useState } from "react";
 import {
   DndContext,
   DragOverlay,
@@ -19,7 +19,6 @@ import { RefreshError } from "@/components/refresh-error";
 import { RepositoryLabel } from "@/components/repository-tag";
 import { TaskFilterBar } from "@/components/task-filter-bar";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { useLiveRefresh } from "@/hooks/use-live-refresh";
 import { useTasks } from "@/hooks/use-tasks";
 import { useTasksChanged } from "@/hooks/use-tasks-changed";
@@ -28,6 +27,7 @@ import { taskPageUrl } from "@/lib/api-paths";
 import { boardCollision } from "@/lib/board-collision";
 import { dragAnnouncements } from "@/lib/drag-announcements";
 import { computeMove, moveBack, moveToNextColumn, wayBack, type WayBack } from "@/lib/board-move";
+import { isBusyElsewhere, isNewTaskKey } from "@/lib/new-task-key";
 import { canCreateInColumn, canReorder } from "@/lib/permissions";
 import { knownRepositoryIds, selectedRepository } from "@/lib/repository-view";
 import { reviewsVisibleTo } from "@/lib/reviews";
@@ -39,6 +39,7 @@ import { columnSortLabels, sortColumn } from "@/lib/column-sort";
 import { Column } from "./column";
 import { useProject } from "./project-provider";
 import { TaskCard } from "./task-card";
+import { TaskComposer } from "./task-composer";
 import { NEW_TASK_BUTTON_ID, TaskDetailDialog } from "./task-detail-dialog";
 
 const LISTEN_BEFORE_THE_PAGE = { capture: true };
@@ -73,14 +74,11 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
   );
   const filtered = hasActiveFilters(filters);
   const repository = selectedRepository(filters.repositoryId, repositories);
-  const shownRepositoryId = repository && repository.id !== NO_REPOSITORY ? repository.id : undefined;
+  const shownRepositoryId = repository && repository.id !== NO_REPOSITORY ? repository.id : null;
   const visibleTasks = useMemo(() => applyTaskFilters(tasks, filters), [tasks, filters]);
   const selectedTaskId = selectedFromPath(pathname);
-  const quickAddId = useId();
   const dragContextId = useId();
-  const [adding, setAdding] = useState(false);
-  const [title, setTitle] = useState("");
-  const [creating, setCreating] = useState(false);
+  const [composing, setComposing] = useState(false);
   const [justCreatedId, setJustCreatedId] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [overStatus, setOverStatus] = useState<TaskStatus | null>(null);
@@ -108,6 +106,18 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
     if (justCreatedId === null || selectedTaskId !== justCreatedId) return;
     return () => setJustCreatedId(null);
   }, [selectedTaskId, justCreatedId]);
+
+  const openComposerByKey = useEffectEvent((event: KeyboardEvent) => {
+    if (event.defaultPrevented || !isNewTaskKey(event) || activeId !== null || isBusyElsewhere(event.target)) return;
+    event.preventDefault();
+    setComposing(true);
+  });
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => openComposerByKey(event);
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   function openTask(taskId: string | null) {
     window.history.pushState(null, "", `${taskPageUrl(scope, taskId)}${window.location.search}`);
@@ -209,18 +219,6 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
     }
   }
 
-  async function handleQuickAdd(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const trimmed = title.trim();
-    if (!trimmed) return;
-    setCreating(true);
-    if (await addTask({ title: trimmed }, true, event.currentTarget)) {
-      setTitle("");
-      setAdding(false);
-    }
-    setCreating(false);
-  }
-
   const selectedTask = selectedTaskId ? (tasks.find((task) => task.id === selectedTaskId) ?? null) : null;
   const activeTask = activeId ? (tasks.find((task) => task.id === activeId) ?? null) : null;
 
@@ -241,48 +239,10 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
             {filtered ? `${visibleTasks.length} of ${tasks.length}` : tasks.length} {tasks.length === 1 ? "task" : "tasks"}
           </span>
         </div>
-        {adding ? (
-          <form onSubmit={handleQuickAdd} className="flex items-center gap-2">
-            <label htmlFor={quickAddId} className="sr-only">
-              Task title
-            </label>
-            <Input
-              id={quickAddId}
-              autoFocus
-              value={title}
-              onChange={(event) => setTitle(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Escape") {
-                  setAdding(false);
-                  setTitle("");
-                }
-              }}
-              placeholder="What needs doing?"
-              maxLength={500}
-              disabled={creating}
-              className="w-64"
-            />
-            <Button type="submit" disabled={creating || !title.trim()} className="hover:bg-primary/90">
-              {creating ? "Adding…" : "Add"}
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => {
-                setAdding(false);
-                setTitle("");
-              }}
-              disabled={creating}
-            >
-              Cancel
-            </Button>
-          </form>
-        ) : (
-          <Button id={NEW_TASK_BUTTON_ID} variant="outline" onClick={() => setAdding(true)}>
-            <Plus aria-hidden data-icon="inline-start" />
-            New task
-          </Button>
-        )}
+        <Button id={NEW_TASK_BUTTON_ID} variant="outline" aria-keyshortcuts="N" onClick={() => setComposing(true)}>
+          <Plus aria-hidden data-icon="inline-start" />
+          New task
+        </Button>
       </header>
 
       <div className="border-b border-border px-4 py-2 sm:px-6">
@@ -343,6 +303,14 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
           </DragOverlay>
         </DndContext>
       </div>
+
+      {composing ? (
+        <TaskComposer
+          initialRepositoryId={shownRepositoryId}
+          onCreate={(task, form) => addTask(task, true, form)}
+          onClose={() => setComposing(false)}
+        />
+      ) : null}
 
       {selectedTaskId ? (
         <TaskDetailDialog

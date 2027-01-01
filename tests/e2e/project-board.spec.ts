@@ -50,7 +50,7 @@ test("a new task opens by itself with the description ready to type", async ({ o
 
 test("a task that is opened again after it was created does not start in the description", async ({ ownerPage }) => {
   const title = `Opened again ${stamp()}`;
-  await quickAdd(ownerPage, title);
+  await createAndClose(ownerPage, title);
   const dialog = ownerPage.getByRole("dialog");
   const readOnlyDescription = dialog.getByRole("button", { name: "Add a description" });
 
@@ -74,6 +74,8 @@ test("a new task does not pull back a person who left the board before it was sa
   await ownerPage.getByRole("button", { name: "New task", exact: true }).click();
   await ownerPage.getByLabel("Task title").fill(`Left behind ${stamp()}`);
   await ownerPage.keyboard.press("Enter");
+  await ownerPage.keyboard.press("Escape");
+  await expect(ownerPage.getByRole("dialog")).toHaveCount(0);
   await ownerPage.getByRole("navigation", { name: "Agency" }).getByRole("link", { name: "All tasks" }).click();
   await expect(ownerPage.getByRole("heading", { name: "All tasks" })).toBeVisible();
 
@@ -186,11 +188,11 @@ test("Escape while editing a description leaves the editor and keeps the task di
   await expect(ownerPage.getByRole("dialog")).toHaveCount(0);
 });
 
-async function quickAdd(page: Page, title: string) {
+async function createAndClose(page: Page, title: string) {
   await page.goto(BOARD);
   await page.getByRole("button", { name: "New task", exact: true }).click();
   await page.getByLabel("Task title").fill(title);
-  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await page.getByRole("button", { name: "Create", exact: true }).click();
   const dialog = page.getByRole("dialog");
   const description = dialog.getByPlaceholder(DESCRIPTION_PLACEHOLDER);
   await expect(description).toBeFocused();
@@ -203,7 +205,7 @@ async function quickAdd(page: Page, title: string) {
 
 test("a card's button moves it to the top of the next column", async ({ ownerPage }) => {
   const title = `Step forward ${stamp()}`;
-  await quickAdd(ownerPage, title);
+  await createAndClose(ownerPage, title);
 
   await ownerPage.getByRole("region", { name: "Backlog" }).getByRole("listitem").filter({ hasText: title }).hover();
   await ownerPage.getByRole("button", { name: `Move ${title} to To Do` }).click();
@@ -217,8 +219,8 @@ test("a card's button moves it to the top of the next column", async ({ ownerPag
 test("Undo puts a moved card back between its old neighbours", async ({ ownerPage }) => {
   const moved = `Comes back ${stamp()}`;
   const above = `Stays above ${stamp()}`;
-  await quickAdd(ownerPage, moved);
-  await quickAdd(ownerPage, above);
+  await createAndClose(ownerPage, moved);
+  await createAndClose(ownerPage, above);
   const backlog = ownerPage.getByRole("region", { name: "Backlog" }).getByRole("listitem");
 
   await backlog.filter({ hasText: moved }).hover();
@@ -248,7 +250,7 @@ test("a card in the last column has no button to move it further", async ({ owne
 
 test("the open task has one button that takes it to the next column, until it is done", async ({ ownerPage }) => {
   const title = `Walk the board ${stamp()}`;
-  await quickAdd(ownerPage, title);
+  await createAndClose(ownerPage, title);
   await ownerPage.getByRole("button", { name: new RegExp(`^${title}`) }).click();
   const dialog = ownerPage.getByRole("dialog");
   const status = dialog.getByRole("combobox", { name: "Status" });
@@ -273,7 +275,7 @@ test("the board keeps work that is approved but not live in its own column befor
 test("a task that waits for deployment shows why on its card, until it is done", async ({ ownerPage }) => {
   const title = `Not live yet ${stamp()}`;
   const reason = "No access to the server";
-  await quickAdd(ownerPage, title);
+  await createAndClose(ownerPage, title);
   await ownerPage.getByRole("button", { name: new RegExp(`^${title}`) }).click();
   const dialog = ownerPage.getByRole("dialog");
   await expect(dialog.getByLabel("Why it is not live yet")).toHaveCount(0);
@@ -300,7 +302,7 @@ test("a task that waits for deployment shows why on its card, until it is done",
 });
 
 async function openInToDeploy(page: Page, title: string) {
-  await quickAdd(page, title);
+  await createAndClose(page, title);
   await page.getByRole("button", { name: new RegExp(`^${title}`) }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("combobox", { name: "Status" }).click();
@@ -350,7 +352,7 @@ test("Escape in the reason field takes back what was typed and keeps the task op
 
 test("the owner passes the human review with one click on the card, and the filter finds what is still owed", async ({ ownerPage, clientPage }) => {
   const title = `Needs three reviews ${stamp()}`;
-  await quickAdd(ownerPage, title);
+  await createAndClose(ownerPage, title);
   await ownerPage.getByRole("button", { name: new RegExp(`^${title}`) }).click();
   const dialog = ownerPage.getByRole("dialog");
   await expect(dialog.getByRole("group", { name: "Reviews" })).toHaveCount(0);
@@ -457,7 +459,7 @@ test("a filter chosen right after typing a search keeps the filter and the searc
 
 test("a due date is saved once, after its month and its day were both retyped", async ({ ownerPage }) => {
   const title = `Due date ${stamp()}`;
-  await quickAdd(ownerPage, title);
+  await createAndClose(ownerPage, title);
   await ownerPage.getByRole("button", { name: new RegExp(`^${title}`) }).click();
   const dialog = ownerPage.getByRole("dialog");
   const due = dialog.getByRole("group", { name: "Due date" });
@@ -486,7 +488,7 @@ test("a due date is saved once, after its month and its day were both retyped", 
 
 test("a click between the parts of a due date keeps what is being typed", async ({ ownerPage }) => {
   const title = `Dash click ${stamp()}`;
-  await quickAdd(ownerPage, title);
+  await createAndClose(ownerPage, title);
   await ownerPage.getByRole("button", { name: new RegExp(`^${title}`) }).click();
   const due = ownerPage.getByRole("dialog").getByRole("group", { name: "Due date" });
   await due.getByLabel("Year").click();
@@ -500,7 +502,7 @@ test("a click between the parts of a due date keeps what is being typed", async 
 
 test("Escape in a half-changed due date puts the saved date back and keeps the task open", async ({ ownerPage }) => {
   const title = `Escape date ${stamp()}`;
-  await quickAdd(ownerPage, title);
+  await createAndClose(ownerPage, title);
   await ownerPage.getByRole("button", { name: new RegExp(`^${title}`) }).click();
   const dialog = ownerPage.getByRole("dialog");
   const due = dialog.getByRole("group", { name: "Due date" });
@@ -525,7 +527,7 @@ test("Escape in a half-changed due date puts the saved date back and keeps the t
 
 test("an opened task shows what the server holds now, not what the board loaded earlier", async ({ ownerPage }) => {
   const title = `Changed elsewhere ${stamp()}`;
-  await quickAdd(ownerPage, title);
+  await createAndClose(ownerPage, title);
   const card = ownerPage.getByRole("button", { name: new RegExp(`^${title}`) });
   await card.click();
   await expect(ownerPage).toHaveURL(/\/tasks\/[0-9a-f-]{36}/);
