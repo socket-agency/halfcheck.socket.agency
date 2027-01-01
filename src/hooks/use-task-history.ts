@@ -23,7 +23,7 @@ export function useTaskHistory(scope: ProjectScope, taskId: string) {
     const seen = currentEvents();
     if (seen !== eventsMatchedByCommentsAndFiles.current) {
       const answers = await Promise.all([followComments(signal), followFiles(signal)]);
-      if (!answers.includes("missed")) eventsMatchedByCommentsAndFiles.current = seen;
+      if (!answers.includes("missed") && !answers.includes("ended")) eventsMatchedByCommentsAndFiles.current = seen;
     }
     return answer;
   }, [currentEvents, followEvents, followComments, followFiles]);

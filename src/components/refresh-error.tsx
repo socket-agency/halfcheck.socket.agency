@@ -21,9 +21,15 @@ export function RefreshError({ error, onRetry, className }: RefreshErrorProps) {
     <div role="alert" className={cn("flex items-center justify-between gap-3 bg-primary/10 text-sm text-primary", className)}>
       <span>{error}</span>
       {error === SESSION_ENDED ? (
-        <Link href={loginHref(query ? `${pathname}?${query}` : pathname)} className={buttonVariants({ size: "sm", variant: "ghost" })}>
+        <Link
+          href={loginHref(query ? `${pathname}?${query}` : pathname)}
+          target="_blank"
+          rel="noopener"
+          className={buttonVariants({ size: "sm", variant: "ghost" })}
+        >
           <LogIn aria-hidden data-icon="inline-start" />
           Sign in
+          <span className="sr-only">(opens a new tab)</span>
         </Link>
       ) : onRetry ? (
         <Button size="sm" variant="ghost" onClick={onRetry}>
