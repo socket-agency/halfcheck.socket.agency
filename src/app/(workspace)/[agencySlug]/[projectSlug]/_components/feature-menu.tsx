@@ -44,7 +44,7 @@ export function FeatureMenu({
       >
         <Ellipsis aria-hidden />
       </DropdownMenuTrigger>
-      <DropdownMenuContent className="w-44" finalFocus={() => !opensForm.current}>
+      <DropdownMenuContent data-menu-of={id} className="w-44" finalFocus={() => !opensForm.current}>
         <DropdownMenuItem disabled={busy} className={ITEM_CLASSES} onClick={() => openForm(onRename)}>
           <Pencil aria-hidden />
           Rename

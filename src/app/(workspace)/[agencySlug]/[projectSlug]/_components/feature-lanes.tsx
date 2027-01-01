@@ -116,7 +116,8 @@ export function FeatureLanes({
 
   function keepPlace(vanishingId: string, ...nextIds: string[]) {
     const focused = document.activeElement;
-    if (!focused || focused === document.body || focused.id === vanishingId) focusNext(...nextIds);
+    const isInVanishingMenu = focused?.closest<HTMLElement>("[data-menu-of]")?.dataset.menuOf === vanishingId;
+    if (!focused || focused === document.body || focused.id === vanishingId || isInVanishingMenu) focusNext(...nextIds);
   }
 
   const finish = ({ id: featureId, name }: LaneFeature) =>

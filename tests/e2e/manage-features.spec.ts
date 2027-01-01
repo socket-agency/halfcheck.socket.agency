@@ -311,6 +311,21 @@ test("finishing a feature takes its row away, and keeps the text in an open form
   await expect(nameInput(ownerPage)).toBeFocused();
 });
 
+test("the keyboard keeps its place when the answer comes before the menu has closed", async ({ ownerPage }) => {
+  const feature = await storeFeature(ownerPage, "Checkout");
+  await ownerPage.route("**/api/acme/workspace", (route) => route.abort());
+  await ownerPage.route(`**${API}/features/${feature.id}`, (route) =>
+    route.fulfill({ json: { feature: { ...feature, finishedAt: new Date().toISOString() } } }),
+  );
+  await openByFeature(ownerPage);
+  await manage(ownerPage, feature.name).focus();
+  await ownerPage.keyboard.press("Enter");
+  await ownerPage.getByRole("menuitem", { name: "Mark finished" }).press("Enter");
+  await expect(lane(ownerPage, feature.name)).toHaveCount(0);
+  await expect(ownerPage.getByRole("menu")).toHaveCount(0);
+  await expect(finishedToggle(ownerPage)).toBeFocused();
+});
+
 test("removing a feature says where its tasks go, and moves them there", async ({ ownerPage }) => {
   const feature = await storeFeature(ownerPage, "Checkout");
   const title = `Grouped ${stamp()}`;
