@@ -3,6 +3,7 @@ import { createAgencySchema, updateAgencySchema } from "@/lib/schemas/agency";
 import { createApiKeySchema } from "@/lib/schemas/api-key";
 import { changePasswordSchema, loginSchema, updateProfileSchema } from "@/lib/schemas/auth";
 import { createCommentSchema } from "@/lib/schemas/comment";
+import { createFeatureSchema, updateFeatureSchema } from "@/lib/schemas/feature";
 import {
   addAgencyMemberSchema,
   addProjectMemberSchema,
@@ -304,5 +305,30 @@ describe("repository schemas", () => {
   it("let an update name only what changes, and clear the remote", () => {
     expect(updateRepositorySchema.parse({ remote: null })).toEqual({ remote: null });
     expect(updateRepositorySchema.parse({ name: "API" })).toEqual({ name: "API" });
+  });
+});
+
+describe("feature schemas", () => {
+  it("trim the name and keep it between 1 and 60 characters", () => {
+    expect(createFeatureSchema.parse({ name: "  Offline mode " })).toEqual({ name: "Offline mode" });
+    expect(createFeatureSchema.safeParse({ name: "x".repeat(60) }).success).toBe(true);
+    for (const name of ["", "   ", "x".repeat(61)]) {
+      expect(createFeatureSchema.safeParse({ name }).success).toBe(false);
+      expect(updateFeatureSchema.safeParse({ name }).success).toBe(false);
+    }
+  });
+
+  it("refuse the name of the built-in entry for tasks without a feature", () => {
+    for (const name of ["No feature", " no feature ", "NO FEATURE"]) {
+      expect(createFeatureSchema.safeParse({ name }).success).toBe(false);
+      expect(updateFeatureSchema.safeParse({ name }).success).toBe(false);
+    }
+  });
+
+  it("let an update name only what changes, and say finished only with true or false", () => {
+    expect(updateFeatureSchema.parse({ name: " Search " })).toEqual({ name: "Search" });
+    expect(updateFeatureSchema.parse({ finished: true })).toEqual({ finished: true });
+    expect(updateFeatureSchema.safeParse({ finished: null }).success).toBe(false);
+    expect(updateFeatureSchema.safeParse({ finished: "yes" }).success).toBe(false);
   });
 });

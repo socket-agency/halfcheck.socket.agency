@@ -13,6 +13,7 @@ import {
   updateProjectMemberRole,
 } from "@/lib/data/members";
 import { createProject, deleteProject, updateProject } from "@/lib/data/projects";
+import { createFeature, deleteFeature, updateFeature } from "@/lib/data/features";
 import { createRepository, deleteRepository, updateRepository } from "@/lib/data/repositories";
 import { createTasks, deleteTask, moveTask, updateTask } from "@/lib/data/tasks";
 import { createTaskSchema } from "@/lib/schemas/task";
@@ -64,6 +65,19 @@ const structureWrites: typeof taskWrites = {
   "deleting a repository": async (ws) => {
     const repository = await rows.createRepository(ws.project.id);
     return () => deleteRepository(ws.project.id, repository.id);
+  },
+  "adding a feature": async (ws) => () => createFeature(ws.project.id, { name: "Search" }),
+  "renaming a feature": async (ws) => {
+    const feature = await rows.createFeature(ws.project.id);
+    return () => updateFeature(ws.project.id, feature.id, { name: "Full-text search" });
+  },
+  "finishing a feature": async (ws) => {
+    const feature = await rows.createFeature(ws.project.id);
+    return () => updateFeature(ws.project.id, feature.id, { finished: true });
+  },
+  "deleting a feature": async (ws) => {
+    const feature = await rows.createFeature(ws.project.id);
+    return () => deleteFeature(ws.project.id, feature.id);
   },
   "renaming a project": async (ws) => () => updateProject(ws.project.id, { name: "Renamed" }),
   "deleting a project": async (ws) => () => deleteProject(ws.project.id),

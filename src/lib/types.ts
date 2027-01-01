@@ -6,6 +6,7 @@ export type {
   AgencyRole,
   Attachment,
   Comment,
+  Feature,
   Project,
   ProjectRole,
   ProjectStatus,

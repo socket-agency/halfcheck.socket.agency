@@ -14,6 +14,7 @@ import {
   canEditTask,
   canManageAgency,
   canManageApiKeys,
+  canManageFeatures,
   canManageProjectMembers,
   canManageRepositories,
   canReorder,
@@ -76,6 +77,10 @@ const MATRIX: Record<string, [(role: EffectiveRole) => boolean, Record<Effective
   ],
   "add, rename and remove repositories": [
     canManageRepositories,
+    { owner: true, manager: true, member: false, contributor: false, client: false },
+  ],
+  "add, rename, finish and remove features": [
+    canManageFeatures,
     { owner: true, manager: true, member: false, contributor: false, client: false },
   ],
   "delete project": [

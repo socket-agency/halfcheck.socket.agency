@@ -44,6 +44,7 @@ export const canManageProjectMembers = roleIn(["owner", "manager"]);
 /** Rename, describe or archive a project. */
 export const canEditProject = roleIn(["owner", "manager"]);
 export const canManageRepositories = roleIn(["owner", "manager"]);
+export const canManageFeatures = roleIn(["owner", "manager"]);
 /** Deleting a project is irreversible: agency owners only. */
 export const canDeleteProject = roleIn(["owner"]);
 export const canViewDashboard = roleIn(["owner", "manager", "member"]);

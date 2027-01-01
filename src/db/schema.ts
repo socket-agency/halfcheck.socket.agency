@@ -71,6 +71,7 @@ export const taskEventTypes = [
   "deploy_note_changed",
   "review_changed",
   "repository_changed",
+  "feature_changed",
   "comment_added",
   "attachment_added",
   "attachment_removed",
@@ -222,6 +223,30 @@ export const repositories = pgTable(
   ],
 );
 
+export const features = pgTable(
+  "features",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    position: integer("position").notNull().default(0),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    uniqueIndex("features_project_name").on(table.projectId, sql`lower(${table.name})`),
+    index("features_project_id_idx").on(table.projectId),
+  ],
+);
+
 // ---------------------------------------------------------------------------
 // Users — global identity, no inherent role (roles are per-agency/project)
 // ---------------------------------------------------------------------------
@@ -270,6 +295,9 @@ export const tasks = pgTable(
     repositoryId: uuid("repository_id").references(() => repositories.id, {
       onDelete: "set null",
     }),
+    featureId: uuid("feature_id").references(() => features.id, {
+      onDelete: "set null",
+    }),
     position: integer("position").notNull().default(0),
     dueDate: date("due_date"),
     deployNote: text("deploy_note"),
@@ -294,6 +322,7 @@ export const tasks = pgTable(
       table.position,
     ),
     index("tasks_repository_id_idx").on(table.repositoryId),
+    index("tasks_feature_id_idx").on(table.featureId),
     enumCheck("tasks_status_check", "status", taskStatuses),
     enumCheck("tasks_priority_check", "priority", taskPriorities),
     enumCheck("tasks_team_check", "team", taskTeams),
@@ -546,6 +575,8 @@ export type ProjectMember = typeof projectMembers.$inferSelect;
 export type NewProjectMember = typeof projectMembers.$inferInsert;
 export type Repository = typeof repositories.$inferSelect;
 export type NewRepository = typeof repositories.$inferInsert;
+export type Feature = typeof features.$inferSelect;
+export type NewFeature = typeof features.$inferInsert;
 export type Task = typeof tasks.$inferSelect;
 export type NewTask = typeof tasks.$inferInsert;
 export type Comment = typeof comments.$inferSelect;

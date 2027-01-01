@@ -2,6 +2,7 @@ import { db } from "@/db";
 import {
   agencies,
   agencyMembers,
+  features,
   projectMembers,
   projects,
   repositories,
@@ -9,7 +10,9 @@ import {
   users,
   type Agency,
   type AgencyRole,
+  type Feature,
   type NewAgency,
+  type NewFeature,
   type NewProject,
   type NewRepository,
   type NewTask,
@@ -83,6 +86,18 @@ export async function createRepository(
     .values({ projectId, name: `Repository ${n}`, position: n, ...overrides })
     .returning();
   return repository;
+}
+
+export async function createFeature(
+  projectId: string,
+  overrides: Partial<NewFeature> = {},
+): Promise<Feature> {
+  const n = next();
+  const [feature] = await db
+    .insert(features)
+    .values({ projectId, name: `Feature ${n}`, position: n, ...overrides })
+    .returning();
+  return feature;
 }
 
 export async function createTask(
