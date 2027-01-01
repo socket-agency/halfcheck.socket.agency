@@ -26,6 +26,7 @@ import { useUrlFilters } from "@/hooks/use-url-filters";
 import { taskPageUrl } from "@/lib/api-paths";
 import { boardCollision } from "@/lib/board-collision";
 import { dragAnnouncements } from "@/lib/drag-announcements";
+import { knownFeatureIds } from "@/lib/feature-view";
 import { computeMove, moveBack, moveToNextColumn, wayBack, type WayBack } from "@/lib/board-move";
 import { isBusyElsewhere, isNewTaskKey } from "@/lib/new-task-key";
 import { canCreateInColumn, canReorder } from "@/lib/permissions";
@@ -71,12 +72,16 @@ function targetOf(over: DragEndEvent["over"]): { status: TaskStatus; overTaskId:
 }
 
 export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
-  const { scope, project, role, people, repositories } = useProject();
+  const { scope, project, role, people, repositories, features } = useProject();
   const { tasks, error, refresh, follow, holdTasks, createTask, moveTask, setTaskStatus, setHumanReview, currentTasks, replaceTask, removeTask } = useTasks(scope, initialTasks);
   const { filters: addressFilters, setFilters, pathname } = useUrlFilters();
   const filters = useMemo(
-    () => ({ ...addressFilters, repositoryId: knownRepositoryIds(addressFilters.repositoryId, repositories) }),
-    [addressFilters, repositories],
+    () => ({
+      ...addressFilters,
+      repositoryId: knownRepositoryIds(addressFilters.repositoryId, repositories),
+      featureId: knownFeatureIds(addressFilters.featureId, features),
+    }),
+    [addressFilters, repositories, features],
   );
   const filtered = hasActiveFilters(filters);
   const repository = selectedRepository(filters.repositoryId, repositories);
@@ -311,7 +316,14 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
       </header>
 
       <div className="border-b border-border px-4 py-2 sm:px-6">
-        <TaskFilterBar filters={filters} onChange={setFilters} people={people} repositories={repositories} reviews={reviewsVisibleTo(role)} />
+        <TaskFilterBar
+          filters={filters}
+          onChange={setFilters}
+          people={people}
+          repositories={repositories}
+          features={features}
+          reviews={reviewsVisibleTo(role)}
+        />
       </div>
 
       {error ? (

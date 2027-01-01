@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { featureRemovalText, openFeatures, openFirst, withFeatureColors } from "@/lib/feature-view";
+import { featureRemovalText, knownFeatureIds, openFeatures, openFirst, withFeatureColors } from "@/lib/feature-view";
 
 const stored = (id: string, name: string, finishedAt: Date | null = null) => ({
   id,
@@ -44,5 +44,23 @@ describe("featureRemovalText", () => {
     expect(featureRemovalText("Checkout", 3)).toBe("Remove Checkout? Its 3 tasks move to No feature.");
     expect(featureRemovalText("Checkout", 1)).toBe("Remove Checkout? Its 1 task moves to No feature.");
     expect(featureRemovalText("Checkout", 0)).toBe("Remove Checkout? It has no tasks.");
+  });
+});
+
+describe("knownFeatureIds", () => {
+  const features = withFeatureColors([stored("a", "Checkout", new Date(0)), stored("b", "Onboarding")]);
+
+  it("keeps the features of the project, finished features included, and No feature", () => {
+    expect(knownFeatureIds(["a", "b", "none"], features)).toEqual(["a", "b", "none"]);
+  });
+
+  it("drops an id that the project no longer has", () => {
+    expect(knownFeatureIds(["gone", "b"], features)).toEqual(["b"]);
+    expect(knownFeatureIds(["gone"], features)).toBeUndefined();
+  });
+
+  it("is nothing without a filter, or on a project without features", () => {
+    expect(knownFeatureIds(undefined, features)).toBeUndefined();
+    expect(knownFeatureIds(["none"], [])).toBeUndefined();
   });
 });

@@ -19,7 +19,10 @@ async function addFeature(page: Page, name: string) {
   await section(page).getByRole("button", { name: "Add feature" }).click();
 }
 
+const addedTaskUrls: string[] = [];
+
 test.afterEach(async ({ ownerPage }) => {
+  for (const url of addedTaskUrls.splice(0)) expect((await ownerPage.request.delete(url)).ok()).toBe(true);
   for (const project of ["mobile-app", "website-redesign"]) {
     const url = `/api/acme/${project}/features`;
     const { features } = await (await ownerPage.request.get(url)).json();
@@ -36,7 +39,9 @@ async function storeFeature(page: Page, name: string, project = PROJECT): Promis
 async function storeTask(page: Page, data: { title: string; featureId?: string }, project = PROJECT): Promise<{ id: string }> {
   const created = await page.request.post(`/api${project}/tasks`, { data });
   expect(created.ok()).toBe(true);
-  return (await created.json()).task;
+  const { task } = await created.json();
+  addedTaskUrls.push(`/api${project}/tasks/${task.id}`);
+  return task;
 }
 
 async function finishFeature(page: Page, featureId: string) {
@@ -176,6 +181,7 @@ test("a new task gets the feature that was chosen in the composer", async ({ own
   await ownerPage.getByRole("option", { name: open.name }).click();
   await ownerPage.getByRole("button", { name: "Create", exact: true }).click();
   await expect(ownerPage).toHaveURL(/\/tasks\/[0-9a-f-]{36}$/);
+  addedTaskUrls.push(`/api${new URL(ownerPage.url()).pathname}`);
   await expect(ownerPage.getByRole("dialog").getByRole("combobox", { name: "Feature" })).toContainText(open.name);
 });
 
@@ -213,4 +219,54 @@ test("a card on the board and a row of All tasks name the feature of the task", 
   await ownerPage.setViewportSize(PHONE);
   await expect(ownerPage.getByRole("list", { name: "Tasks" }).getByRole("listitem").filter({ hasText: title })).toContainText(feature.name);
   expect(await overflowsSideways(ownerPage)).toBe(false);
+});
+
+test("the feature menu narrows the board to one feature, to several or to No feature", async ({ ownerPage }) => {
+  const finished = await storeFeature(ownerPage, `Old login ${stamp()}`);
+  const open = await storeFeature(ownerPage, `Checkout ${stamp()}`);
+  const oldTitle = `Old work ${stamp()}`;
+  const openTitle = `Open work ${stamp()}`;
+  const plainTitle = `Ungrouped work ${stamp()}`;
+  await storeTask(ownerPage, { title: oldTitle, featureId: finished.id });
+  await storeTask(ownerPage, { title: openTitle, featureId: open.id });
+  await storeTask(ownerPage, { title: plainTitle });
+  await finishFeature(ownerPage, finished.id);
+
+  await ownerPage.goto(PROJECT);
+  await expect(card(ownerPage, plainTitle)).toBeVisible();
+  const menu = ownerPage.getByRole("group", { name: "Filter tasks" }).getByRole("button", { name: /^Feature/ });
+  await menu.click();
+  const entries = ownerPage.getByRole("menuitemcheckbox");
+  await expect(entries).toHaveText([`${finished.name} (finished)`, open.name, "No feature"]);
+  await entries.filter({ hasText: open.name }).click();
+  await expect(card(ownerPage, openTitle)).toBeVisible();
+  await expect(card(ownerPage, plainTitle)).toHaveCount(0);
+  await expect(card(ownerPage, oldTitle)).toHaveCount(0);
+
+  await entries.filter({ hasText: finished.name }).click();
+  await expect(card(ownerPage, oldTitle)).toBeVisible();
+  await expect(menu).toContainText("2");
+
+  await entries.filter({ hasText: open.name }).click();
+  await entries.filter({ hasText: finished.name }).click();
+  await entries.filter({ hasText: "No feature" }).click();
+  await expect(card(ownerPage, plainTitle)).toBeVisible();
+  await expect(card(ownerPage, openTitle)).toHaveCount(0);
+  await expect(ownerPage).toHaveURL(/featureId=none$/);
+
+  await ownerPage.goto("/acme/all-tasks");
+  await expect(ownerPage.getByRole("group", { name: "Filter tasks" }).getByRole("button", { name: "Status" })).toBeVisible();
+  await expect(ownerPage.getByRole("group", { name: "Filter tasks" }).getByRole("button", { name: /^Feature/ })).toHaveCount(0);
+});
+
+test("the board ignores a feature in the address that the project no longer has", async ({ ownerPage }) => {
+  const feature = await storeFeature(ownerPage, `Checkout ${stamp()}`);
+  const title = `Still shown ${stamp()}`;
+  await storeTask(ownerPage, { title });
+  await ownerPage.goto(`${PROJECT}?featureId=00000000-0000-4000-8000-000000000000`);
+  await expect(card(ownerPage, title)).toBeVisible();
+
+  await ownerPage.goto(`${PROJECT}?featureId=${feature.id}`);
+  await expect(ownerPage.getByRole("button", { name: "Clear", exact: true })).toBeVisible();
+  await expect(card(ownerPage, title)).toHaveCount(0);
 });

@@ -44,3 +44,16 @@ export function openFirst<T extends { finished: boolean }>(features: readonly T[
 export function featureRemovalText(name: string, taskCount: number): string {
   return removalText(name, taskCount, NO_FEATURE_LABEL);
 }
+
+export function featureEntries(features: readonly FeatureEntry[]): FeatureEntry[] {
+  return features.length > 0 ? [...features, NO_FEATURE_ENTRY] : [];
+}
+
+export function knownFeatureIds(
+  filter: readonly string[] | undefined,
+  features: readonly FeatureEntry[],
+): string[] | undefined {
+  const entries = featureEntries(features);
+  const known = filter?.filter((id) => entries.some((entry) => entry.id === id)) ?? [];
+  return known.length > 0 ? known : undefined;
+}
