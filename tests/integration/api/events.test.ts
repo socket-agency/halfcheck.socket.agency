@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as events, maxDuration } from "@/app/api/[agencySlug]/events/route";
 import { changeFeed } from "@/lib/change-feed";
 import { HEARTBEAT_MS, STREAM_LIFETIME_MS } from "@/lib/change-stream";
+import { SILENCE_MS } from "@/lib/live-connection";
 import { addProjectMember, removeProjectMember } from "@/lib/data/members";
 import { createTasks } from "@/lib/data/tasks";
 import type { User } from "@/db/schema";
@@ -174,11 +175,12 @@ describe("GET /api/[agencySlug]/events", () => {
       expect(unsubscribe).toHaveBeenCalledTimes(1);
     });
 
-    it("is kept alive by heartbeats and ends before the time limit of the function", async () => {
+    it("is kept alive by pings that the browser can see and ends before the time limit of the function", async () => {
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
       const { seen, reading } = await connect(ws, ws.owner);
       await vi.advanceTimersByTimeAsync(3 * HEARTBEAT_MS);
-      expect(seen.text.match(/^: /gm)).toHaveLength(3);
+      expect(seen.text.match(/^event: ping\ndata: \{\}\n\n/gm)).toHaveLength(3);
+      expect(2 * HEARTBEAT_MS).toBeLessThan(SILENCE_MS);
       await vi.advanceTimersByTimeAsync(STREAM_LIFETIME_MS);
       await reading;
       expect(unsubscribe).toHaveBeenCalledTimes(1);

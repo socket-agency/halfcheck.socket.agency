@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { RETRY_REFUSED_MS, startLiveConnection } from "@/lib/live-connection";
+import { RETRY_REFUSED_MS, SILENCE_MS, startLiveConnection } from "@/lib/live-connection";
 import { createLiveFeed, type LiveSignal } from "@/lib/live-feed";
 import { STOP_AFTER_MS } from "@/lib/live-refresh";
 
@@ -29,6 +29,9 @@ class FakeSource extends EventTarget {
   drop(readyState: number) {
     this.readyState = readyState;
     this.dispatchEvent(new Event("error"));
+  }
+  ping() {
+    this.dispatchEvent(new MessageEvent("ping", { data: "{}" }));
   }
   tick(projectId: string | null) {
     this.dispatchEvent(new MessageEvent("changed", { data: JSON.stringify({ projectId }) }));
@@ -124,6 +127,50 @@ describe("startLiveConnection", () => {
     expect(working()).toBe(0);
     page.window.dispatchEvent(new Event("pointerdown"));
     expect(working()).toBe(1);
+  });
+
+  it("opens a new connection when the open connection has been silent for too long", () => {
+    expect(SILENCE_MS).toBe(45_000);
+    latest().answer();
+    vi.advanceTimersByTime(SILENCE_MS - 1);
+    expect(sources).toHaveLength(1);
+    vi.advanceTimersByTime(1);
+    expect(sources).toHaveLength(2);
+    expect(working()).toBe(1);
+    expect(signals).toEqual(["connected", "disconnected"]);
+    latest().answer();
+    expect(signals).toEqual(["connected", "disconnected", "connected"]);
+  });
+
+  it.each<[string, (source: FakeSource) => void]>([
+    ["a ping", (source) => source.ping()],
+    ["a change", (source) => source.tick("p1")],
+  ])("keeps a connection that brings %s now and then", (_, bring) => {
+    latest().answer();
+    for (let times = 0; times < 5; times += 1) {
+      vi.advanceTimersByTime(SILENCE_MS - 1);
+      bring(latest());
+    }
+    expect(sources).toHaveLength(1);
+  });
+
+  it("notices within seconds that a laptop slept through the silence", () => {
+    latest().answer();
+    vi.setSystemTime(Date.now() + 10 * MINUTE);
+    vi.advanceTimersByTime(5_000);
+    expect(sources).toHaveLength(2);
+    expect(working()).toBe(1);
+  });
+
+  it("does not take a hidden tab or a refused connection for a silent connection", () => {
+    latest().answer();
+    page.document.show(false);
+    vi.advanceTimersByTime(5 * SILENCE_MS);
+    expect(sources).toHaveLength(1);
+    page.document.show(true);
+    latest().drop(CLOSED);
+    vi.advanceTimersByTime(RETRY_REFUSED_MS - 1);
+    expect(sources).toHaveLength(2);
   });
 
   it("stops for good", () => {

@@ -38,7 +38,7 @@ export function changeStream(viewer: Viewer, { signal, onClose }: { signal: Abor
     start(controller) {
       output = controller;
       signal.addEventListener("abort", end);
-      heartbeat = setInterval(() => send(": still here\n\n"), HEARTBEAT_MS);
+      heartbeat = setInterval(() => send("event: ping\ndata: {}\n\n"), HEARTBEAT_MS);
       lifetime = setTimeout(end, STREAM_LIFETIME_MS);
       send(`retry: ${RECONNECT_MS}\n\n`);
       if (signal.aborted) end();

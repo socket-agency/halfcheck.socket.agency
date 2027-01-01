@@ -2,6 +2,8 @@ import type { LiveFeed } from "@/lib/live-feed";
 import { ACTION_EVENTS, LISTEN_BEFORE_THE_PAGE, STOP_AFTER_MS } from "@/lib/live-refresh";
 
 export const RETRY_REFUSED_MS = 60_000;
+export const SILENCE_MS = 45_000;
+const SILENCE_CHECK_MS = 5_000;
 const CLOSED_BY_THE_BROWSER = 2;
 
 type Source = EventTarget & Pick<EventSource, "close" | "readyState">;
@@ -19,6 +21,8 @@ export function startLiveConnection(
 ): () => void {
   let source: Source | undefined;
   let retry: ReturnType<typeof setTimeout> | undefined;
+  let silenceCheck: ReturnType<typeof setInterval> | undefined;
+  let heardAt = Date.now();
   let sleep: ReturnType<typeof setTimeout> | undefined;
   let touchedAt = Date.now();
   let asleep = false;
@@ -29,6 +33,7 @@ export function startLiveConnection(
     asleep = false;
     const opened = connect(url);
     source = opened;
+    for (const name of ["open", "ping", "changed"]) opened.addEventListener(name, () => (heardAt = Date.now()));
     opened.addEventListener("open", () => feed.connected());
     opened.addEventListener("changed", (event) => {
       const { projectId } = JSON.parse((event as MessageEvent<string>).data) as { projectId: string | null };
@@ -38,8 +43,11 @@ export function startLiveConnection(
       feed.disconnected();
       if (source !== opened || opened.readyState !== CLOSED_BY_THE_BROWSER) return;
       source = undefined;
+      clearInterval(silenceCheck);
       retry = setTimeout(open, RETRY_REFUSED_MS);
     });
+    heardAt = Date.now();
+    silenceCheck = setInterval(reopenWhenSilent, SILENCE_CHECK_MS);
     sleepWhenUntouched();
   }
 
@@ -47,8 +55,15 @@ export function startLiveConnection(
     source?.close();
     source = undefined;
     clearTimeout(retry);
+    clearInterval(silenceCheck);
     clearTimeout(sleep);
     feed.disconnected();
+  }
+
+  function reopenWhenSilent() {
+    if (Date.now() - heardAt < SILENCE_MS) return;
+    close();
+    open();
   }
 
   function sleepWhenUntouched() {
