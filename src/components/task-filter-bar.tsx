@@ -3,6 +3,7 @@
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { ChevronDown, Search, X } from "lucide-react";
 import { PriorityBadge } from "@/components/priority-badge";
+import { RepositoryLabel } from "@/components/repository-tag";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -14,6 +15,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { repositoryEntries, type RepositoryEntry } from "@/lib/repository-view";
 import { reviewLabels, statusLabels, teamLabels } from "@/lib/task-config";
 import {
   EMPTY_FILTERS,
@@ -36,6 +38,7 @@ interface Props {
   people: { agencyTeam: FilterPerson[]; clients: FilterPerson[] };
   /** Projects to offer when the list spans an agency; omitted on a single project board. */
   projects?: { id: string; name: string }[];
+  repositories?: readonly RepositoryEntry[];
   /** Offer a status filter; a kanban board already shows status as columns. */
   showStatus?: boolean;
   reviews?: readonly ReviewKind[];
@@ -70,7 +73,7 @@ function FilterMenu({
   );
 }
 
-export function TaskFilterBar({ filters, onChange, people, projects, showStatus = false, reviews = reviewKinds }: Props) {
+export function TaskFilterBar({ filters, onChange, people, projects, repositories = [], showStatus = false, reviews = reviewKinds }: Props) {
   const searchId = useId();
   const committed = filters.search ?? "";
   const [draft, setDraft] = useState(committed);
@@ -99,7 +102,7 @@ export function TaskFilterBar({ filters, onChange, people, projects, showStatus 
     return () => window.clearTimeout(handle);
   }, [draft, committed]);
 
-  const toggle = <F extends "status" | "priority" | "team" | "assignedTo" | "projectId" | "reviewOwed">(
+  const toggle = <F extends "status" | "priority" | "team" | "assignedTo" | "projectId" | "repositoryId" | "reviewOwed">(
     field: F,
     value: NonNullable<TaskFilters[F]>[number],
   ) => change(toggleFilterValue(latest.current, field, value));
@@ -134,6 +137,20 @@ export function TaskFilterBar({ filters, onChange, people, projects, showStatus 
               onCheckedChange={() => toggle("status", status)}
             >
               {statusLabels[status]}
+            </DropdownMenuCheckboxItem>
+          ))}
+        </FilterMenu>
+      ) : null}
+
+      {repositories.length > 0 ? (
+        <FilterMenu label="Repository" count={filters.repositoryId?.length ?? 0}>
+          {repositoryEntries(repositories).map((repository) => (
+            <DropdownMenuCheckboxItem
+              key={repository.id}
+              checked={filters.repositoryId?.includes(repository.id) ?? false}
+              onCheckedChange={() => toggle("repositoryId", repository.id)}
+            >
+              <RepositoryLabel repository={repository} className="max-w-56" />
             </DropdownMenuCheckboxItem>
           ))}
         </FilterMenu>

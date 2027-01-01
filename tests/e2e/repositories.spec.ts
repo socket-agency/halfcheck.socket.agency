@@ -51,3 +51,34 @@ test("the owner adds, corrects and removes a repository in the project settings"
   await row.getByRole("button", { name: "Remove", exact: true }).click();
   await expect(row).toHaveCount(0);
 });
+
+test("the repository menu narrows the board to one repository, to several or to General", async ({ ownerPage }) => {
+  const { request } = ownerPage;
+  const created = await request.post("/api/acme/mobile-app/repositories", { data: { name: `Android ${stamp()}` } });
+  const { repository } = await created.json();
+  const title = `Kotlin task ${stamp()}`;
+  await request.post("/api/acme/mobile-app/tasks", { data: { title, repositoryId: repository.id } });
+
+  await ownerPage.goto("/acme/mobile-app");
+  const card = ownerPage.getByRole("button", { name: new RegExp(`^${title}`) });
+  const general = ownerPage.getByRole("button", { name: /^Set up React Native project/ });
+  await expect(card).toContainText(repository.name);
+  await expect(general).toBeVisible();
+
+  const menu = ownerPage.getByRole("group", { name: "Filter tasks" }).getByRole("button", { name: /^Repository/ });
+  await menu.click();
+  await ownerPage.getByRole("menuitemcheckbox", { name: repository.name }).click();
+  await expect(general).toHaveCount(0);
+  await expect(card).not.toContainText(repository.name);
+
+  await ownerPage.getByRole("menuitemcheckbox", { name: "General" }).click();
+  await expect(general).toBeVisible();
+  await expect(card).toContainText(repository.name);
+  await expect(menu).toContainText("2");
+
+  await ownerPage.getByRole("menuitemcheckbox", { name: repository.name }).click();
+  await expect(card).toHaveCount(0);
+  await expect(ownerPage).toHaveURL(/repositoryId=none$/);
+
+  expect((await request.delete(`/api/acme/mobile-app/repositories/${repository.id}`)).ok()).toBe(true);
+});

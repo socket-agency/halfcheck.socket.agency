@@ -238,7 +238,7 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
       </header>
 
       <div className="border-b border-border px-4 py-2 sm:px-6">
-        <TaskFilterBar filters={filters} onChange={setFilters} people={people} reviews={reviewsVisibleTo(role)} />
+        <TaskFilterBar filters={filters} onChange={setFilters} people={people} repositories={repositories} reviews={reviewsVisibleTo(role)} />
       </div>
 
       {error ? (
