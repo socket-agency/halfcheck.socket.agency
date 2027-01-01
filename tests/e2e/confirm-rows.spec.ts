@@ -70,6 +70,18 @@ test("the keyboard keeps its place while a repository is removed", async ({ owne
   await expect(section.getByRole("button", { name: /^Add (a|the first) repository$/ })).toBeFocused();
 });
 
+test("the keyboard keeps its place while a feature is removed", async ({ ownerPage }) => {
+  const name = `Focus ${stamp()}`;
+  await ownerPage.request.post("/api/acme/mobile-app/features", { data: { name } });
+  await ownerPage.goto("/acme/mobile-app/settings");
+  const section = ownerPage.getByRole("region", { name: "Features" });
+  const row = section.getByRole("listitem").filter({ hasText: name });
+  await keepsFocusUntilDecided(ownerPage, { within: row, trigger: `Remove ${name}`, confirm: "Remove" });
+  await ownerPage.keyboard.press("Enter");
+  await expect(row).toHaveCount(0);
+  await expect(section.getByRole("button", { name: /^Add (a|the first) feature$/ })).toBeFocused();
+});
+
 test("the keyboard keeps its place while an API key is revoked", async ({ ownerPage }) => {
   const name = `Focus key ${stamp()}`;
   await ownerPage.request.post("/api/acme/api-keys", { data: { name } });

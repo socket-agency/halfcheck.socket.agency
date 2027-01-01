@@ -1,1 +1,38 @@
+import { repositoryColorAt } from "@/lib/project-color";
+import { removalText } from "@/lib/repository-view";
+
 export const NO_FEATURE_LABEL = "No feature";
+
+export interface FeatureEntry {
+  id: string;
+  name: string;
+  color: string;
+  finished: boolean;
+}
+
+interface StoredFeature {
+  id: string;
+  name: string;
+  finishedAt: Date | string | null;
+}
+
+export function withFeatureColors(featuresInListOrder: readonly StoredFeature[]): FeatureEntry[] {
+  return featuresInListOrder.map(({ id, name, finishedAt }, place) => ({
+    id,
+    name,
+    color: repositoryColorAt(place),
+    finished: finishedAt !== null,
+  }));
+}
+
+export function openFeatures<T extends { finished: boolean }>(features: readonly T[]): T[] {
+  return features.filter((feature) => !feature.finished);
+}
+
+export function openFirst<T extends { finished: boolean }>(features: readonly T[]): T[] {
+  return [...openFeatures(features), ...features.filter((feature) => feature.finished)];
+}
+
+export function featureRemovalText(name: string, taskCount: number): string {
+  return removalText(name, taskCount, NO_FEATURE_LABEL);
+}

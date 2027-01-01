@@ -15,11 +15,11 @@ export function withColors(repositoriesInListOrder: readonly { id: string; name:
   return repositoriesInListOrder.map(({ id, name }, place) => ({ id, name, color: repositoryColorAt(place) }));
 }
 
-export function removalText(name: string, taskCount: number): string {
+export function removalText(name: string, taskCount: number, destination = GENERAL_LABEL): string {
   if (taskCount === 0) return `Remove ${name}? It has no tasks.`;
   return taskCount === 1
-    ? `Remove ${name}? Its 1 task moves to ${GENERAL_LABEL}.`
-    : `Remove ${name}? Its ${taskCount} tasks move to ${GENERAL_LABEL}.`;
+    ? `Remove ${name}? Its 1 task moves to ${destination}.`
+    : `Remove ${name}? Its ${taskCount} tasks move to ${destination}.`;
 }
 
 export function repositoryEntries(repositories: readonly RepositoryEntry[]): RepositoryEntry[] {

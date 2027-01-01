@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { GET as dashboard } from "@/app/api/[agencySlug]/dashboard/route";
 import { GET as workspace } from "@/app/api/[agencySlug]/workspace/route";
 import type { User } from "@/db/schema";
-import { addProjectMember, createProject, createRepository, createTask, createUser, createWorkspace } from "../../helpers/factories";
+import { addProjectMember, createFeature, createProject, createRepository, createTask, createUser, createWorkspace } from "../../helpers/factories";
 import { jsonRequest } from "../../helpers/request";
 import { cookieFor } from "../../helpers/session";
 
@@ -15,10 +15,11 @@ const ask = async (route: Route, ws: Workspace, user?: User) =>
   });
 
 describe("GET /api/[agencySlug]/workspace", () => {
-  it("gives the sidebar the projects that the caller may open, with their repositories", async () => {
+  it("gives the sidebar the projects that the caller may open, with their repositories and features", async () => {
     const ws = await createWorkspace();
     const hidden = await createProject(ws.agency.id, { name: "Hidden" });
     const repository = await createRepository(ws.project.id, { name: "Web", remote: "github.com/org/web" });
+    const feature = await createFeature(ws.project.id, { name: "Checkout", finishedAt: new Date() });
 
     const response = await ask(workspace, ws, ws.client);
     expect(response.status).toBe(200);
@@ -34,6 +35,7 @@ describe("GET /api/[agencySlug]/workspace", () => {
           status: "active",
           role: "client",
           repositories: [{ id: repository.id, name: "Web", color: expect.any(String) }],
+          features: [{ id: feature.id, name: "Checkout", color: expect.any(String), finished: true }],
         },
       ],
       agencies: [{ id: ws.agency.id, name: ws.agency.name, slug: ws.agency.slug, agencyRole: null }],

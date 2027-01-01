@@ -1,18 +1,20 @@
 import { cache } from "react";
-import type { AgencyRole, Repository } from "@/db/schema";
+import type { AgencyRole, Feature, Repository } from "@/db/schema";
 import { resolveAgencyAccess, resolveAgencyWideRole } from "@/lib/data/access";
 import { listAccessibleAgencies, type AccessibleAgency } from "@/lib/data/agencies";
+import { listFeaturesOfProjects } from "@/lib/data/features";
 import { listProjectMembers, listProjectPeople, type Person, type ProjectMemberRow } from "@/lib/data/members";
 import { listProjectsForUser, type ProjectWithRole } from "@/lib/data/projects";
 import { listRepositoriesOfProjects } from "@/lib/data/repositories";
 import type { SafeAgency } from "@/lib/data/shared";
 import { getBoardSummary, type BoardSummary } from "@/lib/data/summary";
+import { withFeatureColors } from "@/lib/feature-view";
 import { isAgencyStaff, type EffectiveRole } from "@/lib/permissions";
 import { withColors } from "@/lib/repository-view";
 import { findBySlug } from "@/lib/slugs";
 import type { WorkspaceValue } from "@/lib/workspace-value";
 
-export type ProjectWithRepositories = ProjectWithRole & { repositories: Repository[] };
+export type WorkspaceProjectRow = ProjectWithRole & { repositories: Repository[]; features: Feature[] };
 
 /** Everything the agency shell needs: the agency, the viewer's standing in it, and what they can navigate to. */
 export interface WorkspaceContext {
@@ -21,13 +23,13 @@ export interface WorkspaceContext {
   agencyRole: AgencyRole | null;
   /** The viewer's strongest role anywhere in the agency; gates agency-level pages. */
   role: EffectiveRole;
-  projects: ProjectWithRepositories[];
+  projects: WorkspaceProjectRow[];
   /** Every agency the viewer can switch to, this one included. */
   agencies: AccessibleAgency[];
 }
 
 export interface ProjectContext {
-  project: ProjectWithRepositories;
+  project: WorkspaceProjectRow;
   role: EffectiveRole;
   members: ProjectMemberRow[];
   /** Everyone a task can be assigned to, grouped for the picker. */
@@ -45,13 +47,21 @@ export const getWorkspace = cache(
       listAccessibleAgencies(userId),
     ]);
     if (role === null) return null;
-    const repositories = await listRepositoriesOfProjects(projects.map((project) => project.id));
+    const projectIds = projects.map((project) => project.id);
+    const [repositories, features] = await Promise.all([
+      listRepositoriesOfProjects(projectIds),
+      listFeaturesOfProjects(projectIds),
+    ]);
     return {
       userId,
       agency: access.agency,
       agencyRole: access.agencyRole,
       role,
-      projects: projects.map((project) => ({ ...project, repositories: repositories.filter((repository) => repository.projectId === project.id) })),
+      projects: projects.map((project) => ({
+        ...project,
+        repositories: repositories.filter((repository) => repository.projectId === project.id),
+        features: features.filter((feature) => feature.projectId === project.id),
+      })),
       agencies,
     };
   },
@@ -69,6 +79,7 @@ export function workspaceValue({ agency, agencyRole, role, projects, agencies }:
       status: project.status,
       role: project.role,
       repositories: withColors(project.repositories),
+      features: withFeatureColors(project.features),
     })),
     agencies: agencies.map((other) => ({ id: other.id, name: other.name, slug: other.slug, agencyRole: other.agencyRole })),
   };
