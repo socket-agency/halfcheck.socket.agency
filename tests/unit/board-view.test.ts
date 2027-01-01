@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { boardViewStorageKey, parseBoardPreference, withBoardView, withLaneCollapsed } from "@/lib/board-view";
+import {
+  boardViewStorageKey,
+  markStoredLanesScript,
+  parseBoardPreference,
+  viewAfterKey,
+  withBoardView,
+  withLaneCollapsed,
+} from "@/lib/board-view";
 
 describe("the stored view of a board", () => {
   it("shows columns until a person chooses lanes", () => {
@@ -37,5 +44,28 @@ describe("the stored collapsed lanes of a board", () => {
     expect(parseBoardPreference(twice).collapsedLanes).toEqual(["api"]);
     expect(parseBoardPreference('{"collapsedLanes":"api"}').collapsedLanes).toEqual([]);
     expect(parseBoardPreference('{"collapsedLanes":["api",7]}').collapsedLanes).toEqual(["api"]);
+  });
+});
+
+describe("the keys of the view switch", () => {
+  it("goes to the next view on a bare arrow key and around at the end", () => {
+    expect(viewAfterKey({ key: "ArrowRight" }, "columns")).toBe("lanes");
+    expect(viewAfterKey({ key: "ArrowLeft" }, "lanes")).toBe("columns");
+    expect(viewAfterKey({ key: "ArrowRight" }, "lanes")).toBe("columns");
+    expect(viewAfterKey({ key: "Enter" }, "lanes")).toBeNull();
+  });
+
+  it("leaves an arrow key that is pressed with a modifier to the browser", () => {
+    for (const held of ["altKey", "ctrlKey", "metaKey", "shiftKey"]) {
+      expect(viewAfterKey({ key: "ArrowLeft", [held]: true }, "lanes")).toBeNull();
+    }
+  });
+});
+
+describe("the script that marks stored lanes before the first paint", () => {
+  it("cannot be ended by the text of a project id", () => {
+    const script = markStoredLanesScript("</script><b>");
+    expect(script).not.toContain("<");
+    expect(script).toContain("\\u003c/script");
   });
 });

@@ -5,7 +5,7 @@ export const boardViewLabels: Record<BoardView, string> = { columns: "Columns", 
 
 export const boardViewHints: Record<BoardView, string> = {
   columns: "All repositories together in one set of columns.",
-  lanes: "One row per repository, across the same columns.",
+  lanes: "One row per repository, across the same columns. A card is dragged along its own row.",
 };
 
 export interface BoardPreference {
@@ -34,7 +34,7 @@ export function parseBoardPreference(stored: string | null): BoardPreference {
 }
 
 export function markStoredLanesScript(projectId: string): string {
-  const key = JSON.stringify(boardViewStorageKey(projectId));
+  const key = JSON.stringify(boardViewStorageKey(projectId)).replaceAll("<", "\\u003c");
   return `try{if(JSON.parse(localStorage.getItem(${key})).view==="lanes")document.currentScript.parentElement.dataset.storedView="lanes"}catch{}`;
 }
 
@@ -48,8 +48,11 @@ export function withLaneCollapsed(stored: string | null, laneId: string, collaps
   return JSON.stringify({ ...preference, collapsedLanes: collapsed ? [...others, laneId] : others });
 }
 
-export function viewAfterKey(key: string, view: BoardView): BoardView | null {
-  const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[key];
+type PressedKey = { key: string } & Partial<Record<"altKey" | "ctrlKey" | "metaKey" | "shiftKey", boolean>>;
+
+export function viewAfterKey(pressed: PressedKey, view: BoardView): BoardView | null {
+  if (pressed.altKey || pressed.ctrlKey || pressed.metaKey || pressed.shiftKey) return null;
+  const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[pressed.key];
   if (step === undefined) return null;
   return boardViews[(boardViews.indexOf(view) + step + boardViews.length) % boardViews.length];
 }

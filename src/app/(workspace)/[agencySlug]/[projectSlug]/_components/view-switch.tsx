@@ -18,7 +18,7 @@ export function ViewSwitch({
   const buttons = useRef(new Map<BoardView, HTMLButtonElement>());
 
   function handleKeyDown(event: React.KeyboardEvent) {
-    const next = viewAfterKey(event.key, view);
+    const next = viewAfterKey(event, view);
     if (!next) return;
     event.preventDefault();
     onChange(next);
@@ -48,7 +48,7 @@ export function ViewSwitch({
                 tabIndex={option === view ? 0 : -1}
                 onClick={() => onChange(option)}
                 className={cn(
-                  "flex h-6.5 items-center rounded-md px-2.5 text-sm text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:h-10",
+                  "flex h-6.5 items-center rounded-md px-2.5 text-sm text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:h-11",
                   option === view && "bg-accent text-foreground",
                 )}
               />
