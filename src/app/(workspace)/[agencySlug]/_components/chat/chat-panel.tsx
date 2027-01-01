@@ -52,6 +52,7 @@ export function ChatPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
   const [chat, setChat] = useState<OpenChat>(newChat);
   const [opening, setOpening] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const focusNext = useFocusNext();
 
   async function openConversation(id: string) {
@@ -72,6 +73,8 @@ export function ChatPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
   }
 
   async function deleteCurrent() {
+    if (deleting) return;
+    setDeleting(true);
     try {
       await history.remove(chat.id, () => {
         startNewChat();
@@ -80,6 +83,8 @@ export function ChatPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
       toast.success("Chat deleted");
     } catch (failure) {
       toast.error(failure instanceof ApiError ? failure.message : "Could not delete the chat");
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -155,6 +160,7 @@ export function ChatPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
                     question="Delete this chat?"
                     confirmLabel="Delete"
                     size="xs"
+                    busy={deleting}
                     onConfirm={() => void deleteCurrent()}
                     onKeep={() => {
                       setConfirmDelete(false);

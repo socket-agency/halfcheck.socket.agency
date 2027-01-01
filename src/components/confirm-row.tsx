@@ -44,9 +44,9 @@ export function ConfirmRow({
       aria-label={label}
       className={cn("flex flex-wrap items-center gap-2", className)}
       onKeyDown={(event) => {
-        if (event.key !== "Escape" || busy) return;
+        if (event.key !== "Escape") return;
         event.stopPropagation();
-        onKeep();
+        if (!busy) onKeep();
       }}
     >
       <span className={cn(size === "xs" ? "text-xs" : "text-sm", questionClassName)}>{question}</span>
