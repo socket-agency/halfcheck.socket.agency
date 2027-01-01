@@ -128,7 +128,7 @@ export async function getTask(projectId: string, taskId: string, executor: Execu
 }
 
 async function lockTask(taskId: string, tx: Executor): Promise<void> {
-  await tx.select({ id: tasks.id }).from(tasks).where(eq(tasks.id, taskId)).for("update");
+  await tx.select({ id: tasks.id }).from(tasks).where(eq(tasks.id, taskId)).for("no key update");
 }
 
 function assertDeployNoteFits(status: TaskStatus, deployNote: string | null | undefined): void {
