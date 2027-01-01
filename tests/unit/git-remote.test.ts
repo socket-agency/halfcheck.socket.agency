@@ -23,6 +23,11 @@ describe("normalizeRemote", () => {
     }
   });
 
+  it("reads what follows the colon of `user@host:` as a path, even when it is a number", () => {
+    expect(normalizeRemote("git@github.com:123456/repo.git")).toBe("github.com/123456/repo");
+    expect(normalizeRemote("https://github.com/123456/repo")).toBe("github.com/123456/repo");
+  });
+
   it("keeps nested groups and a port that is not the default port", () => {
     expect(normalizeRemote("git@gitlab.example.com:group/sub/repo.git")).toBe("gitlab.example.com/group/sub/repo");
     expect(normalizeRemote("ssh://git@git.example.com:2222/Org/repo.git")).toBe("git.example.com:2222/Org/repo");

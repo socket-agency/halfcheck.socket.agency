@@ -1,6 +1,7 @@
 const DEFAULT_PORTS: Record<string, string> = { "http:": "80", "https:": "443", "ssh:": "22", "git:": "9418" };
 const WITH_SCHEME = /^[a-z][a-z0-9+.-]*:\/\//i;
-const WITHOUT_SCHEME = /^(?:[^/]*@)?([^/:@]+)(?::(\d+)(?=\/)|:|(?=\/))(.+)$/;
+const WITH_USER = /^[^/@]*@([^/:@]+)(?::|(?=\/))(.+)$/;
+const WITHOUT_USER = /^([^/:@]+)(?::(\d+)(?=\/)|:|(?=\/))(.+)$/;
 const DOMAIN = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/i;
 const NEVER_IN_A_REPOSITORY_PATH = /[\s@:?#\\]/;
 
@@ -18,7 +19,9 @@ function partsOfUrl(text: string): RemoteParts | null {
 }
 
 function partsWithoutScheme(text: string): RemoteParts | null {
-  const match = WITHOUT_SCHEME.exec(text);
+  const withUser = WITH_USER.exec(text);
+  if (withUser) return { host: withUser[1], port: "", path: withUser[2] };
+  const match = WITHOUT_USER.exec(text);
   return match ? { host: match[1], port: match[2] ?? "", path: match[3] } : null;
 }
 
