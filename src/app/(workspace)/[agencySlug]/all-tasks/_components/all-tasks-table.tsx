@@ -10,6 +10,7 @@ import {
   type SortingState,
 } from "@tanstack/react-table";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
+import { FeatureTag } from "@/components/feature-tag";
 import { PriorityBadge } from "@/components/priority-badge";
 import { RefreshError } from "@/components/refresh-error";
 import { RepositoryTag } from "@/components/repository-tag";
@@ -63,6 +64,10 @@ export function AllTasksTable({ agencySlug, initialTasks, people }: Props) {
     () => new Map(projects.flatMap((project) => project.repositories.map((repository) => [repository.id, repository]))),
     [projects],
   );
+  const featureById = useMemo(
+    () => new Map(projects.flatMap((project) => project.features.map((feature) => [feature.id, feature]))),
+    [projects],
+  );
   const personById = useMemo(
     () => new Map([...people.agencyTeam, ...people.clients].map((person) => [person.id, person])),
     [people],
@@ -98,13 +103,19 @@ export function AllTasksTable({ agencySlug, initialTasks, people }: Props) {
         cell: ({ row, getValue }) => {
           const project = projectById.get(getValue());
           const repository = repositoryById.get(row.original.repositoryId ?? "");
+          const feature = featureById.get(row.original.featureId ?? "");
           return project ? (
             <div className="space-y-1">
               <span className="flex items-center gap-2 text-muted-foreground">
                 <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: projectColor(project.slug) }} />
                 <span className="truncate">{project.name}</span>
               </span>
-              {repository ? <RepositoryTag repository={repository} className="max-w-48" /> : null}
+              {repository || feature ? (
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  {repository ? <RepositoryTag repository={repository} className="max-w-48" /> : null}
+                  {feature ? <FeatureTag feature={feature} className="max-w-48" /> : null}
+                </div>
+              ) : null}
             </div>
           ) : null;
         },
@@ -156,7 +167,7 @@ export function AllTasksTable({ agencySlug, initialTasks, people }: Props) {
         cell: ({ getValue }) => <span className="text-muted-foreground">{formatRelativeTime(getValue())}</span>,
       }),
     ],
-    [agencySlug, projectById, repositoryById, personById],
+    [agencySlug, projectById, repositoryById, featureById, personById],
   );
 
   const sorting: SortingState = [{ id: filters.sort, desc: filters.order === "desc" }];
@@ -214,6 +225,7 @@ export function AllTasksTable({ agencySlug, initialTasks, people }: Props) {
               const person = task.assignedTo ? personById.get(task.assignedTo) : undefined;
               const due = formatDueDate(task.dueDate);
               const repository = repositoryById.get(task.repositoryId ?? "");
+              const feature = featureById.get(task.featureId ?? "");
               return (
                 <li key={task.id} className="space-y-2 px-4 py-3">
                   {project ? (
@@ -239,6 +251,7 @@ export function AllTasksTable({ agencySlug, initialTasks, people }: Props) {
                       </span>
                     ) : null}
                     {repository ? <RepositoryTag repository={repository} /> : null}
+                    {feature ? <FeatureTag feature={feature} /> : null}
                   </div>
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                     <span>{person ? person.name : task.assignedTo ? "No longer on the team" : "Unassigned"}</span>

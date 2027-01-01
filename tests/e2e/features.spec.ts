@@ -43,6 +43,8 @@ async function finishFeature(page: Page, featureId: string) {
   expect((await page.request.patch(`/api${PROJECT}/features/${featureId}`, { data: { finished: true } })).ok()).toBe(true);
 }
 
+const card = (page: Page, title: string) => page.getByRole("button", { name: new RegExp(`^${title}`) });
+
 test("the owner adds, renames, finishes, reopens and removes a feature in the project settings", async ({ ownerPage }) => {
   const name = `Checkout ${stamp()}`;
   const later = `Onboarding ${stamp()}`;
@@ -193,4 +195,22 @@ test("a project without features has no feature picker", async ({ ownerPage }) =
   await ownerPage.goto(`${PROJECT}/tasks/${task.id}`);
   await expect(ownerPage.getByRole("dialog").getByRole("combobox", { name: "Status" })).toBeVisible();
   await expect(ownerPage.getByRole("combobox", { name: "Feature" })).toHaveCount(0);
+});
+
+test("a card on the board and a row of All tasks name the feature of the task", async ({ ownerPage }) => {
+  const feature = await storeFeature(ownerPage, `Checkout ${stamp()}`);
+  const title = `Tagged ${stamp()}`;
+  const plainTitle = `Ungrouped ${stamp()}`;
+  await storeTask(ownerPage, { title, featureId: feature.id });
+  await storeTask(ownerPage, { title: plainTitle });
+
+  await ownerPage.goto(PROJECT);
+  await expect(card(ownerPage, title)).toContainText(feature.name);
+  await expect(card(ownerPage, plainTitle)).not.toContainText("No feature");
+
+  await ownerPage.goto("/acme/all-tasks");
+  await expect(ownerPage.getByRole("row").filter({ hasText: title })).toContainText(feature.name);
+  await ownerPage.setViewportSize(PHONE);
+  await expect(ownerPage.getByRole("list", { name: "Tasks" }).getByRole("listitem").filter({ hasText: title })).toContainText(feature.name);
+  expect(await overflowsSideways(ownerPage)).toBe(false);
 });

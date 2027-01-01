@@ -11,3 +11,12 @@ export function FeatureLabel({ feature, className }: { feature: FeatureEntry; cl
     </span>
   );
 }
+
+export function FeatureTag({ feature, className }: { feature: FeatureEntry; className?: string }) {
+  return (
+    <span className={cn("inline-flex max-w-full min-w-0 items-center gap-1 text-[11px] leading-4 text-muted-foreground", className)}>
+      <Layers aria-hidden className="size-3 shrink-0" style={{ color: feature.color }} />
+      <span className="truncate">{feature.name}</span>
+    </span>
+  );
+}

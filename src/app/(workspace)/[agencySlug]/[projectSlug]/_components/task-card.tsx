@@ -2,6 +2,7 @@
 
 import type { CSSProperties, ReactNode } from "react";
 import { ArrowRight } from "lucide-react";
+import { FeatureTag } from "@/components/feature-tag";
 import { PriorityBadge } from "@/components/priority-badge";
 import { RepositoryTag } from "@/components/repository-tag";
 import { UserAvatar } from "@/components/user-avatar";
@@ -22,6 +23,7 @@ export function TaskCard({
   onMoveNext,
   onToggleHumanReview,
   showRepository = true,
+  showFeature = true,
 }: {
   task: Task;
   onOpen: (taskId: string) => void;
@@ -31,9 +33,11 @@ export function TaskCard({
   onMoveNext?: (taskId: string) => void;
   onToggleHumanReview?: (taskId: string, passed: boolean) => void;
   showRepository?: boolean;
+  showFeature?: boolean;
 }) {
-  const { peopleById, repositories, role } = useProject();
+  const { peopleById, repositories, features, role } = useProject();
   const repository = showRepository ? repositories.find((candidate) => candidate.id === task.repositoryId) : undefined;
+  const feature = showFeature ? features.find((candidate) => candidate.id === task.featureId) : undefined;
   const inReview = task.status === "in_review";
   const assignee = task.assignedTo ? peopleById.get(task.assignedTo) : undefined;
   const due = formatDueDate(task.dueDate);
@@ -64,9 +68,10 @@ export function TaskCard({
         {task.status === "to_deploy" && task.deployNote ? (
           <p className="mt-1 truncate text-xs text-muted-foreground">{task.deployNote}</p>
         ) : null}
-        {repository ? (
-          <div className="mt-2 flex min-w-0">
-            <RepositoryTag repository={repository} />
+        {repository || feature ? (
+          <div className="mt-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            {repository ? <RepositoryTag repository={repository} /> : null}
+            {feature ? <FeatureTag feature={feature} /> : null}
           </div>
         ) : null}
         <div className="mt-2.5 flex min-w-0 items-center gap-2">
