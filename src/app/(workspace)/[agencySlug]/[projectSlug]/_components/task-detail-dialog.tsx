@@ -397,7 +397,7 @@ export function TaskDetailDialog({
                   </div>
                 ) : task.description ? (
                   <div className="group/desc relative">
-                    <Markdown className="text-sm leading-relaxed text-muted-foreground">{task.description}</Markdown>
+                    <Markdown className="text-sm leading-relaxed">{task.description}</Markdown>
                     {canEdit ? (
                       <Button
                         variant="ghost"
