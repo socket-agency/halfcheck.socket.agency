@@ -1,6 +1,6 @@
 import { asc, eq } from "drizzle-orm";
-import { db } from "@/db";
-import { comments, users, type TaskCreator, type TaskTeam } from "@/db/schema";
+import { db, type Executor } from "@/db";
+import { agentSessions, comments, tasks, users, type TaskCreator, type TaskTeam } from "@/db/schema";
 import { logTaskEvent } from "@/lib/task-events";
 import { announceTask } from "./announce";
 import { teamLookupForTask } from "./shared";
@@ -39,6 +39,11 @@ export async function listComments(taskId: string): Promise<CommentWithAuthor[]>
   return rows.map((row) => ({ ...row, authorTeam: teamOf(row.authorId) }));
 }
 
+async function lockSessionOfTask(taskId: string, tx: Executor): Promise<void> {
+  const sessionOfTask = tx.select({ id: tasks.sessionId }).from(tasks).where(eq(tasks.id, taskId));
+  await tx.select({ id: agentSessions.id }).from(agentSessions).where(eq(agentSessions.id, sessionOfTask)).for("update");
+}
+
 export async function addComment(
   taskId: string,
   authorId: string,
@@ -46,6 +51,7 @@ export async function addComment(
   createdVia: TaskCreator,
 ): Promise<CommentWithAuthor> {
   const comment = await db.transaction(async (tx) => {
+    await lockSessionOfTask(taskId, tx);
     const [row] = await tx
       .insert(comments)
       .values({ taskId, authorId, body, createdVia })

@@ -4,8 +4,9 @@ import { db } from "@/db";
 import { comments, taskEvents } from "@/db/schema";
 import { addComment, listComments } from "@/lib/data/comments";
 import { listTaskEvents } from "@/lib/data/events";
+import { unreadMessages } from "@/lib/data/sessions";
 import { logTaskEvent } from "@/lib/task-events";
-import { createTask, createUser, createWorkspace, addProjectMember } from "../../helpers/factories";
+import { createSession, createTask, createUser, createWorkspace, addProjectMember } from "../../helpers/factories";
 
 describe("comments", () => {
   it("adds a comment with its author's name and team and logs comment_added", async () => {
@@ -27,6 +28,15 @@ describe("comments", () => {
       expect.objectContaining({ type: "comment_added", actorId: owner.id, metadata: { commentId: mine.id } }),
       expect.objectContaining({ type: "comment_added", actorId: client.id }),
     ]);
+  });
+
+  it("writes a comment on a task with a session, and the session gets it", async () => {
+    const { project, owner } = await createWorkspace();
+    const session = await createSession(project.id, owner.id);
+    const task = await createTask(project.id, { sessionId: session.id });
+    const written = [await addComment(task.id, owner.id, "First", "person"), await addComment(task.id, owner.id, "Second", "person")];
+    expect((await listComments(task.id)).map(({ id }) => id)).toEqual(written.map(({ id }) => id));
+    expect((await unreadMessages(project.id, session.id)).map(({ seq, body }) => [seq, body])).toEqual(written.map(({ seq, body }) => [seq, body]));
   });
 
   it("labels outside contributors as agency team and people with no membership as unknown", async () => {
