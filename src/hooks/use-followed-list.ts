@@ -12,9 +12,12 @@ interface FollowedListOptions<T> {
   failureText: string;
   initial?: T[];
   enabled?: boolean;
+  countsAsChange?: (shown: readonly T[], fresh: readonly T[]) => boolean;
 }
 
-export function useFollowedList<T extends { id: string }>({ url, field, failureText, initial, enabled = true }: FollowedListOptions<T>) {
+const always = () => true;
+
+export function useFollowedList<T extends { id: string }>({ url, field, failureText, initial, enabled = true, countsAsChange = always }: FollowedListOptions<T>) {
   const [items, replaceItems] = useState<T[]>(initial ?? []);
   const [loading, setLoading] = useState(initial === undefined);
   const [error, setError] = useState<string | null>(null);
@@ -45,10 +48,11 @@ export function useFollowedList<T extends { id: string }>({ url, field, failureT
     if (!request.accept()) return "missed";
     const next = keepUnchanged(latest.current, answer[field]);
     if (next === latest.current) return "unchanged";
+    const changed = countsAsChange(latest.current, next);
     latest.current = next;
     replaceItems(next);
-    return "changed";
-  }, [url, field, guard]);
+    return changed ? "changed" : "unchanged";
+  }, [url, field, guard, countsAsChange]);
 
   const describe = useCallback((failure: unknown) => endedAccess(failure) ?? (failure instanceof Error ? failure.message : failureText), [failureText]);
 

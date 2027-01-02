@@ -1,3 +1,4 @@
+import { keepUnchanged } from "@/lib/live-answer";
 import { claudeSessionIdSchema, sessionDirectorySchema } from "@/lib/schemas/session";
 import { NO_SESSION } from "@/lib/schemas/task";
 import type { TaskCreator, TaskTeam } from "@/lib/types";
@@ -128,6 +129,12 @@ export function sessionEntry(session: StoredSession, now: Date = new Date()): Se
     lastSeenAt: session.lastSeenAt.toISOString(),
     endedAt: session.endedAt?.toISOString() ?? null,
   };
+}
+
+export function onlySeenAgain<T extends Pick<SessionEntry, "id" | "lastSeenAt">>(shown: readonly T[], fresh: readonly T[]): boolean {
+  const withoutLastSeen = (sessions: readonly T[]) => sessions.map((session) => ({ ...session, lastSeenAt: null }));
+  const before = withoutLastSeen(shown);
+  return keepUnchanged(before, withoutLastSeen(fresh)) === before;
 }
 
 export function sessionEntries(sessions: readonly StoredSession[], now: Date = new Date()): SessionEntry[] {

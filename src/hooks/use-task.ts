@@ -5,7 +5,7 @@ import { ApiError, apiFetch, endedAccess } from "@/lib/api-client";
 import { taskApi, type ProjectScope } from "@/lib/api-paths";
 import { FAILURES_BEFORE_ERROR, answerDeadline, createAnswerGuard, sameContent, type FollowAnswer } from "@/lib/live-answer";
 import type { UpdateTaskInput } from "@/lib/schemas/task";
-import type { TaskSession } from "@/lib/session-view";
+import { onlySeenAgain, type TaskSession } from "@/lib/session-view";
 import type { Task } from "@/lib/types";
 
 interface TaskAnswer {
@@ -14,6 +14,8 @@ interface TaskAnswer {
 }
 
 const sameSession = (a: TaskSession | null, b: TaskSession | null) => (a && b ? sameContent(a, b) : a === b);
+
+const inList = (session: TaskSession | null) => (session ? [session] : []);
 
 const isGone = (failure: unknown) => failure instanceof ApiError && failure.status === 404;
 
@@ -41,10 +43,11 @@ export function useTask(scope: ProjectScope, taskId: string, initial: Task | nul
   }, []);
 
   const showSession = useCallback((next: TaskSession | null): boolean => {
-    if (sameSession(shownSession.current, next)) return false;
+    const before = shownSession.current;
+    if (sameSession(before, next)) return false;
     shownSession.current = next;
     setSession(next);
-    return true;
+    return !onlySeenAgain(inList(before), inList(next));
   }, []);
 
   const follow = useCallback(async (signal?: AbortSignal): Promise<FollowAnswer> => {

@@ -4,8 +4,10 @@ import { useFollowedList } from "@/hooks/use-followed-list";
 import { useLiveRefresh } from "@/hooks/use-live-refresh";
 import { apiFetch } from "@/lib/api-client";
 import { projectApi, type ProjectScope } from "@/lib/api-paths";
-import { withEndedSession, type SessionEntry, type SessionListItem } from "@/lib/session-view";
+import { onlySeenAgain, withEndedSession, type SessionEntry, type SessionListItem } from "@/lib/session-view";
 import { useWorkspace } from "../../_components/workspace-provider";
+
+const isNews = (shown: readonly SessionListItem[], fresh: readonly SessionListItem[]) => !onlySeenAgain(shown, fresh);
 
 export function useSessions(scope: ProjectScope, projectId: string, wanted: boolean) {
   const url = `${projectApi(scope)}/sessions`;
@@ -15,6 +17,7 @@ export function useSessions(scope: ProjectScope, projectId: string, wanted: bool
     field: "sessions",
     failureText: "Could not load sessions",
     enabled: wanted,
+    countsAsChange: isNews,
   });
   useLiveRefresh(async (signal) => (wanted ? follow(signal) : "unchanged"), {
     shows: (change) => wanted && change.projectId === projectId,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { commentDelivery, commentHint, knownSessionIds, openSession, resumeCommand, sessionEndText, withEndedSession, sessionEntries, sessionState, sessionStateLabels } from "@/lib/session-view";
+import { commentDelivery, commentHint, knownSessionIds, onlySeenAgain, openSession, resumeCommand, sessionEndText, withEndedSession, sessionEntries, sessionState, sessionStateLabels } from "@/lib/session-view";
 
 const CLAUDE_SESSION_ID = "5f0c2a52-0d6e-4b57-9a55-6f6f4e1f2b11";
 
@@ -53,6 +53,28 @@ describe("sessionEntries", () => {
       },
       { id: "b", name: "Build search", state: "ended", repositoryId: "r", resumeCommand: null, lastSeenAt: NOW.toISOString(), endedAt: endedAt.toISOString() },
     ]);
+  });
+});
+
+describe("onlySeenAgain", () => {
+  const LATER = new Date("2026-12-01T12:01:00.000Z");
+  const shown = sessionEntries([stored("a"), stored("b")], NOW);
+  const fresh = (b: object = {}) => sessionEntries([stored("b", { lastSeenAt: LATER, ...b }), stored("a")], NOW);
+
+  it("is true when nothing but the last sign of life is new, in any order", () => {
+    expect(onlySeenAgain(shown, fresh())).toBe(true);
+  });
+
+  it("is false when a session has another change, came or went", () => {
+    expect(onlySeenAgain(shown, fresh({ name: "Build filters" }))).toBe(false);
+    expect(onlySeenAgain(shown, fresh({ endedAt: LATER }))).toBe(false);
+    expect(onlySeenAgain(shown, shown.slice(1))).toBe(false);
+    expect(onlySeenAgain([], shown)).toBe(false);
+  });
+
+  it("is false when the sign of life brings an idle session back to running", () => {
+    const idle = sessionEntries([stored("a", { lastSeenAt: new Date(TWO_HOURS_AGO) })], NOW);
+    expect(onlySeenAgain(idle, sessionEntries([stored("a")], NOW))).toBe(false);
   });
 });
 
