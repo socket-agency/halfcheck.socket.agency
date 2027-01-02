@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useProject } from "@/app/(workspace)/[agencySlug]/[projectSlug]/_components/project-provider";
 import { TaskActivity } from "@/app/(workspace)/[agencySlug]/[projectSlug]/_components/task-activity";
-import type { SessionEntry, SessionReading } from "@/lib/session-view";
+import type { SessionEntry, TaskSession } from "@/lib/session-view";
 
 vi.mock("@/app/(workspace)/[agencySlug]/[projectSlug]/_components/project-provider", () => ({ useProject: vi.fn() }));
 
@@ -16,7 +16,7 @@ const SESSION: SessionEntry = {
   lastSeenAt: "2026-12-01T12:00:00.000Z",
   endedAt: null,
 };
-const READING: SessionReading = { id: "s1", readSeq: 5, since: "2026-12-01T10:00:00.000Z" };
+const READING: TaskSession = { ...SESSION, readSeq: 5, since: "2026-12-01T10:00:00.000Z" };
 
 const comment = (seq: number, body: string, createdVia: "person" | "agent" = "person") => ({
   id: `c${seq}`,
@@ -32,13 +32,13 @@ const comment = (seq: number, body: string, createdVia: "person" | "agent" = "pe
 
 type Props = Parameters<typeof TaskActivity>[0];
 
-function activity({ comments = [], events = [], ...props }: { comments?: object[]; events?: object[]; session?: SessionEntry; reading?: SessionReading | null }) {
+function activity({ comments = [], events = [], ...props }: { comments?: object[]; events?: object[]; session?: SessionEntry; reading?: TaskSession | null }) {
   const history = { events: { events, loading: false, error: null }, comments: { comments, loading: false, error: null } };
   return renderToStaticMarkup(createElement(TaskActivity, { ...history, ...props } as unknown as Props));
 }
 
 beforeEach(() => {
-  const project = { peopleById: new Map(), repositoryNames: new Map(), featureNames: new Map(), sessionNames: new Map([["s1", "Build search"], ["s2", "Fix login"]]) };
+  const project = { peopleById: new Map(), repositoryNames: new Map(), featureNames: new Map() };
   vi.mocked(useProject).mockReturnValue(project as unknown as ReturnType<typeof useProject>);
 });
 
@@ -67,7 +67,7 @@ describe("the comments of a task with a session", () => {
 
 describe("the log of a task whose session changed", () => {
   const change = (oldValue: string | null, newValue: string | null) => {
-    const event = { id: "e1", taskId: "t1", type: "session_changed", actorName: "Jane", oldValue, newValue, metadata: null, createdAt: "2026-12-01T11:00:00.000Z" };
+    const event = { id: "e1", taskId: "t1", type: "session_changed", actorName: "Jane", oldValue, newValue, sessionNames: { s1: "Build search", s2: "Fix login" }, metadata: null, createdAt: "2026-12-01T11:00:00.000Z" };
     return activity({ reading: null, events: [event] }).replace(/<[^>]*>/g, "");
   };
 

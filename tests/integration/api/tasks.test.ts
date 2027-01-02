@@ -318,15 +318,27 @@ describe("the session of a task, over the REST routes", () => {
     expect((await asMember.json()).task.sessionId).toBe(session.id);
   });
 
-  it("comes with how far the session has read, except for a client and on a task without a session", async () => {
+  it("comes with what the open task shows of it, also when it ended, except for a client and on a task without a session", async () => {
     const ws = await createWorkspace();
-    const session = await createSession(ws.project.id, ws.owner.id, { readSeq: 12 });
+    const claudeSessionId = crypto.randomUUID();
+    const endedAt = new Date("2026-12-01T12:00:00.000Z");
+    const session = await createSession(ws.project.id, ws.owner.id, { name: "Search", readSeq: 12, claudeSessionId, directory: "/repos/app", host: "laptop", endedAt });
     const inSession = await seedTask(ws.project.id, { sessionId: session.id });
     const loose = await seedTask(ws.project.id);
     const reading = async (user: Workspace["owner"], taskId: string) =>
       (await (await getTask(jsonRequest("/x", { cookie: await cookieFor(user) }), taskParams(ws, taskId))).json()).session;
 
-    expect(await reading(ws.member, inSession.id)).toEqual({ id: session.id, readSeq: 12, since: inSession.sessionSince!.toISOString() });
+    expect(await reading(ws.member, inSession.id)).toEqual({
+      id: session.id,
+      name: "Search",
+      state: "ended",
+      repositoryId: null,
+      resumeCommand: `cd '/repos/app' && claude --resume ${claudeSessionId}`,
+      lastSeenAt: session.lastSeenAt.toISOString(),
+      endedAt: endedAt.toISOString(),
+      readSeq: 12,
+      since: inSession.sessionSince!.toISOString(),
+    });
     expect(await reading(ws.member, loose.id)).toBeNull();
     expect(await reading(ws.client, inSession.id)).toBeNull();
   });

@@ -6,7 +6,7 @@ import { listFeaturesOfProjects } from "@/lib/data/features";
 import { listProjectMembers, listProjectPeople, type Person, type ProjectMemberRow } from "@/lib/data/members";
 import { listProjectsForUser, type ProjectWithRole } from "@/lib/data/projects";
 import { listRepositoriesOfProjects } from "@/lib/data/repositories";
-import { listSessionsOfProjects } from "@/lib/data/sessions";
+import { listOpenSessionsOfProjects } from "@/lib/data/sessions";
 import type { SafeAgency } from "@/lib/data/shared";
 import { getBoardSummary, type BoardSummary } from "@/lib/data/summary";
 import { withFeatureColors } from "@/lib/feature-view";
@@ -53,7 +53,7 @@ export const getWorkspace = cache(
     const [repositories, features, sessions] = await Promise.all([
       listRepositoriesOfProjects(projectIds),
       listFeaturesOfProjects(projectIds),
-      listSessionsOfProjects(projects.filter((project) => seesSessions(project.role)).map((project) => project.id)),
+      listOpenSessionsOfProjects(projects.filter((project) => seesSessions(project.role)).map((project) => project.id)),
     ]);
     return {
       userId,

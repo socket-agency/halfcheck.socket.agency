@@ -23,6 +23,7 @@ import { formatDate } from "@/lib/dates";
 import { canChangeStatus, canDeleteAttachment, canDeleteTask, canEditTask, canManageFeatures } from "@/lib/permissions";
 import { reviewsVisibleTo } from "@/lib/reviews";
 import type { UpdateTaskInput } from "@/lib/schemas/task";
+import { openSession } from "@/lib/session-view";
 import { creatorLabels, nextStatus, statusColors, statusLabels, teamLabels } from "@/lib/task-config";
 import { taskPriorities, taskStatuses, taskTeams, type Task, type TaskPriority, type TaskStatus, type TaskTeam } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -67,7 +68,7 @@ export function TaskDetailDialog({
 }) {
   const user = useCurrentUser();
   const { scope, project, role, repositories, features, sessions } = useProject();
-  const { task, reading, error, follow: followTask, update, remove } = useTask(scope, taskId, initialTask, onChanged);
+  const { task, session: loadedSession, error, follow: followTask, update, remove } = useTask(scope, taskId, initialTask, onChanged);
   const history = useTaskHistory(scope, taskId);
   useLiveRefresh(
     async (signal) => {
@@ -101,7 +102,8 @@ export function TaskDetailDialog({
 
   const canEdit = task ? canEditTask(role, user.id, task) : false;
   const canMove = canChangeStatus(role);
-  const session = task?.sessionId ? sessions.find((candidate) => candidate.id === task.sessionId) : undefined;
+  const reading = loadedSession?.id === task?.sessionId ? loadedSession : null;
+  const session = reading ?? openSession(task?.sessionId ?? null, sessions);
   const next = task && canMove ? nextStatus(task.status) : null;
 
   async function send(updates: UpdateTaskInput) {
@@ -513,7 +515,7 @@ export function TaskDetailDialog({
                 events={history.events}
                 comments={history.comments}
                 session={session}
-                reading={reading?.id === task.sessionId ? reading : null}
+                reading={reading}
               />
             </div>
 

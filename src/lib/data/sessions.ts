@@ -1,8 +1,7 @@
-import { and, asc, desc, eq, getTableColumns, gt, gte, inArray, isNotNull, lt, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, gt, gte, inArray, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { db, type Executor } from "@/db";
 import { agencyMembers, agentSessions, comments, notDeleted, projectMembers, projects, tasks, users, type AgentSession, type ProjectRole } from "@/db/schema";
 import { effectiveRole, type EffectiveRole } from "@/lib/permissions";
-import type { SessionReading } from "@/lib/session-view";
 import type { StartSessionInput } from "@/lib/schemas/session";
 import { announceProject } from "./announce";
 import { DataError } from "./errors";
@@ -84,9 +83,13 @@ export async function listSessions(projectId: string): Promise<ListedSession[]> 
     .orderBy(...openFirst);
 }
 
-export async function listSessionsOfProjects(projectIds: string[]): Promise<AgentSession[]> {
+export async function listOpenSessionsOfProjects(projectIds: string[]): Promise<AgentSession[]> {
   if (projectIds.length === 0) return [];
-  return db.select().from(agentSessions).where(inArray(agentSessions.projectId, projectIds)).orderBy(...openFirst);
+  return db
+    .select()
+    .from(agentSessions)
+    .where(and(inArray(agentSessions.projectId, projectIds), isNull(agentSessions.endedAt)))
+    .orderBy(...openFirst);
 }
 
 export async function findSessionByClaudeId(projectIds: string[], claudeSessionId: string): Promise<AgentSession | null> {
@@ -99,13 +102,18 @@ export async function findSessionByClaudeId(projectIds: string[], claudeSessionI
   return session ?? null;
 }
 
-export async function getSessionReading(projectId: string, sessionId: string): Promise<Omit<SessionReading, "since"> | null> {
-  const [reading] = await db
-    .select({ id: agentSessions.id, readSeq: agentSessions.readSeq })
+export async function getSession(projectId: string, sessionId: string): Promise<AgentSession | null> {
+  const [session] = await db.select().from(agentSessions).where(inProject(projectId, sessionId)).limit(1);
+  return session ?? null;
+}
+
+export async function namesOfSessions(sessionIds: readonly string[]): Promise<Map<string, string>> {
+  if (sessionIds.length === 0) return new Map();
+  const rows = await db
+    .select({ id: agentSessions.id, name: agentSessions.name })
     .from(agentSessions)
-    .where(inProject(projectId, sessionId))
-    .limit(1);
-  return reading ?? null;
+    .where(inArray(agentSessions.id, [...new Set(sessionIds)]));
+  return new Map(rows.map(({ id, name }) => [id, name]));
 }
 
 export async function touchSession(projectId: string, sessionId: string): Promise<AgentSession> {

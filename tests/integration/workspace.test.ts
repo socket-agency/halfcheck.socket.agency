@@ -57,7 +57,7 @@ describe("getWorkspace", () => {
     expect(await namesFor(client.id)).toEqual({ [project.slug]: ["Checkout", "Search"] });
   });
 
-  it("lists the sessions of every project on which the person may see sessions, ended sessions included", async () => {
+  it("lists the sessions of every project on which the person may see sessions, without the ended sessions", async () => {
     const { agency, project, owner, client } = await createWorkspace();
     const worked = await createProject(agency.id, { name: "Worked", slug: "worked" });
     await addProjectMember(worked.id, client.id, "contributor");
@@ -67,8 +67,8 @@ describe("getWorkspace", () => {
     const namesFor = async (userId: string) =>
       Object.fromEntries((await getWorkspace(userId, agency.slug))!.projects.map((p) => [p.slug, p.sessions.map((s) => s.name)]));
 
-    expect(await namesFor(owner.id)).toEqual({ [project.slug]: ["Hidden from the client"], worked: ["Search", "Old"] });
-    expect(await namesFor(client.id)).toEqual({ [project.slug]: [], worked: ["Search", "Old"] });
+    expect(await namesFor(owner.id)).toEqual({ [project.slug]: ["Hidden from the client"], worked: ["Search"] });
+    expect(await namesFor(client.id)).toEqual({ [project.slug]: [], worked: ["Search"] });
   });
 
   it("is null for people outside the agency", async () => {

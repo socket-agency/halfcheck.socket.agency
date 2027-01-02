@@ -151,7 +151,7 @@ describe("GET /api/[agencySlug]/[projectSlug]/tasks/[id]/events", () => {
 
   it("keeps sessions out of the log that a client reads", async () => {
     const ws = await createWorkspace();
-    const session = await createSession(ws.project.id, ws.owner.id);
+    const session = await createSession(ws.project.id, ws.owner.id, { name: "Build search", endedAt: new Date() });
     const task = await createTask(ws.project.id, { title: "Search", status: "todo", priority: "medium", sessionId: session.id }, ws.owner.id, "agent");
     await updateTask(ws.project.id, task.id, { sessionId: null }, ws.owner.id);
     const logFor = async (user: typeof ws.owner) =>
@@ -160,7 +160,12 @@ describe("GET /api/[agencySlug]/[projectSlug]/tasks/[id]/events", () => {
     const forClient = await logFor(ws.client);
     expect(forClient.map((event) => event.type)).toEqual(["task_created"]);
     expect(JSON.stringify(forClient)).not.toMatch(/session/i);
-    expect((await logFor(ws.member)).at(-1)).toMatchObject({ type: "session_changed", oldValue: session.id, newValue: null });
+    expect((await logFor(ws.member)).at(-1)).toMatchObject({
+      type: "session_changed",
+      oldValue: session.id,
+      newValue: null,
+      sessionNames: { [session.id]: "Build search" },
+    });
   });
 
   it("is not available for deleted tasks or to strangers", async () => {

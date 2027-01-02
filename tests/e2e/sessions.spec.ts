@@ -85,6 +85,11 @@ test("the open task names its session, says its state and copies the command tha
   await endSession(session.id);
   await expect(dialog.getByText("Ended", { exact: true })).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Copy resume command" })).toBeVisible();
+
+  await ownerPage.reload();
+  await expect(dialog).toContainText(session.name);
+  await expect(dialog.getByText("Ended", { exact: true })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Copy resume command" })).toBeVisible();
 });
 
 test("the open task has no session row for a task without a session, and none for a client", async ({ ownerPage, clientPage }) => {
@@ -140,5 +145,8 @@ test("the activity log names the sessions when a task changes hands", async ({ o
   const dialog = ownerPage.getByRole("dialog");
   await expect(dialog).toContainText(first.name);
   await agent.call("update_task", { taskId: task.id, sessionId: second.id });
+  await expect(dialog).toContainText(`changed the session from ${first.name} to ${second.name}`);
+  await endSession(first.id);
+  await ownerPage.reload();
   await expect(dialog).toContainText(`changed the session from ${first.name} to ${second.name}`);
 });

@@ -36,7 +36,7 @@ import {
   commentHint,
   type CommentDelivery,
   type SessionEntry,
-  type SessionReading,
+  type TaskSession,
 } from "@/lib/session-view";
 import {
   priorityColors,
@@ -91,9 +91,10 @@ function Colored({ color, children }: { color: string; children: React.ReactNode
 }
 
 function EventDescription({ event }: { event: TaskEventWithActor }) {
-  const { peopleById, repositoryNames, featureNames, sessionNames } = useProject();
+  const { peopleById, repositoryNames, featureNames } = useProject();
   const actor = <span className="font-medium text-foreground">{event.actorName ?? "System"}</span>;
   const meta = (event.metadata ?? null) as Record<string, unknown> | null;
+  const sessionNames = new Map(Object.entries(event.sessionNames ?? {}));
   const nameById = new Map([...peopleById].map(([id, person]) => [id, person.name]));
   const personName = (value: unknown) => {
     const ref = resolvePersonRef(value, nameById);
@@ -286,7 +287,7 @@ export function TaskActivity({
   comments,
   session,
   reading,
-}: Pick<TaskHistory, "events" | "comments"> & { session?: SessionEntry; reading: SessionReading | null }) {
+}: Pick<TaskHistory, "events" | "comments"> & { session?: SessionEntry; reading: TaskSession | null }) {
   const commentId = useId();
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);

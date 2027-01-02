@@ -39,11 +39,12 @@ export interface SessionEntry {
   endedAt: string | null;
 }
 
-export interface SessionReading {
-  id: string;
+interface SessionReading {
   readSeq: number;
   since: Date | string | null;
 }
+
+export type TaskSession = SessionEntry & SessionReading;
 
 interface DeliverableComment {
   createdVia: TaskCreator | null;
@@ -87,8 +88,8 @@ export function resumeCommand({ directory, claudeSessionId }: ResumableSession):
   return sessionDirectorySchema.safeParse(directory).success ? `cd '${directory}' && ${resume}` : resume;
 }
 
-export function sessionEntries(sessions: readonly StoredSession[], now: Date = new Date()): SessionEntry[] {
-  return sessions.map((session) => ({
+export function sessionEntry(session: StoredSession, now: Date = new Date()): SessionEntry {
+  return {
     id: session.id,
     name: session.name,
     state: sessionState(session, now),
@@ -96,7 +97,11 @@ export function sessionEntries(sessions: readonly StoredSession[], now: Date = n
     resumeCommand: resumeCommand(session),
     lastSeenAt: session.lastSeenAt.toISOString(),
     endedAt: session.endedAt?.toISOString() ?? null,
-  }));
+  };
+}
+
+export function sessionEntries(sessions: readonly StoredSession[], now: Date = new Date()): SessionEntry[] {
+  return sessions.map((session) => sessionEntry(session, now));
 }
 
 export function openSession(sessionId: string | null, sessions: readonly SessionEntry[]): SessionEntry | undefined {

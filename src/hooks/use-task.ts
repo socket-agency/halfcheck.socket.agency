@@ -5,15 +5,15 @@ import { ApiError, apiFetch, endedAccess } from "@/lib/api-client";
 import { taskApi, type ProjectScope } from "@/lib/api-paths";
 import { FAILURES_BEFORE_ERROR, answerDeadline, createAnswerGuard, sameContent, type FollowAnswer } from "@/lib/live-answer";
 import type { UpdateTaskInput } from "@/lib/schemas/task";
-import type { SessionReading } from "@/lib/session-view";
+import type { TaskSession } from "@/lib/session-view";
 import type { Task } from "@/lib/types";
 
 interface TaskAnswer {
   task: Task;
-  session: SessionReading | null;
+  session: TaskSession | null;
 }
 
-const sameReading = (a: SessionReading | null, b: SessionReading | null) => (a && b ? sameContent(a, b) : a === b);
+const sameSession = (a: TaskSession | null, b: TaskSession | null) => (a && b ? sameContent(a, b) : a === b);
 
 const isGone = (failure: unknown) => failure instanceof ApiError && failure.status === 404;
 
@@ -26,13 +26,13 @@ const describeFailure = (failure: unknown): string =>
 export function useTask(scope: ProjectScope, taskId: string, initial: Task | null, onLoaded?: (task: Task) => void) {
   const onFresh = useEffectEvent((fresh: Task) => onLoaded?.(fresh));
   const [task, setTask] = useState<Task | null>(initial);
-  const [reading, setReading] = useState<SessionReading | null>(null);
+  const [session, setSession] = useState<TaskSession | null>(null);
   const [error, setError] = useState<string | null>(null);
   const url = taskApi(scope, taskId);
 
   const [guard] = useState(createAnswerGuard);
   const shown = useRef(initial);
-  const shownReading = useRef<SessionReading | null>(null);
+  const shownSession = useRef<TaskSession | null>(null);
   const failuresInARow = useRef(0);
 
   const show = useCallback((next: Task) => {
@@ -40,22 +40,22 @@ export function useTask(scope: ProjectScope, taskId: string, initial: Task | nul
     setTask(next);
   }, []);
 
-  const showReading = useCallback((next: SessionReading | null): boolean => {
-    if (sameReading(shownReading.current, next)) return false;
-    shownReading.current = next;
-    setReading(next);
+  const showSession = useCallback((next: TaskSession | null): boolean => {
+    if (sameSession(shownSession.current, next)) return false;
+    shownSession.current = next;
+    setSession(next);
     return true;
   }, []);
 
   const follow = useCallback(async (signal?: AbortSignal): Promise<FollowAnswer> => {
     const request = guard.startRequest();
     try {
-      const { task: fresh, session } = await apiFetch<TaskAnswer>(url, { signal: answerDeadline(signal) });
+      const { task: fresh, session: freshSession } = await apiFetch<TaskAnswer>(url, { signal: answerDeadline(signal) });
       failuresInARow.current = 0;
       if (!request.accept()) return "missed";
       setError(null);
-      const readingChanged = showReading(session);
-      if (shown.current && sameContent(shown.current, fresh)) return readingChanged ? "changed" : "unchanged";
+      const sessionChanged = showSession(freshSession);
+      if (shown.current && sameContent(shown.current, fresh)) return sessionChanged ? "changed" : "unchanged";
       show(fresh);
       return "changed";
     } catch (failure) {
@@ -65,16 +65,16 @@ export function useTask(scope: ProjectScope, taskId: string, initial: Task | nul
       if (certain && request.isCurrent()) setError(describeFailure(failure));
       return endedAccess(failure) ? "ended" : "missed";
     }
-  }, [url, guard, show, showReading]);
+  }, [url, guard, show, showSession]);
 
   useEffect(() => {
     let active = true;
     const request = guard.startRequest();
     apiFetch<TaskAnswer>(url)
-      .then(({ task: fresh, session }) => {
+      .then(({ task: fresh, session: freshSession }) => {
         if (!active || !request.accept()) return;
         setError(null);
-        showReading(session);
+        showSession(freshSession);
         const before = shown.current;
         if (before && Date.parse(String(fresh.updatedAt)) < Date.parse(String(before.updatedAt))) return;
         show(fresh);
@@ -86,7 +86,7 @@ export function useTask(scope: ProjectScope, taskId: string, initial: Task | nul
     return () => {
       active = false;
     };
-  }, [url, guard, show, showReading]);
+  }, [url, guard, show, showSession]);
 
   const update = useCallback(
     async (updates: UpdateTaskInput): Promise<Task> => {
@@ -108,5 +108,5 @@ export function useTask(scope: ProjectScope, taskId: string, initial: Task | nul
     await guard.whileSaving(() => apiFetch(url, { method: "DELETE" }));
   }, [url, guard]);
 
-  return { task, reading, error, follow, update, remove };
+  return { task, session, error, follow, update, remove };
 }

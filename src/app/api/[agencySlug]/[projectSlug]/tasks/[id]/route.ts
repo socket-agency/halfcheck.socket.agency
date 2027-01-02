@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server";
 import { requireTaskAccess } from "@/lib/api-auth";
 import { isDataError } from "@/lib/data/errors";
-import { getSessionReading } from "@/lib/data/sessions";
+import { getSession } from "@/lib/data/sessions";
 import { definedEntries } from "@/lib/data/shared";
 import { deleteTask, updateTask } from "@/lib/data/tasks";
 import { dataErrorResponse, jsonError, parseJson } from "@/lib/http";
 import { canDeleteTask, canEditTask, filterClientUpdates } from "@/lib/permissions";
 import { taskAsSeenBy } from "@/lib/reviews";
 import { updateTaskSchema } from "@/lib/schemas/task";
+import { sessionEntry, type TaskSession } from "@/lib/session-view";
 
 type Context = { params: Promise<{ agencySlug: string; projectSlug: string; id: string }> };
 
@@ -16,8 +17,9 @@ export async function GET(request: Request, { params }: Context) {
   const access = await requireTaskAccess(request, agencySlug, projectSlug, id);
   if (access.error) return access.error;
   const task = taskAsSeenBy(access.role, access.task);
-  const reading = task.sessionId ? await getSessionReading(access.project.id, task.sessionId) : null;
-  return NextResponse.json({ task, session: reading && { ...reading, since: task.sessionSince } });
+  const stored = task.sessionId ? await getSession(access.project.id, task.sessionId) : null;
+  const session: TaskSession | null = stored && { ...sessionEntry(stored), readSeq: stored.readSeq, since: task.sessionSince };
+  return NextResponse.json({ task, session });
 }
 
 /** Staff, managers and contributors edit anything; clients edit safe fields of their own backlog tasks. */

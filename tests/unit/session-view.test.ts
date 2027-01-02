@@ -65,7 +65,7 @@ describe("openSession", () => {
 });
 
 describe("commentDelivery", () => {
-  const reading = { id: "s1", readSeq: 20, since: "2026-12-01T10:00:00.000Z" };
+  const reading = { readSeq: 20, since: "2026-12-01T10:00:00.000Z" };
   const comment = { createdVia: "person" as const, seq: 20, authorTeam: "agency" as const, createdAt: "2026-12-01T11:00:00.000Z" };
 
   it("is waiting until the session has read up to the comment, and read from then on", () => {
