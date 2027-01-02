@@ -4,7 +4,7 @@ import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult } fr
 import { z } from "zod";
 import { readConfig, type BoardConfig, type ProgramStart } from "./config";
 import { BoardRefusal, createHalfcheckClient, type HalfcheckClient } from "./halfcheck-client";
-import { formatMessages, lastShownSeq } from "./messages";
+import { deliveryText, lastShownSeq } from "./messages";
 
 const TIMEOUT_MS = 10_000;
 const POLL_MS = 15_000;
@@ -50,12 +50,12 @@ export function pollMessages({ client, sessionId, projectSlug, schedule, send }:
   let sentThroughSeq = -1;
 
   async function deliver() {
-    const { messages } = await client.peekMessages({ sessionId, projectSlug });
+    const { session, messages } = await client.peekMessages({ sessionId, projectSlug });
     if (stopped) return;
     const unsent = messages.filter(({ seq }) => seq > sentThroughSeq);
     const throughSeq = lastShownSeq(unsent);
     if (throughSeq !== null) {
-      await send(formatMessages(unsent), unsent.filter(({ seq }) => seq <= throughSeq).length);
+      await send(deliveryText(unsent, session), unsent.filter(({ seq }) => seq <= throughSeq).length);
       sentThroughSeq = throughSeq;
     }
     if (messages.some(({ seq }) => seq <= sentThroughSeq)) await client.markRead(sessionId, sentThroughSeq);

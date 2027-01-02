@@ -6,8 +6,8 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { createChannelServer, pollMessages, readChannelSetup } from "../../agent/claude-code/channel";
 import { BoardRefusal, type HalfcheckClient } from "../../agent/claude-code/halfcheck-client";
-import { formatMessages } from "../../agent/claude-code/messages";
-import { BOARD_SESSION_ID, boardMessage, boardMessages, waitingOnBoard } from "../helpers/board-messages";
+import { deliveryText, formatMessages } from "../../agent/claude-code/messages";
+import { BOARD_SESSION_ID, boardMessage, boardMessages, boardSession, waitingOnBoard } from "../helpers/board-messages";
 
 function fakeTimer() {
   let next: { work: () => Promise<void>; delayMs: number } | null = null;
@@ -60,6 +60,14 @@ describe("pollMessages", () => {
     expect(timer.delay()).toBe(15_000);
     await timer.run();
     expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends the comments of a session that has ended, and tells it to start again on the board", async () => {
+    const { client, timer, send } = startPolling();
+    client.peekMessages.mockResolvedValueOnce(waitingOnBoard([boardMessage()], { ended: true }));
+    await timer.run();
+    expect(send.mock.calls).toEqual([[deliveryText([boardMessage()], boardSession({ ended: true })), 1]]);
+    expect(client.markRead).toHaveBeenCalledWith(BOARD_SESSION_ID, 1);
   });
 
   it("does not mark comments as read when sending fails, and sends them with the next poll", async () => {

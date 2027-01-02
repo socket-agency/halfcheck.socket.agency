@@ -57,7 +57,7 @@ export function withEndedSession<T extends Pick<SessionListItem, "id" | "state" 
 }
 
 export function sessionEndText(name: string): string {
-  return `End ${name}? Its tasks keep the session, and new comments wait until the session is resumed.`;
+  return `End ${name}? Its tasks keep the session. It still gets new comments if it is open on its computer, otherwise when it is resumed.`;
 }
 
 export function taskCountText(count: number): string {
@@ -104,7 +104,7 @@ export function commentDelivery(
 export function commentHint({ endedAt }: Pick<SessionEntry, "endedAt">): string {
   return endedAt === null
     ? "The session of this task gets your comment."
-    : "The session of this task has ended. Your comment waits until the session is resumed.";
+    : "The session of this task has ended. It gets your comment if it is still open on its computer, otherwise when it is resumed.";
 }
 
 export function sessionState({ lastSeenAt, endedAt }: SessionTimes, now: Date): SessionState {

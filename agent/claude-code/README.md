@@ -15,7 +15,7 @@ The channel uses a research preview of Claude Code, which has these limits:
 - `claude` has to be started with a development flag every time, and it asks for a confirmation.
 - A Claude Code update may break it. The hook keeps working then.
 
-Without the channel, an idle session gets a comment only with your next prompt. A session that is not running gets its comments when you resume it.
+Without the channel, an idle session gets a comment only with your next prompt. A session that is not running gets its comments when you resume it. This is also true for a session that is marked as ended on the board: while it is still open on your computer it gets its comments as before, and it is told to record itself as running again.
 
 Comments of clients are never delivered. A comment reaches the session as input from the person who wrote it, and the session is told not to run a command from a comment before you confirm it.
 

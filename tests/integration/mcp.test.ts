@@ -804,13 +804,27 @@ describe("MCP server", () => {
       await client.callTool({ name: "add_comment", arguments: { taskId: task.id, body: "Faster now" } });
 
       const first = await fetch();
-      const place = { session: { id: session.id, project: ws.project.slug } };
+      const place = { session: { id: session.id, project: ws.project.slug, ended: false } };
       expect(first).toEqual({
         ...place,
         messages: [{ seq: expect.any(Number), taskId: task.id, taskTitle: "Index", authorId: ws.member.id, authorName: "Member", authorRole: "member", body: "Too slow", createdAt: expect.any(String) }],
         throughSeq: first.messages[0].seq,
       });
       expect(await fetch()).toEqual({ ...place, messages: [], throughSeq: null });
+    });
+
+    it("gives a session that has ended its comments too, and says that it has ended", async () => {
+      const ws = await createWorkspace();
+      const session = await createSession(ws.project.id, ws.owner.id, { endedAt: new Date() });
+      const task = await seedTask(ws.project.id, { sessionId: session.id });
+      const client = await clientFor(ws, ws.owner);
+      await addComment(task.id, ws.owner.id, "One more thing", "person");
+      expect(json(await client.callTool({ name: "get_session_messages", arguments: { sessionId: session.id } }))).toMatchObject({
+        session: { id: session.id, ended: true },
+        messages: [{ body: "One more thing" }],
+      });
+      const tool = (await client.listTools()).tools.find(({ name }) => name === "get_session_messages");
+      expect(tool?.description).toContain("call start_session again");
     });
 
     it("keeps peeked comments waiting until they are marked as read, for a caller that knows only the Claude Code id", async () => {

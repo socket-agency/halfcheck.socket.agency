@@ -11,6 +11,7 @@ export interface BoardMessage {
 export interface BoardSession {
   id: string;
   project: string;
+  ended: boolean;
 }
 
 const MAX_COMMENTS = 20;
@@ -87,6 +88,15 @@ export function lastShownSeq(messages: readonly BoardMessage[]): number | null {
   return messages[firstBatch(messages).comments.length - 1]?.seq ?? null;
 }
 
+function startAgainNote({ project }: BoardSession, claudeSessionId?: string): string {
+  const id = claudeSessionId ? `claudeSessionId ${JSON.stringify(claudeSessionId)}` : "the Claude Code session id of this session as claudeSessionId";
+  return `This session is marked as ended on the Halfcheck board, but it is open here: call start_session again with ${id}, projectSlug ${JSON.stringify(project)} and a short name, so that the board shows it as running.`;
+}
+
+export function deliveryText(messages: readonly BoardMessage[], session: BoardSession | null, claudeSessionId?: string): string {
+  return [formatMessages(messages), ...(session?.ended ? [startAgainNote(session, claudeSessionId)] : [])].join("\n\n");
+}
+
 export interface HookContext {
   sessionId: string;
   cwd: string;
@@ -119,17 +129,18 @@ function sessionIntroduction({ sessionId, cwd, host, recorded }: HookContext): s
     ...(recorded
       ? [
           `This session is already on the board: its session id there is ${JSON.stringify(recorded.id)}, in the project ${JSON.stringify(recorded.project)}. If the halfcheck-channel server offers the tool listen, it has to be called with that id again after each start or resume.`,
+          ...(recorded.ended ? [startAgainNote(recorded, sessionId)] : []),
         ]
       : []),
   ].join("\n");
 }
 
 export function hookOutput(event: string, context: HookContext, messages: readonly BoardMessage[]): HookOutput | null {
-  const waiting = messages.length > 0 ? formatMessages(messages) : null;
   if (event === "SessionStart") {
-    return addedContext("SessionStart", [sessionIntroduction(context), ...(waiting ? [waiting] : [])].join("\n\n"));
+    return addedContext("SessionStart", [sessionIntroduction(context), ...(messages.length > 0 ? [formatMessages(messages)] : [])].join("\n\n"));
   }
-  if (!waiting) return null;
+  if (messages.length === 0) return null;
+  const waiting = deliveryText(messages, context.recorded ?? null, context.sessionId);
   if (event === "UserPromptSubmit") return addedContext("UserPromptSubmit", waiting);
   if (event === "Stop" && context.stopHookActive !== true) return { decision: "block", reason: waiting };
   return null;

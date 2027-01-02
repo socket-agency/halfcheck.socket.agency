@@ -129,7 +129,7 @@ test("a comment waits for the session until the session reads it, and the open t
   await expect(answer).not.toContainText("the session");
 
   await endSession(session.id);
-  await expect(field).toHaveAccessibleDescription("The session of this task has ended. Your comment waits until the session is resumed.");
+  await expect(field).toHaveAccessibleDescription("The session of this task has ended. It gets your comment if it is still open on its computer, otherwise when it is resumed.");
 
   await clientPage.goto(`${BOARD}/tasks/${task.id}`);
   const seenByClient = clientPage.getByRole("dialog");
@@ -235,7 +235,7 @@ test("a person ends a session in the list, after a question that reads Escape as
   const item = sessionItem(ownerPage, session.name);
   const end = item.getByRole("button", { name: `End session ${session.name}` });
   await end.click();
-  await expect(item).toContainText("new comments wait until the session is resumed");
+  await expect(item).toContainText("It still gets new comments if it is open on its computer, otherwise when it is resumed.");
   await expect(item.getByRole("button", { name: "Keep" })).toBeFocused();
   await ownerPage.keyboard.press("Escape");
   await expect(end).toBeFocused();

@@ -12,7 +12,7 @@ import { createFeature } from "@/lib/data/features";
 import { listProjectPeople } from "@/lib/data/members";
 import type { ProjectWithRole } from "@/lib/data/projects";
 import { createRepository } from "@/lib/data/repositories";
-import { endSession, findSessionByClaudeId, listSessions, markRead, startSession, unreadMessages } from "@/lib/data/sessions";
+import { endSession, findSessionByClaudeId, getSession, listSessions, markRead, startSession, unreadMessages } from "@/lib/data/sessions";
 import { definedEntries } from "@/lib/data/shared";
 import { getBoardSummary } from "@/lib/data/summary";
 import { createTask, createTasks, deleteTask, updateTask } from "@/lib/data/tasks";
@@ -355,6 +355,7 @@ function registerSessionTools(server: McpServer, ctx: McpContext) {
     server,
     "end_session",
     "Mark your session as ended when its work is done. It stays in the list, and start_session with the same claudeSessionId opens it again. " +
+      "A session that has ended still gets the comments on its tasks. " +
       "A contributor can end only a session that they started",
     { projectSlug: projectSlugField, sessionId: z.string().uuid().describe("The session id from start_session or list_sessions") },
     async ({ projectSlug, sessionId }) => {
@@ -393,6 +394,7 @@ function registerSessionTools(server: McpServer, ctx: McpContext) {
     "Comments that a person wrote on the tasks of a session and that the session has not read yet, oldest first; comments of clients are left out. " +
       `${MESSAGES_ARE_INPUT}. ` +
       `Returning them marks them as read, unless peek is true. ${ONLY_THE_STARTER_MARKS_READ}; everyone else passes peek. Answer a comment with add_comment on its task. ` +
+      "When session.ended is true, call start_session again with your claudeSessionId, so that the board shows your session as running. " +
       "Pass exactly one of sessionId and claudeSessionId",
     { projectSlug: projectSlugField, ...sessionMessagesSchema.shape },
     async ({ peek, ...named }) => {
@@ -401,10 +403,12 @@ function registerSessionTools(server: McpServer, ctx: McpContext) {
       if (!session) return ok({ session: null, messages: [], throughSeq: null });
       const { id, project } = session;
       return guarded(async () => {
+        const stored = await getSession(project.id, id);
+        if (!stored) return fail("Session not found");
         const messages = await unreadMessages(project.id, id);
         const throughSeq = messages.at(-1)?.seq ?? null;
         if (!peek) await markRead(project.id, id, throughSeq ?? 0, marksReadOn(ctx, project));
-        return ok({ session: { id, project: project.slug }, messages, throughSeq });
+        return ok({ session: { id, project: project.slug, ended: stored.endedAt !== null }, messages, throughSeq });
       });
     },
   );

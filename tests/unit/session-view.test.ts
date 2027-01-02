@@ -96,9 +96,9 @@ describe("commentDelivery", () => {
 });
 
 describe("commentHint", () => {
-  it("says who gets a comment, and that it waits when the session ended", () => {
+  it("says who gets a comment, and when a session that has ended gets it", () => {
     expect(commentHint({ endedAt: null })).toBe("The session of this task gets your comment.");
-    expect(commentHint({ endedAt: NOW.toISOString() })).toBe("The session of this task has ended. Your comment waits until the session is resumed.");
+    expect(commentHint({ endedAt: NOW.toISOString() })).toBe("The session of this task has ended. It gets your comment if it is still open on its computer, otherwise when it is resumed.");
   });
 });
 
@@ -140,7 +140,7 @@ describe("knownSessionIds", () => {
 
 describe("ending a session in the list", () => {
   it("says what happens to the tasks and to later comments", () => {
-    expect(sessionEndText("Search")).toBe("End Search? Its tasks keep the session, and new comments wait until the session is resumed.");
+    expect(sessionEndText("Search")).toBe("End Search? Its tasks keep the session. It still gets new comments if it is open on its computer, otherwise when it is resumed.");
   });
 
   it("moves the session to the top of the ended sessions", () => {

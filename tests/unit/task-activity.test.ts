@@ -57,7 +57,7 @@ describe("the comments of a task with a session", () => {
 
   it("come with a line above the field that says who gets a comment", () => {
     expect(activity({ session: SESSION, reading: READING })).toMatch(/The session of this task gets your comment\..*<textarea/);
-    expect(activity({ session: { ...SESSION, endedAt: "2026-12-01T12:00:00.000Z" }, reading: READING })).toMatch(/waits until the session is resumed\..*<textarea/);
+    expect(activity({ session: { ...SESSION, endedAt: "2026-12-01T12:00:00.000Z" }, reading: READING })).toMatch(/otherwise when it is resumed\..*<textarea/);
   });
 
   it("say nothing of a session on a task without a session", () => {

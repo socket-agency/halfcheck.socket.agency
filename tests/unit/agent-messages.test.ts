@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { formatMessages, hookOutput, lastShownSeq } from "../../agent/claude-code/messages";
-import { BOARD_SESSION_ID, boardMessage, boardMessages, CLAUDE_SESSION_ID, TASK_ID } from "../helpers/board-messages";
+import { deliveryText, formatMessages, hookOutput, lastShownSeq } from "../../agent/claude-code/messages";
+import { BOARD_SESSION_ID, boardMessage, boardMessages, boardSession, CLAUDE_SESSION_ID, TASK_ID } from "../helpers/board-messages";
 
 const occurrences = (text: string, part: string) => text.split(part).length - 1;
 
@@ -71,6 +71,19 @@ describe("formatMessages", () => {
   });
 });
 
+describe("deliveryText", () => {
+  it("is only the comments for a session that has not ended", () => {
+    expect(deliveryText([boardMessage()], boardSession())).toBe(formatMessages([boardMessage()]));
+  });
+
+  it("asks an ended session for its Claude Code id when the program does not know the id", () => {
+    const text = deliveryText([boardMessage()], boardSession({ ended: true }));
+    expect(text).toContain(formatMessages([boardMessage()]));
+    expect(text).toMatch(/call start_session again with the Claude Code session id of this session/);
+    expect(text).toContain('projectSlug "website"');
+  });
+});
+
 describe("hookOutput", () => {
   const context = { sessionId: CLAUDE_SESSION_ID, cwd: "/work/site", host: "studio.local", source: "startup" };
   const waiting = [boardMessage()];
@@ -90,14 +103,35 @@ describe("hookOutput", () => {
   });
 
   it("tells a session that is on the board its id there", () => {
-    const text = JSON.stringify(hookOutput("SessionStart", { ...context, recorded: { id: BOARD_SESSION_ID, project: "website" } }, []));
+    const text = JSON.stringify(hookOutput("SessionStart", { ...context, recorded: boardSession() }, []));
     expect(text).toContain(BOARD_SESSION_ID);
     expect(text).toContain("website");
     expect(text).toContain("listen");
+    expect(text).not.toContain("marked as ended");
+  });
+
+  it("tells a resumed session that has ended on the board to start again there, also when no comment waits", () => {
+    const ended = { ...context, source: "resume", recorded: boardSession({ ended: true }) };
+    for (const messages of [[], waiting]) {
+      const output = JSON.stringify(hookOutput("SessionStart", ended, messages));
+      expect(occurrences(output, "marked as ended")).toBe(1);
+      expect(output).toMatch(/call start_session again/);
+    }
+  });
+
+  it("hands an ended session its comments, and tells it to start again on the board with its Claude Code id", () => {
+    const ended = { ...context, recorded: boardSession({ ended: true }) };
+    const prompt = hookOutput("UserPromptSubmit", ended, waiting) as { hookSpecificOutput: { additionalContext: string } };
+    const stop = hookOutput("Stop", ended, waiting) as { reason: string };
+    for (const text of [prompt.hookSpecificOutput.additionalContext, stop.reason]) {
+      expect(text).toContain("The button is still grey");
+      expect(text).toMatch(new RegExp(`call start_session again with claudeSessionId "${CLAUDE_SESSION_ID}"`));
+    }
+    expect(hookOutput("Stop", ended, [])).toBeNull();
   });
 
   it("stays under the 10000 characters that Claude Code passes on", () => {
-    const output = hookOutput("SessionStart", { ...context, recorded: { id: BOARD_SESSION_ID, project: "website" } }, boardMessages(20, { body: "x".repeat(4000) }));
+    const output = hookOutput("SessionStart", { ...context, recorded: boardSession({ ended: true }) }, boardMessages(20, { body: "x".repeat(4000) }));
     expect(JSON.parse(JSON.stringify(output)).hookSpecificOutput.additionalContext.length).toBeLessThan(10_000);
   });
 

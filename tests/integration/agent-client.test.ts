@@ -3,7 +3,7 @@ import { POST as mcp } from "@/app/api/mcp/route";
 import { createApiKey } from "@/lib/data/api-keys";
 import { addComment } from "@/lib/data/comments";
 import { createProject } from "@/lib/data/projects";
-import { startSession } from "@/lib/data/sessions";
+import { endSession, startSession } from "@/lib/data/sessions";
 import { createTask } from "@/lib/data/tasks";
 import { createHalfcheckClient } from "../../agent/claude-code/halfcheck-client";
 import { CLAUDE_SESSION_ID } from "../helpers/board-messages";
@@ -25,8 +25,11 @@ describe("the Claude Code client against the MCP endpoint", () => {
     });
 
     const waiting = await client.peekMessages({ claudeSessionId: CLAUDE_SESSION_ID });
-    expect(waiting.session).toEqual({ id: session.id, project: ws.project.slug });
+    expect(waiting.session).toEqual({ id: session.id, project: ws.project.slug, ended: false });
     expect(waiting.messages).toMatchObject([{ taskId: task.id, taskTitle: "Fix the login form", authorRole: "owner", body: "Still grey" }]);
+
+    await endSession(ws.project.id, session.id);
+    expect(await client.peekMessages({ claudeSessionId: CLAUDE_SESSION_ID })).toEqual({ ...waiting, session: { ...waiting.session, ended: true } });
 
     await client.markRead(session.id, waiting.messages[0].seq);
     expect((await client.peekMessages({ claudeSessionId: CLAUDE_SESSION_ID })).messages).toEqual([]);

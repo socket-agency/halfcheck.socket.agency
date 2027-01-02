@@ -19,7 +19,7 @@ export interface HalfcheckClient {
 }
 
 const waitingMessagesSchema = z.object({
-  session: z.object({ id: z.string(), project: z.string() }).nullable(),
+  session: z.object({ id: z.string(), project: z.string(), ended: z.boolean() }).nullable(),
   messages: z.array(
     z.object({
       seq: z.number(),
