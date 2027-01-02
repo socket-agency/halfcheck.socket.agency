@@ -12,6 +12,7 @@ import {
 } from "@/lib/schemas/member";
 import { createProjectSchema, updateProjectSchema } from "@/lib/schemas/project";
 import { createRepositorySchema, updateRepositorySchema } from "@/lib/schemas/repository";
+import { startSessionSchema } from "@/lib/schemas/session";
 import {
   createTaskSchema,
   moveTaskSchema,
@@ -342,5 +343,30 @@ describe("feature schemas", () => {
     expect(updateFeatureSchema.parse({ finished: true })).toEqual({ finished: true });
     expect(updateFeatureSchema.safeParse({ finished: null }).success).toBe(false);
     expect(updateFeatureSchema.safeParse({ finished: "yes" }).success).toBe(false);
+  });
+});
+
+describe("startSessionSchema", () => {
+  it("needs only a name, and trims it", () => {
+    expect(startSessionSchema.parse({ name: "  Build sessions " })).toEqual({ name: "Build sessions" });
+  });
+
+  it("keeps where the session runs and how to resume it", () => {
+    const session = { name: "s", claudeSessionId: UUID, directory: "/repos/app", host: "laptop", repositoryId: UUID };
+    expect(startSessionSchema.parse(session)).toEqual(session);
+  });
+
+  it("bounds the name, the directory and the host", () => {
+    const accepts = (fields: object) => startSessionSchema.safeParse({ name: "s", ...fields }).success;
+    for (const [field, longest] of Object.entries({ name: 200, directory: 500, host: 200 })) {
+      expect(accepts({ [field]: "x".repeat(longest) }), field).toBe(true);
+      expect(accepts({ [field]: "x".repeat(longest + 1) }), field).toBe(false);
+      expect(accepts({ [field]: "  " }), field).toBe(false);
+    }
+  });
+
+  it("refuses a Claude Code session id or a repository id that is not a UUID", () => {
+    expect(startSessionSchema.safeParse({ name: "s", claudeSessionId: "latest" }).success).toBe(false);
+    expect(startSessionSchema.safeParse({ name: "s", repositoryId: "website" }).success).toBe(false);
   });
 });

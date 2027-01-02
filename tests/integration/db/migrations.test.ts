@@ -18,6 +18,7 @@ describe("drizzle migrations on PGlite", () => {
     expect(names).toContain("chat_messages");
     expect(names).toContain("repositories");
     expect(names).toContain("features");
+    expect(names).toContain("agent_sessions");
   });
 
   it("stops at the requested tag when asked", async () => {

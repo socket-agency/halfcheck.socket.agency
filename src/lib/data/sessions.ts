@@ -1,0 +1,78 @@
+import { and, desc, eq, sql } from "drizzle-orm";
+import { db, type Executor } from "@/db";
+import { agentSessions, type AgentSession } from "@/db/schema";
+import type { StartSessionInput } from "@/lib/schemas/session";
+import { announceProject } from "./announce";
+import { DataError } from "./errors";
+import { assertProjectRepository } from "./repositories";
+import { definedEntries } from "./shared";
+
+const notFound = () => new DataError("not_found", "Session not found");
+
+const inProject = (projectId: string, sessionId: string) =>
+  and(eq(agentSessions.projectId, projectId), eq(agentSessions.id, sessionId));
+
+export async function startSession(projectId: string, userId: string, input: StartSessionInput): Promise<AgentSession> {
+  const { name, claudeSessionId, directory, host, repositoryId } = input;
+  const started = await db.transaction(async (tx) => {
+    await assertProjectRepository(projectId, repositoryId, tx);
+    const [session] = await tx
+      .insert(agentSessions)
+      .values({ projectId, startedBy: userId, name, claudeSessionId, directory, host, repositoryId })
+      .onConflictDoUpdate({
+        target: agentSessions.claudeSessionId,
+        targetWhere: sql`${agentSessions.claudeSessionId} is not null`,
+        set: { ...definedEntries({ name, directory, host, repositoryId }), lastSeenAt: sql`now()`, endedAt: null },
+        setWhere: eq(agentSessions.projectId, projectId),
+      })
+      .returning();
+    if (!session) throw new DataError("conflict", "This Claude Code session already belongs to another project", "claudeSessionId");
+    return session;
+  });
+  announceProject(projectId, "structure");
+  return started;
+}
+
+export async function endSession(projectId: string, sessionId: string): Promise<AgentSession> {
+  const [ended] = await db
+    .update(agentSessions)
+    .set({ endedAt: sql`coalesce(${agentSessions.endedAt}, now())` })
+    .where(inProject(projectId, sessionId))
+    .returning();
+  if (!ended) throw notFound();
+  announceProject(projectId, "structure");
+  return ended;
+}
+
+export async function listSessions(projectId: string): Promise<AgentSession[]> {
+  return db
+    .select()
+    .from(agentSessions)
+    .where(eq(agentSessions.projectId, projectId))
+    .orderBy(sql`${agentSessions.endedAt} desc nulls first`, desc(agentSessions.lastSeenAt), desc(agentSessions.id));
+}
+
+export async function touchSession(projectId: string, sessionId: string): Promise<void> {
+  const [touched] = await db
+    .update(agentSessions)
+    .set({ lastSeenAt: sql`now()` })
+    .where(inProject(projectId, sessionId))
+    .returning({ id: agentSessions.id });
+  if (!touched) throw notFound();
+  announceProject(projectId, "structure");
+}
+
+export async function assertProjectSession(
+  projectId: string,
+  sessionId: string | null | undefined,
+  executor: Executor = db,
+): Promise<void> {
+  if (!sessionId) return;
+  const [session] = await executor
+    .select({ id: agentSessions.id })
+    .from(agentSessions)
+    .where(inProject(projectId, sessionId))
+    .limit(1)
+    .for("key share");
+  if (!session) throw new DataError("invalid", "That session is not part of this project");
+}

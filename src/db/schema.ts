@@ -3,6 +3,7 @@ import {
   uuid,
   text,
   integer,
+  bigint,
   bigserial,
   boolean,
   date,
@@ -267,6 +268,40 @@ export const users = pgTable("users", {
     .notNull()
     .defaultNow(),
 });
+
+export const agentSessions = pgTable(
+  "agent_sessions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    repositoryId: uuid("repository_id").references(() => repositories.id, {
+      onDelete: "set null",
+    }),
+    name: text("name").notNull(),
+    claudeSessionId: text("claude_session_id"),
+    directory: text("directory"),
+    host: text("host"),
+    startedBy: uuid("started_by")
+      .notNull()
+      .references(() => users.id),
+    readSeq: bigint("read_seq", { mode: "number" }).notNull().default(0),
+    startedAt: timestamp("started_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex("agent_sessions_claude_session_id")
+      .on(table.claudeSessionId)
+      .where(sql`${table.claudeSessionId} is not null`),
+    index("agent_sessions_project_id_idx").on(table.projectId),
+  ],
+);
 
 // ---------------------------------------------------------------------------
 // Tasks — belong to a project
@@ -577,6 +612,8 @@ export type Repository = typeof repositories.$inferSelect;
 export type NewRepository = typeof repositories.$inferInsert;
 export type Feature = typeof features.$inferSelect;
 export type NewFeature = typeof features.$inferInsert;
+export type AgentSession = typeof agentSessions.$inferSelect;
+export type NewAgentSession = typeof agentSessions.$inferInsert;
 export type Task = typeof tasks.$inferSelect;
 export type NewTask = typeof tasks.$inferInsert;
 export type Comment = typeof comments.$inferSelect;

@@ -15,6 +15,7 @@ import {
 import { createProject, deleteProject, updateProject } from "@/lib/data/projects";
 import { createFeature, deleteFeature, updateFeature } from "@/lib/data/features";
 import { createRepository, deleteRepository, updateRepository } from "@/lib/data/repositories";
+import { endSession, startSession, touchSession } from "@/lib/data/sessions";
 import { createTasks, deleteTask, moveTask, updateTask } from "@/lib/data/tasks";
 import { createTaskSchema } from "@/lib/schemas/task";
 import * as rows from "../../helpers/factories";
@@ -78,6 +79,15 @@ const structureWrites: typeof taskWrites = {
   "deleting a feature": async (ws) => {
     const feature = await rows.createFeature(ws.project.id);
     return () => deleteFeature(ws.project.id, feature.id);
+  },
+  "starting a session": async (ws) => () => startSession(ws.project.id, ws.owner.id, { name: "Search" }),
+  "a sign of life of a session": async (ws) => {
+    const session = await rows.createSession(ws.project.id, ws.owner.id);
+    return () => touchSession(ws.project.id, session.id);
+  },
+  "ending a session": async (ws) => {
+    const session = await rows.createSession(ws.project.id, ws.owner.id);
+    return () => endSession(ws.project.id, session.id);
   },
   "renaming a project": async (ws) => () => updateProject(ws.project.id, { name: "Renamed" }),
   "deleting a project": async (ws) => () => deleteProject(ws.project.id),

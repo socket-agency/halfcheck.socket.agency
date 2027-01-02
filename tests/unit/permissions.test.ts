@@ -12,6 +12,7 @@ import {
   canDeleteTask,
   canEditProject,
   canEditTask,
+  canEndSession,
   canManageAgency,
   canManageApiKeys,
   canManageFeatures,
@@ -22,6 +23,7 @@ import {
   effectiveRole,
   filterClientUpdates,
   isAgencyStaff,
+  seesSessions,
   type EffectiveRole,
 } from "@/lib/permissions";
 
@@ -82,6 +84,14 @@ const MATRIX: Record<string, [(role: EffectiveRole) => boolean, Record<Effective
   "add, rename, finish and remove features": [
     canManageFeatures,
     { owner: true, manager: true, member: false, contributor: false, client: false },
+  ],
+  "see agent sessions": [
+    seesSessions,
+    { owner: true, manager: true, member: true, contributor: true, client: false },
+  ],
+  "end an agent session": [
+    canEndSession,
+    { owner: true, manager: true, member: true, contributor: false, client: false },
   ],
   "delete project": [
     canDeleteProject,
