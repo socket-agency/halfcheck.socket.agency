@@ -16,8 +16,8 @@ describe("GET /api/[agencySlug]/[projectSlug]/tasks/[id]/comments", () => {
   it("lists comments oldest first with the author's team", async () => {
     const ws = await createWorkspace();
     const task = await seedTask(ws.project.id);
-    await addComment(task.id, ws.client.id, "First");
-    await addComment(task.id, ws.member.id, "Second");
+    await addComment(task.id, ws.client.id, "First", "person");
+    await addComment(task.id, ws.member.id, "Second", "person");
 
     const response = await listComments(jsonRequest("/x", { cookie: await cookieFor(ws.client) }), taskParams(ws, task.id));
     expect(response.status).toBe(200);
@@ -69,12 +69,32 @@ describe("POST /api/[agencySlug]/[projectSlug]/tasks/[id]/comments", () => {
   });
 });
 
+describe("who wrote a comment, over the REST routes", () => {
+  it("is a person for a comment that is written in the app, and is told to everyone but a client", async () => {
+    const ws = await createWorkspace();
+    const task = await seedTask(ws.project.id);
+    await addComment(task.id, ws.owner.id, "Built", "agent");
+    const post = async (user: typeof ws.owner) => {
+      const request = jsonRequest("/x", { method: "POST", cookie: await cookieFor(user), body: { body: "Looks good" } });
+      return (await (await postComment(request, taskParams(ws, task.id))).json()).comment.createdVia;
+    };
+    const list = async (user: typeof ws.owner) =>
+      (await (await listComments(jsonRequest("/x", { cookie: await cookieFor(user) }), taskParams(ws, task.id))).json()).comments.map(
+        (comment: { createdVia: unknown }) => comment.createdVia,
+      );
+
+    expect([await post(ws.member), await post(ws.client)]).toEqual(["person", null]);
+    expect(await list(ws.member)).toEqual(["agent", "person", "person"]);
+    expect(await list(ws.client)).toEqual([null, null, null]);
+  });
+});
+
 describe("GET /api/[agencySlug]/[projectSlug]/tasks/[id]/events", () => {
   it("returns the activity log in insertion order with team attribution", async () => {
     const ws = await createWorkspace();
     const task = await seedTask(ws.project.id);
-    await addComment(task.id, ws.owner.id, "a");
-    await addComment(task.id, ws.client.id, "b");
+    await addComment(task.id, ws.owner.id, "a", "person");
+    await addComment(task.id, ws.client.id, "b", "person");
 
     const response = await listEvents(jsonRequest("/x", { cookie: await cookieFor(ws.member) }), taskParams(ws, task.id));
     expect(response.status).toBe(200);

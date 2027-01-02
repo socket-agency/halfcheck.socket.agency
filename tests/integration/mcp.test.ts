@@ -255,6 +255,18 @@ describe("MCP server", () => {
     expect(listed[0]).toMatchObject({ body: "Looks good", authorName: "Client", authorTeam: "client" });
   });
 
+  it("marks a comment that is written through MCP as written by an agent, and does not tell a client", async () => {
+    const ws = await createWorkspace();
+    const task = await seedTask(ws.project.id);
+    const writersSeenBy = async (user: Workspace["owner"]) => {
+      const result = await (await clientFor(ws, user)).callTool({ name: "get_task_comments", arguments: { taskId: task.id } });
+      return json(result).map((comment: { createdVia: unknown }) => comment.createdVia);
+    };
+    await (await clientFor(ws, ws.member)).callTool({ name: "add_comment", arguments: { taskId: task.id, body: "Built" } });
+    expect(await writersSeenBy(ws.member)).toEqual(["agent"]);
+    expect(await writersSeenBy(ws.client)).toEqual([null]);
+  });
+
   it("uploads attachments into the task folder with an allowed type only", async () => {
     const ws = await createWorkspace();
     const task = await seedTask(ws.project.id);

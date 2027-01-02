@@ -1,5 +1,5 @@
 {
-  "id": "6b626973-2a50-4062-a52a-9ab8d321c95a",
+  "id": "f19cb93c-97c9-44c2-8e0e-ab1356b9fbe1",
   "prevId": "210e6374-3759-4151-a5bd-a2d4c686b3d3",
   "version": "7",
   "dialect": "postgresql",
@@ -684,6 +684,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "created_via": {
+          "name": "created_via",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -724,7 +730,12 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "comments_created_via_check": {
+          "name": "comments_created_via_check",
+          "value": "\"created_via\" IN ('person', 'agent')"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.conversations": {

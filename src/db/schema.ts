@@ -381,21 +381,26 @@ export const notDeleted = eq(tasks.isDeleted, false);
 // Task-related tables (unchanged structure, just references)
 // ---------------------------------------------------------------------------
 
-export const comments = pgTable("comments", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  /** Insertion order; `created_at` is shared by rows written in one transaction. */
-  seq: bigserial("seq", { mode: "number" }).notNull(),
-  taskId: uuid("task_id")
-    .notNull()
-    .references(() => tasks.id, { onDelete: "cascade" }),
-  authorId: uuid("author_id")
-    .notNull()
-    .references(() => users.id),
-  body: text("body").notNull(),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-});
+export const comments = pgTable(
+  "comments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** Insertion order; `created_at` is shared by rows written in one transaction. */
+    seq: bigserial("seq", { mode: "number" }).notNull(),
+    taskId: uuid("task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    authorId: uuid("author_id")
+      .notNull()
+      .references(() => users.id),
+    body: text("body").notNull(),
+    createdVia: text("created_via", { enum: taskCreators }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  () => [enumCheck("comments_created_via_check", "created_via", taskCreators)],
+);
 
 export const attachments = pgTable(
   "attachments",

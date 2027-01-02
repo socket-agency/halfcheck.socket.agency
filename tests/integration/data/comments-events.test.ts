@@ -12,10 +12,10 @@ describe("comments", () => {
     const { project, owner, client } = await createWorkspace();
     const task = await createTask(project.id);
 
-    const mine = await addComment(task.id, owner.id, "Looks good");
+    const mine = await addComment(task.id, owner.id, "Looks good", "person");
     expect(mine).toMatchObject({ body: "Looks good", authorId: owner.id, authorName: "Owner", authorTeam: "agency" });
 
-    const theirs = await addComment(task.id, client.id, "Thanks");
+    const theirs = await addComment(task.id, client.id, "Thanks", "person");
     expect(theirs.authorTeam).toBe("client");
 
     const list = await listComments(task.id);
@@ -36,8 +36,19 @@ describe("comments", () => {
     await addProjectMember(project.id, freelancer.id, "contributor");
     const stranger = await createUser({ name: "Stranger" });
 
-    expect((await addComment(task.id, freelancer.id, "hi")).authorTeam).toBe("agency");
-    expect((await addComment(task.id, stranger.id, "hi")).authorTeam).toBeNull();
+    expect((await addComment(task.id, freelancer.id, "hi", "person")).authorTeam).toBe("agency");
+    expect((await addComment(task.id, stranger.id, "hi", "person")).authorTeam).toBeNull();
+  });
+});
+
+describe("who wrote a comment", () => {
+  it("records whether a person or an agent wrote it, and does not know it for an older comment", async () => {
+    const { project, owner } = await createWorkspace();
+    const task = await createTask(project.id);
+    await db.insert(comments).values({ taskId: task.id, authorId: owner.id, body: "Old" });
+    expect((await addComment(task.id, owner.id, "By hand", "person")).createdVia).toBe("person");
+    expect((await addComment(task.id, owner.id, "Done", "agent")).createdVia).toBe("agent");
+    expect((await listComments(task.id)).map((comment) => comment.createdVia)).toEqual([null, "person", "agent"]);
   });
 });
 

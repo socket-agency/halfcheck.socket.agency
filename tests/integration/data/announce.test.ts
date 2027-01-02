@@ -42,7 +42,7 @@ const taskWrites: Record<string, (ws: Workspace) => Promise<() => Promise<unknow
   },
   "adding a comment": async (ws) => {
     const task = await rows.createTask(ws.project.id);
-    return () => addComment(task.id, ws.owner.id, "Hello");
+    return () => addComment(task.id, ws.owner.id, "Hello", "person");
   },
   "attaching a file": async (ws) => {
     const task = await rows.createTask(ws.project.id);

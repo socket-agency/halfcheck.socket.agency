@@ -17,6 +17,7 @@ import { definedEntries } from "@/lib/data/shared";
 import { getBoardSummary } from "@/lib/data/summary";
 import { createTask, createTasks, deleteTask, updateTask } from "@/lib/data/tasks";
 import { allowedCreateStatus, canChangeStatus, canDeleteTask, canEditTask, canManageFeatures, canManageRepositories, filterClientUpdates, isAgencyStaff, seesSessions, type EffectiveRole } from "@/lib/permissions";
+import { commentAsSeenBy } from "@/lib/reviews";
 import { createCommentSchema } from "@/lib/schemas/comment";
 import { createFeatureSchema } from "@/lib/schemas/feature";
 import { createRepositorySchema } from "@/lib/schemas/repository";
@@ -127,9 +128,12 @@ function registerReadTools(server: McpServer, ctx: McpContext) {
     return ok({ ...visibleTask(ctx, task), commentCount: comments.length, attachmentCount: files.length });
   });
 
-  defineTool(server, "get_task_comments", "Comments on a task with author and team", { taskId: taskIdField }, async ({ taskId }) =>
-    (await reachableTask(ctx, taskId)) ? ok(await listComments(taskId)) : fail(NOT_FOUND.error),
-  );
+  defineTool(server, "get_task_comments", "Comments on a task with author and team. createdVia says whether a person or an agent wrote the comment (null when unknown)", { taskId: taskIdField }, async ({ taskId }) => {
+    const task = await reachableTask(ctx, taskId);
+    if (!task) return fail(NOT_FOUND.error);
+    const role = roleOn(ctx, task.projectId);
+    return ok((await listComments(taskId)).map((comment) => commentAsSeenBy(role, comment)));
+  });
 
   defineTool(server, "get_task_attachments", "Attachment metadata of a task", { taskId: taskIdField }, async ({ taskId }) =>
     (await reachableTask(ctx, taskId))
@@ -217,7 +221,7 @@ function registerContributionTools(server: McpServer, ctx: McpContext) {
 
   defineTool(server, "add_comment", "Comment on a task", { taskId: taskIdField, ...createCommentSchema.shape }, async ({ taskId, body }) => {
     if (!(await reachableTask(ctx, taskId))) return fail(NOT_FOUND.error);
-    const comment = await addComment(taskId, ctx.userId, body);
+    const comment = await addComment(taskId, ctx.userId, body, "agent");
     return ok({ created: { id: comment.id, taskId } });
   });
 

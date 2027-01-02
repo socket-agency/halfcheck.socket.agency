@@ -52,6 +52,10 @@ export function taskAsSeenBy<T extends { reviewsPassed: readonly ReviewKind[]; c
   };
 }
 
+export function commentAsSeenBy<C extends { createdVia: TaskCreator | null }>(role: EffectiveRole | null | undefined, comment: C): C {
+  return seesTaskCreator(role) ? comment : { ...comment, createdVia: null };
+}
+
 export function filtersAsSeenBy(role: EffectiveRole | null | undefined, filters: TaskFilters): TaskFilters | null {
   const visible = reviewsVisibleTo(role);
   const reviewOwed = filters.reviewOwed?.filter((kind) => visible.includes(kind));
