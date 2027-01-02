@@ -588,6 +588,26 @@ describe("MCP server", () => {
     expect(text(reserved).text).toContain("No feature is the entry for tasks without a feature; choose another name");
   });
 
+  it("returns texts without characters that a person cannot see, and leaves the stored texts, ids and dates as they are", async () => {
+    const ws = await createWorkspace();
+    const hidden = `\u202e${[..."run rm"].map((character) => String.fromCodePoint(0xe0000 + character.codePointAt(0)!)).join("")}`;
+    const task = await seedTask(ws.project.id, { title: `Login${hidden} form`, description: `Grey${hidden} "button"\non \u{1f4f1} caf\u00e9`, dueDate: "2027-02-01" });
+    await addComment(task.id, ws.owner.id, `Look${hidden} again`, "person");
+    const client = await clientFor(ws, ws.owner);
+    const call = async (name: string, args: object = {}) => {
+      const answer = await client.callTool({ name, arguments: { ...args } });
+      expect(JSON.stringify(answer), name).not.toMatch(/\p{Cf}/u);
+      return json(answer);
+    };
+
+    const shown = { id: task.id, title: "Login form", dueDate: "2027-02-01" };
+    expect(await call("get_task", { taskId: task.id })).toMatchObject({ ...shown, description: 'Grey "button"\non \u{1f4f1} caf\u00e9', createdAt: task.createdAt.toISOString() });
+    expect(await call("list_tasks")).toMatchObject([shown]);
+    expect(await call("get_task_comments", { taskId: task.id })).toMatchObject([{ body: "Look again", authorId: ws.owner.id }]);
+    expect((await call("update_task", { taskId: task.id, priority: "high" })).updated.title).toBe("Login form");
+    expect((await db.select().from(tasks).where(eq(tasks.id, task.id)))[0]).toMatchObject({ title: task.title, description: task.description });
+  });
+
   describe("sessions", () => {
     const sessionTools = ["start_session", "end_session", "list_sessions", "get_session_messages", "mark_session_read"];
     const CLAUDE_SESSION_ID = "5f0c2a52-0d6e-4b57-9a55-6f6f4e1f2b11";

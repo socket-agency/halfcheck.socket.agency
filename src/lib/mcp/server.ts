@@ -16,6 +16,7 @@ import { endSession, findSessionByClaudeId, getSession, listSessions, markRead, 
 import { definedEntries } from "@/lib/data/shared";
 import { getBoardSummary } from "@/lib/data/summary";
 import { createTask, createTasks, deleteTask, updateTask } from "@/lib/data/tasks";
+import { withoutFormatCharacters } from "@/lib/format-characters";
 import { allowedCreateStatus, canChangeStatus, canDeleteTask, canEditTask, canEndSession, canManageFeatures, canManageRepositories, canTakeOverSession, filterClientUpdates, isAgencyStaff, seesSessions, type EffectiveRole } from "@/lib/permissions";
 import { commentAsSeenBy } from "@/lib/reviews";
 import { createCommentSchema } from "@/lib/schemas/comment";
@@ -33,8 +34,9 @@ const MAX_UPLOAD_MEGABYTES_IN_ONE_REQUEST = 3;
 const MAX_TASKS_IN_ONE_CALL = 20;
 const MAX_UPLOAD_BYTES = MAX_UPLOAD_MEGABYTES_IN_ONE_REQUEST * 1024 * 1024;
 
-const ok = (data: unknown): CallToolResult => ({ content: [{ type: "text", text: JSON.stringify(data, null, 2) }] });
-const fail = (error: string): CallToolResult => ({ content: [{ type: "text", text: JSON.stringify({ error }) }], isError: true });
+const textAnswer = (text: string): CallToolResult => ({ content: [{ type: "text", text: withoutFormatCharacters(text) }] });
+const ok = (data: unknown): CallToolResult => textAnswer(JSON.stringify(data, null, 2));
+const fail = (error: string): CallToolResult => ({ ...textAnswer(JSON.stringify({ error })), isError: true });
 const reply = (data: unknown): CallToolResult => (isToolError(data) ? fail(data.error) : ok(data));
 
 const projectSlugField = z.string().optional().describe("Project slug; defaults to your only project");
@@ -169,7 +171,7 @@ function registerReadTools(server: McpServer, ctx: McpContext) {
       if (isImage(attachment.contentType)) {
         return { content: [{ type: "image", data: bytes.toString("base64"), mimeType: attachment.contentType }] };
       }
-      return { content: [{ type: "text", text: `--- ${attachment.filename} ---\n${bytes.toString("utf8")}` }] };
+      return textAnswer(`--- ${attachment.filename} ---\n${bytes.toString("utf8")}`);
     },
   );
 

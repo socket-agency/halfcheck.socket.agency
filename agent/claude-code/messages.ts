@@ -1,3 +1,5 @@
+import { withoutFormatCharacters } from "../../src/lib/format-characters";
+
 export interface BoardMessage {
   seq: number;
   taskId: string;
@@ -35,12 +37,12 @@ const moreWaitNote = (count: number) =>
 
 const escapeTags = (text: string) => text.replaceAll("<", "&lt;");
 
-const withoutInvisibleCharacters = (text: string) => text.replace(/[^\P{Cc}\n\t]|\p{Cf}/gu, "");
+const withoutInvisibleCharacters = (text: string) => withoutFormatCharacters(text).replace(/[^\P{Cc}\n\t]/gu, "");
 
 const firstCharacters = (text: string, count: number) => text.slice(0, count).replace(/[\uD800-\uDBFF]$/, "");
 
 const attribute = (text: string) =>
-  escapeTags(firstCharacters(text.replace(/\p{Cf}/gu, "").replace(/[\p{Cc}\s]+/gu, " ").trim(), MAX_ATTRIBUTE_CHARACTERS)).replaceAll('"', "&quot;");
+  escapeTags(firstCharacters(withoutFormatCharacters(text).replace(/[\p{Cc}\s]+/gu, " ").trim(), MAX_ATTRIBUTE_CHARACTERS)).replaceAll('"', "&quot;");
 
 function formatComment({ taskId, taskTitle, authorName, authorRole, createdAt, body }: BoardMessage, maxBodyCharacters: number): string {
   const text = escapeTags(withoutInvisibleCharacters(body));
