@@ -35,7 +35,7 @@ Put the key into the secrets file of your shell:
 export HALFCHECK_API_KEY="<your API key>"
 ```
 
-Never put the key into a project's `.env`. Anyone who can change a repository can change that file, and could then decide whose comments reach your session. Both programs refuse to use a key while an env file in their working directory defines `HALFCHECK_API_KEY`.
+Never put the key into a project's `.env`. Anyone who can change a repository can change that file, and could then decide whose comments reach your session. Both programs refuse to use a key while a file in their working directory whose name starts with `.env` defines `HALFCHECK_API_KEY` or cannot be read.
 
 Without a key, the hook asks the board nothing and only tells a session its id.
 

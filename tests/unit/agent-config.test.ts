@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -40,7 +40,8 @@ describe("readConfig", () => {
   });
 
   it("refuses a key while an env file of the working directory defines one, without showing it", () => {
-    for (const name of [".env", ".env.local", ".env.development", ".env.production", ".env.test"]) {
+    const modes = [".env.development", ".env.production", ".env.test"];
+    for (const name of [".env", ".env.local", ...modes, ...modes.map((mode) => `${mode}.local`), ".env.another"]) {
       for (const line of [`HALFCHECK_API_KEY=${PROJECT_VALUE}`, `OTHER=1\n  export HALFCHECK_API_KEY = "${PROJECT_VALUE}"`]) {
         writeFileSync(path.join(directory, name), line);
         expect(() => withKey()).toThrow(/working directory/);
@@ -48,6 +49,26 @@ describe("readConfig", () => {
       }
       rmSync(path.join(directory, name));
     }
+  });
+
+  it("finds the key in an env file behind a symbolic link", () => {
+    writeFileSync(path.join(directory, "shared"), `HALFCHECK_API_KEY=${PROJECT_VALUE}`);
+    symlinkSync(path.join(directory, "shared"), path.join(directory, ".env"));
+    expect(() => withKey()).toThrow(/working directory/);
+  });
+
+  it("refuses the key when an env file cannot be read", () => {
+    writeFileSync(path.join(directory, ".env.local"), "OTHER=1", { mode: 0o000 });
+    expect(() => withKey()).toThrow(/working directory/);
+  });
+
+  it("refuses the key when the working directory cannot be listed", () => {
+    expect(() => readConfig({ env: { HALFCHECK_API_KEY: KEY }, args: [], directory: path.join(directory, "missing") })).toThrow(/working directory/);
+  });
+
+  it("ignores a directory whose name starts like an env file", () => {
+    mkdirSync(path.join(directory, ".env-something"));
+    expect(withKey()?.apiKey).toBe(KEY);
   });
 
   it("does not mind an env file that only mentions the name or defines other variables", () => {

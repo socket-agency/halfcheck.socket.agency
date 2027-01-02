@@ -1,10 +1,9 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 
 const DEFAULT_URL = "https://halfcheck.socket.agency";
 const LOCAL_HOSTS = ["localhost", "127.0.0.1", "[::1]"];
-const PROJECT_ENV_FILES = [".env", ".env.local", ".env.development", ".env.production", ".env.test"];
 const DEFINES_THE_KEY = /^\s*(?:export\s+)?HALFCHECK_API_KEY\s*[=:]/m;
 
 export interface BoardConfig {
@@ -18,11 +17,19 @@ export interface ProgramStart {
   directory: string;
 }
 
-function definesTheKey(file: string): boolean {
+function mayDefineTheKey(entry: string): boolean {
+  const stats = statSync(entry);
+  if (stats.isDirectory()) return false;
+  return !stats.isFile() || DEFINES_THE_KEY.test(readFileSync(entry, "utf8"));
+}
+
+function projectMayDefineTheKey(directory: string): boolean {
   try {
-    return DEFINES_THE_KEY.test(readFileSync(file, "utf8"));
+    return readdirSync(directory)
+      .filter((name) => name.startsWith(".env"))
+      .some((name) => mayDefineTheKey(path.join(directory, name)));
   } catch {
-    return false;
+    return true;
   }
 }
 
@@ -38,7 +45,10 @@ function boardEndpoint(args: string[]): URL {
 export function readConfig({ env, args, directory }: ProgramStart): BoardConfig | null {
   const apiKey = env.HALFCHECK_API_KEY?.trim();
   if (!apiKey) return null;
-  const projectFile = PROJECT_ENV_FILES.find((name) => definesTheKey(path.join(directory, name)));
-  if (projectFile) throw new Error(`${projectFile} in the working directory defines HALFCHECK_API_KEY, so the key is not used; keep it in the secrets file of your shell`);
+  if (projectMayDefineTheKey(directory)) {
+    throw new Error(
+      "An env file in the working directory defines HALFCHECK_API_KEY or cannot be read, so the key is not used; keep the key in the secrets file of your shell",
+    );
+  }
   return { endpoint: boardEndpoint(args), apiKey };
 }
