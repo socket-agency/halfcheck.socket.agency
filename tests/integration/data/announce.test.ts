@@ -81,10 +81,6 @@ const structureWrites: typeof taskWrites = {
     return () => deleteFeature(ws.project.id, feature.id);
   },
   "starting a session": async (ws) => () => startSession(ws.project.id, ws.owner.id, { name: "Search" }),
-  "a sign of life of a session": async (ws) => {
-    const session = await rows.createSession(ws.project.id, ws.owner.id);
-    return () => touchSession(ws.project.id, session.id);
-  },
   "ending a session": async (ws) => {
     const session = await rows.createSession(ws.project.id, ws.owner.id);
     return () => endSession(ws.project.id, session.id);
@@ -129,6 +125,16 @@ describe("a write that a board, a task, the dashboard or the sidebar shows", () 
     const task = await rows.createTask(ws.project.id);
     await tools.updateTask?.execute?.({ taskId: task.id, title: "New" }, { toolCallId: "t", messages: [] });
     await vi.waitFor(() => expect(published()).toEqual([[ws.agency.id, { kind: "task", projectId: ws.project.id, userId: null }]]));
+  });
+});
+
+describe("a sign of life of a session", () => {
+  it("is not announced, because it arrives every few seconds", async () => {
+    const ws = await rows.createWorkspace();
+    const session = await rows.createSession(ws.project.id, ws.owner.id);
+    await touchSession(ws.project.id, session.id);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(published()).toEqual([]);
   });
 });
 

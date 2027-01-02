@@ -59,7 +59,6 @@ export async function touchSession(projectId: string, sessionId: string): Promis
     .where(inProject(projectId, sessionId))
     .returning({ id: agentSessions.id });
   if (!touched) throw notFound();
-  announceProject(projectId, "structure");
 }
 
 export async function assertProjectSession(
