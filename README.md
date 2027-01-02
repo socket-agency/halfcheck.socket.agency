@@ -275,6 +275,10 @@ A key acts as the person who created it, with their current memberships; it stop
 | `list_members` | People on a project, with the ids used for assignment |
 | `get_board_summary` | Progress, overdue and stale-task stats for a project or the whole agency |
 
+### Comments in a Claude Code session
+
+Two small programs in `agent/claude-code` bring the comments that your team writes on a task into the Claude Code session that works on it. [Their README](agent/claude-code/README.md) says how to install them and what their limits are.
+
 ---
 
 ## Deployment

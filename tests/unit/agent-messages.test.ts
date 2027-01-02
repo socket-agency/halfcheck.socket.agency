@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { formatMessages, hookOutput, lastShownSeq } from "../../agent/claude-code/messages";
 import { BOARD_SESSION_ID, boardMessage, boardMessages, CLAUDE_SESSION_ID, TASK_ID } from "../helpers/board-messages";
@@ -118,5 +119,42 @@ describe("hookOutput", () => {
 
   it("prints nothing for another event", () => {
     expect(hookOutput("PreToolUse", context, waiting)).toBeNull();
+  });
+});
+
+describe("the README of the programs", () => {
+  interface Command {
+    command: string;
+    args: string[];
+  }
+  const readme = () => readFileSync(new URL("../../agent/claude-code/README.md", import.meta.url), "utf8");
+  const snippets = () => [...readme().matchAll(/^```json\n([\s\S]*?)^```$/gm)].map(([, json]) => JSON.parse(json));
+  const hooks = (): Record<string, { hooks: (Command & { type: string })[] }[]> => snippets().find((snippet) => "hooks" in snippet).hooks;
+  const channel = (): Command & { env: Record<string, string> } => snippets().find((snippet) => "mcpServers" in snippet).mcpServers["halfcheck-channel"];
+  const registered = (): Command => JSON.parse(readme().match(/add-json .*?'(\{.*\})'/)?.[1] ?? "");
+
+  it("gives a hook entry for each of the three events", () => {
+    expect(Object.keys(hooks()).sort()).toEqual(["SessionStart", "Stop", "UserPromptSubmit"]);
+    for (const [group] of Object.values(hooks())) expect(group.hooks).toMatchObject([{ type: "command", command: "bun" }]);
+  });
+
+  it("starts every program without the env files and the Bun config of the current project", () => {
+    const hookCommands = Object.values(hooks()).flatMap((groups) => groups.flatMap((group) => group.hooks));
+    const argsOf = (program: string) => ["--no-env-file", "--cwd=<path to this repository>/agent/claude-code", program];
+    expect(hookCommands.map(({ args }) => args)).toEqual(Array(3).fill(argsOf("hook.ts")));
+    expect([channel(), registered()].map(({ args }) => args)).toEqual(Array(2).fill(argsOf("channel.ts")));
+  });
+
+  it("registers the channel under the name that the start line loads", () => {
+    expect(registered()).toEqual(channel());
+    const { env } = channel();
+    expect(env).toEqual({ HALFCHECK_CHANNEL: "${HALFCHECK_CHANNEL:-off}", HALFCHECK_API_KEY: "${HALFCHECK_API_KEY}" });
+    expect(readme()).toContain("HALFCHECK_CHANNEL=on claude --dangerously-load-development-channels server:halfcheck-channel");
+  });
+
+  it("names a language on every code block", () => {
+    const fences = readme().match(/^```.*$/gm) ?? [];
+    expect(fences.length).toBeGreaterThan(0);
+    expect(fences.filter((_, index) => index % 2 === 0)).not.toContain("```");
   });
 });
