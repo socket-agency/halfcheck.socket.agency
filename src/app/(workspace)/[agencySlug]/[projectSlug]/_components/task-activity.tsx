@@ -27,7 +27,7 @@ import { Markdown } from "@/components/ui/markdown";
 import { Textarea } from "@/components/ui/textarea";
 import { UserAvatar } from "@/components/user-avatar";
 import type { TaskHistory } from "@/hooks/use-task-history";
-import { featureText, isMigrationArchive, personRefText, repositoryText, resolvePersonRef } from "@/lib/activity-text";
+import { featureText, isMigrationArchive, personRefText, repositoryText, resolvePersonRef, sessionText } from "@/lib/activity-text";
 import { formatRelativeTime } from "@/lib/dates";
 import {
   commentDelivery,
@@ -90,7 +90,7 @@ function Colored({ color, children }: { color: string; children: React.ReactNode
 }
 
 function EventDescription({ event }: { event: TaskEventWithActor }) {
-  const { peopleById, repositoryNames, featureNames } = useProject();
+  const { peopleById, repositoryNames, featureNames, sessionNames } = useProject();
   const actor = <span className="font-medium text-foreground">{event.actorName ?? "System"}</span>;
   const meta = (event.metadata ?? null) as Record<string, unknown> | null;
   const nameById = new Map([...peopleById].map(([id, person]) => [id, person.name]));
@@ -200,6 +200,14 @@ function EventDescription({ event }: { event: TaskEventWithActor }) {
           {actor} changed the feature from{" "}
           <span className="font-medium text-foreground">{featureText(event.oldValue, featureNames)}</span> to{" "}
           <span className="font-medium text-foreground">{featureText(event.newValue, featureNames)}</span>
+        </>
+      );
+    case "session_changed":
+      return (
+        <>
+          {actor} changed the session from{" "}
+          <span className="font-medium text-foreground">{sessionText(event.oldValue, sessionNames)}</span> to{" "}
+          <span className="font-medium text-foreground">{sessionText(event.newValue, sessionNames)}</span>
         </>
       );
     case "attachment_added":

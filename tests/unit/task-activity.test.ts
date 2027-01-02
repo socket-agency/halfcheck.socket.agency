@@ -58,3 +58,15 @@ describe("the comments of a task with a session", () => {
     expect(activity({ reading: null, comments: [comment(6, "Add dates")] })).not.toMatch(/session/i);
   });
 });
+
+describe("the log of a task whose session changed", () => {
+  const change = (oldValue: string | null, newValue: string | null) => {
+    const event = { id: "e1", taskId: "t1", type: "session_changed", actorName: "Jane", oldValue, newValue, metadata: null, createdAt: "2026-12-01T11:00:00.000Z" };
+    return activity({ reading: null, events: [event] }).replace(/<[^>]*>/g, "");
+  };
+
+  it("names the session before and after the change", () => {
+    expect(change("s1", "s2")).toContain("Jane changed the session from Build search to Fix login");
+    expect(change(null, "s1")).toContain("Jane changed the session from no session to Build search");
+  });
+});

@@ -23,7 +23,7 @@ test.afterEach(async () => {
 async function startSession(place: { claudeSessionId?: string; directory?: string } = {}): Promise<{ id: string; name: string }> {
   const { started } = await agent.call<{ started: { id: string; name: string } }>("start_session", {
     projectSlug: PROJECT_SLUG,
-    name: `Build search ${stamp()}`,
+    name: `Session ${startedSessionIds.length + 1} of ${stamp()}`,
     ...place,
   });
   startedSessionIds.push(started.id);
@@ -125,4 +125,14 @@ test("a comment waits for the session until the session reads it, and the open t
   const seenByClient = clientPage.getByRole("dialog");
   await expect(seenByClient.getByText("Too slow on a phone")).toBeVisible();
   await expect(seenByClient).not.toContainText(/session/i);
+});
+
+test("the activity log names the sessions when a task changes hands", async ({ ownerPage }) => {
+  const [first, second] = [await startSession(), await startSession()];
+  const task = await storeTask(`Handed over ${stamp()}`, first.id);
+  await ownerPage.goto(`${BOARD}/tasks/${task.id}`);
+  const dialog = ownerPage.getByRole("dialog");
+  await expect(dialog).toContainText(first.name);
+  await agent.call("update_task", { taskId: task.id, sessionId: second.id });
+  await expect(dialog).toContainText(`changed the session from ${first.name} to ${second.name}`);
 });
