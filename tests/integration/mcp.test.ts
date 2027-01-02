@@ -635,10 +635,25 @@ describe("MCP server", () => {
       const call = (name: string, args: object) => client.callTool({ name, arguments: { projectSlug: ws.project.slug, ...args } });
       const taken = await call("start_session", { name: "Search", claudeSessionId: CLAUDE_SESSION_ID });
       expect(taken.isError).toBe(true);
-      expect(json(taken)).toEqual({ error: "This Claude Code session already belongs to another project" });
+      expect(json(taken)).toEqual({ error: "This Claude Code session already belongs to another person or another project" });
       const missing = await call("end_session", { sessionId: foreign.id });
       expect(missing.isError).toBe(true);
       expect(json(missing)).toEqual({ error: "Session not found" });
+    });
+
+    it("lets only an owner or a manager reopen the session of another person", async () => {
+      const ws = await createWorkspace();
+      const [manager, contributor, staff] = [await createUser(), await createUser(), await createUser()];
+      await addProjectMember(ws.project.id, manager.id, "manager");
+      await addProjectMember(ws.project.id, contributor.id, "contributor");
+      await addAgencyMember(ws.agency.id, staff.id, "member");
+      const starter = await createUser();
+      const session = await createSession(ws.project.id, starter.id, { claudeSessionId: CLAUDE_SESSION_ID });
+      const start = async (user: Workspace["owner"]) =>
+        json(await (await clientFor(ws, user)).callTool({ name: "start_session", arguments: { name: "Search", claudeSessionId: CLAUDE_SESSION_ID } }));
+
+      for (const user of [contributor, staff]) expect(await start(user)).toEqual({ error: "This Claude Code session already belongs to another person or another project" });
+      for (const user of [manager, ws.owner]) expect(await start(user)).toMatchObject({ started: { id: session.id } });
     });
 
     it("lets a contributor end only their own session, and a member end any session", async () => {

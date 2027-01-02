@@ -35,12 +35,22 @@ describe("startSession", () => {
   });
 
   it("returns the same session for the same Claude Code session, open again and seen now", async () => {
-    const { project, owner, member } = await createWorkspace();
+    const { project, owner } = await createWorkspace();
     const before = await createSession(project.id, owner.id, { claudeSessionId: CLAUDE_SESSION_ID, startedAt: LONG_AGO, lastSeenAt: LONG_AGO, endedAt: LATER });
-    const resumed = await startSession(project.id, member.id, { name: "Search", claudeSessionId: CLAUDE_SESSION_ID });
+    const resumed = await startSession(project.id, owner.id, { name: "Search", claudeSessionId: CLAUDE_SESSION_ID });
     expect(resumed).toMatchObject({ id: before.id, name: "Search", startedBy: owner.id, startedAt: LONG_AGO, endedAt: null });
     expect(resumed.lastSeenAt.getTime()).toBeGreaterThan(LATER.getTime());
     expect(await listSessions(project.id)).toHaveLength(1);
+  });
+
+  it("refuses the session of another person and leaves it as it was, unless the caller may take it over", async () => {
+    const { project, owner, member } = await createWorkspace();
+    const before = await createSession(project.id, owner.id, { claudeSessionId: CLAUDE_SESSION_ID, endedAt: LATER });
+    const input = { name: "Mine now", claudeSessionId: CLAUDE_SESSION_ID, directory: "/elsewhere" };
+    await expect(startSession(project.id, member.id, input)).rejects.toMatchObject({ code: "conflict" });
+    expect(await stored(before.id)).toEqual(before);
+    const taken = await startSession(project.id, member.id, input, { takesOver: true });
+    expect(taken).toMatchObject({ id: before.id, ...input, startedBy: owner.id, endedAt: null });
   });
 
   it("updates the place of a resumed session when it is given, and keeps it otherwise", async () => {

@@ -19,6 +19,7 @@ import {
   canManageProjectMembers,
   canManageRepositories,
   canReorder,
+  canTakeOverSession,
   canViewDashboard,
   effectiveRole,
   filterClientUpdates,
@@ -92,6 +93,10 @@ const MATRIX: Record<string, [(role: EffectiveRole) => boolean, Record<Effective
   "end an agent session": [
     canEndSession,
     { owner: true, manager: true, member: true, contributor: false, client: false },
+  ],
+  "reopen the agent session of another person": [
+    canTakeOverSession,
+    { owner: true, manager: true, member: false, contributor: false, client: false },
   ],
   "delete project": [
     canDeleteProject,

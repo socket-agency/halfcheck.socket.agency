@@ -19,7 +19,12 @@ async function isInProject(projectId: string, sessionId: string): Promise<boolea
   return (await db.$count(agentSessions, inProject(projectId, sessionId))) > 0;
 }
 
-export async function startSession(projectId: string, userId: string, input: StartSessionInput): Promise<AgentSession> {
+export async function startSession(
+  projectId: string,
+  userId: string,
+  input: StartSessionInput,
+  { takesOver = false }: { takesOver?: boolean } = {},
+): Promise<AgentSession> {
   const { name, claudeSessionId, directory, host, repositoryId } = input;
   const started = await db.transaction(async (tx) => {
     await assertProjectRepository(projectId, repositoryId, tx);
@@ -30,10 +35,10 @@ export async function startSession(projectId: string, userId: string, input: Sta
         target: agentSessions.claudeSessionId,
         targetWhere: sql`${agentSessions.claudeSessionId} is not null`,
         set: { ...definedEntries({ name, directory, host, repositoryId }), lastSeenAt: sql`now()`, endedAt: null },
-        setWhere: eq(agentSessions.projectId, projectId),
+        setWhere: and(eq(agentSessions.projectId, projectId), takesOver ? undefined : eq(agentSessions.startedBy, userId)),
       })
       .returning();
-    if (!session) throw new DataError("conflict", "This Claude Code session already belongs to another project", "claudeSessionId");
+    if (!session) throw new DataError("conflict", "This Claude Code session already belongs to another person or another project", "claudeSessionId");
     return session;
   });
   announceProject(projectId, "structure");

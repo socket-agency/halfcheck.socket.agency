@@ -16,7 +16,7 @@ import { endSession, findSessionByClaudeId, listSessions, markRead, startSession
 import { definedEntries } from "@/lib/data/shared";
 import { getBoardSummary } from "@/lib/data/summary";
 import { createTask, createTasks, deleteTask, updateTask } from "@/lib/data/tasks";
-import { allowedCreateStatus, canChangeStatus, canDeleteTask, canEditTask, canEndSession, canManageFeatures, canManageRepositories, filterClientUpdates, isAgencyStaff, seesSessions, type EffectiveRole } from "@/lib/permissions";
+import { allowedCreateStatus, canChangeStatus, canDeleteTask, canEditTask, canEndSession, canManageFeatures, canManageRepositories, canTakeOverSession, filterClientUpdates, isAgencyStaff, seesSessions, type EffectiveRole } from "@/lib/permissions";
 import { commentAsSeenBy } from "@/lib/reviews";
 import { createCommentSchema } from "@/lib/schemas/comment";
 import { createFeatureSchema } from "@/lib/schemas/feature";
@@ -327,6 +327,7 @@ function registerSessionTools(server: McpServer, ctx: McpContext) {
     "start_session",
     "Record your Claude Code session on the project, so that people can see it and resume it later. " +
       "Pass claudeSessionId when you know it: a session that was recorded with the same id is opened again instead of recorded twice. " +
+      "Only the person who started that session, an owner or a manager can open it again. " +
       "Give it a short name that says what it works on. Returns the id that end_session takes, and that a task takes as sessionId. " +
       FIND_YOUR_REPOSITORY,
     { projectSlug: projectSlugField, ...startSessionSchema.shape },
@@ -334,7 +335,7 @@ function registerSessionTools(server: McpServer, ctx: McpContext) {
       const project = projectWithSessions(ctx, projectSlug);
       if (isToolError(project)) return fail(project.error);
       return guarded(async () => {
-        const { id, name } = await startSession(project.id, ctx.userId, input);
+        const { id, name } = await startSession(project.id, ctx.userId, input, { takesOver: canTakeOverSession(project.role) });
         return ok({ started: { id, name, state: "running", project: project.slug } });
       });
     },
