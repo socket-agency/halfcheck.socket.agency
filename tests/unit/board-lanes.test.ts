@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cellId, groupingByFeature, groupingByRepository, groupIntoLanes, leftOutNote, parseCellId } from "@/lib/board-lanes";
+import { cellId, groupingByFeature, groupingByRepository, groupingBySession, groupIntoLanes, leftOutNote, parseCellId } from "@/lib/board-lanes";
 import { withFeatureColors } from "@/lib/feature-view";
 import { withColors } from "@/lib/repository-view";
 import type { TaskStatus } from "@/lib/types";
@@ -83,6 +83,35 @@ describe("the grouping by feature", () => {
 
   it("puts a task of a feature that the page does not know yet under No feature", () => {
     expect(groupingByFeature(features).laneIdOf({ featureId: "new" })).toBe("none");
+  });
+});
+
+describe("the grouping by session", () => {
+  const sessions = [
+    { id: "s1", name: "Build search" },
+    { id: "s2", name: "Fix login" },
+  ];
+  type Grouped = { id: string; sessionId: string | null };
+  const grouped = new Map<TaskStatus, Grouped[]>([
+    ["todo", [{ id: "b1", sessionId: "s2" }, { id: "e1", sessionId: "ended" }, { id: "n1", sessionId: null }]],
+    ["done", [{ id: "a1", sessionId: "s1" }, { id: "b2", sessionId: "s2" }]],
+  ]);
+  const shown = (shownIds?: string[]) =>
+    groupIntoLanes(grouped, groupingBySession(sessions, shownIds)).map(({ entry, cells }) => [entry.name, [...cells.values()].flat().map(({ id }) => id)]);
+
+  it("makes one lane per session in the order of the list, and leaves no task out", () => {
+    expect(shown()).toEqual([["Build search", ["a1"]], ["Fix login", ["b1", "b2"]], ["No running session", ["e1", "n1"]]]);
+  });
+
+  it("shows only the lanes that the filter names, and the last lane for an ended session", () => {
+    const names = (shownIds: string[]) => shown(shownIds).map(([name]) => name);
+    expect(names(["s2"])).toEqual(["Fix login"]);
+    expect(names(["none"])).toEqual(["No running session"]);
+    expect(names(["ended", "s1"])).toEqual(["Build search", "No running session"]);
+  });
+
+  it("gives a new task nothing, because a person cannot set the session", () => {
+    expect(groupingBySession(sessions).fieldsOfNewTask("s1")).toEqual({});
   });
 });
 

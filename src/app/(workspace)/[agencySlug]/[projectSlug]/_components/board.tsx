@@ -17,6 +17,7 @@ import { Plus } from "lucide-react";
 import { toast } from "sonner";
 import { RefreshError } from "@/components/refresh-error";
 import { RepositoryLabel } from "@/components/repository-tag";
+import { SessionLaneName } from "@/components/session-tag";
 import { TaskFilterBar } from "@/components/task-filter-bar";
 import { Button } from "@/components/ui/button";
 import { useLiveRefresh } from "@/hooks/use-live-refresh";
@@ -42,7 +43,7 @@ import { columnSortLabels, sortColumn } from "@/lib/column-sort";
 import { useBoardView } from "@/hooks/use-board-view";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { availableViews, markStoredLanesScript } from "@/lib/board-view";
-import { cellName, groupingByFeature, groupingByRepository, groupIntoLanes, leftOutNote, parseCellId, storedIdOf } from "@/lib/board-lanes";
+import { cellName, groupingByFeature, groupingByRepository, groupingBySession, groupIntoLanes, leftOutNote, parseCellId, storedIdOf } from "@/lib/board-lanes";
 import { BoardLanes, type BoardLanesProps } from "./board-lanes";
 import { Column, ColumnCards, ColumnHeader, type ColumnCardsProps, type ColumnHeaderProps } from "./column";
 import { FeatureLanes } from "./feature-lanes";
@@ -109,16 +110,18 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
   const draggable = canReorder(role);
   const { sorts, setSort } = useColumnSorts(project.id);
   const offersSessions = mayAskForSessions && (sessions.length > 0 || sessionsShown || addressFilters.sessionId !== undefined);
-  const views = availableViews(repositories.length > 0);
+  const views = availableViews({ hasRepositories: repositories.length > 0, hasOpenSessions: mayAskForSessions && sessions.length > 0 });
   const { view, setView, collapsedLanes, setLaneCollapsed } = useBoardView(project.id, views);
   const hydrated = useHydrated();
   const untilHydrated = hydrated ? undefined : HIDDEN_WHILE_LANES_LOAD;
   const showRepository = view !== "lanes" && repository === null;
   const showFeature = view !== "features";
+  const showSession = view !== "sessions";
   const grouping = useMemo(() => {
     if (view === "lanes") return groupingByRepository(repositories, filters.repositoryId);
+    if (view === "sessions") return groupingBySession(sessions, filters.sessionId);
     return view === "features" ? groupingByFeature(features, filters.featureId) : null;
-  }, [view, repositories, features, filters.repositoryId, filters.featureId]);
+  }, [view, repositories, features, sessions, filters.repositoryId, filters.featureId, filters.sessionId]);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -308,6 +311,7 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
       : undefined,
     showRepository,
     showFeature,
+    showSession,
     draggable,
     droppable: draggable && (activeLaneId === undefined || activeLaneId === laneId),
     emptyLabel: filtered ? "No matches" : "Nothing here yet.",
@@ -399,6 +403,8 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
         >
           {view === "lanes" ? (
             <BoardLanes {...laneProps} renderLaneName={(entry) => <RepositoryLabel repository={entry} />} />
+          ) : view === "sessions" ? (
+            <BoardLanes {...laneProps} renderLaneName={(entry) => <SessionLaneName entry={entry} sessions={sessions} />} />
           ) : view === "features" ? (
             <FeatureLanes {...laneProps} tasks={tasks} note={grouping ? leftOutNote(visibleTasks, grouping) : null} filters={filters} />
           ) : (
@@ -411,7 +417,7 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
           <DragOverlay>
             {activeTask ? (
               <div className="w-72 rotate-1 opacity-95">
-                <TaskCard task={activeTask} onOpen={() => {}} showRepository={showRepository} showFeature={showFeature} dragging />
+                <TaskCard task={activeTask} onOpen={() => {}} showRepository={showRepository} showFeature={showFeature} showSession={showSession} dragging />
               </div>
             ) : null}
           </DragOverlay>

@@ -43,7 +43,7 @@ const sessionsPanel = (page: Page) => page.getByRole("dialog", { name: "Sessions
 const sessionItem = (page: Page, name: string) => sessionsPanel(page).getByRole("listitem").filter({ hasText: name });
 const card = (page: Page, title: string) => page.getByRole("button", { name: new RegExp(`^${title}`) });
 
-test("a card names the session that works on its task, in every view, until the session ends", async ({ ownerPage }) => {
+test("a card names the session that works on its task, except in the view by session, until the session ends", async ({ ownerPage }) => {
   const session = await startSession();
   const title = `In a session ${stamp()}`;
   await storeTask(title, session.id);
@@ -54,8 +54,10 @@ test("a card names the session that works on its task, in every view, until the 
   const views = ownerPage.getByRole("radiogroup", { name: "View of the board" }).getByRole("radio");
   for (const view of await views.allTextContents()) {
     await views.filter({ hasText: view }).click();
-    await expect(card(ownerPage, title)).toContainText(session.name);
+    const named = expect(card(ownerPage, title));
+    await (view === "By session" ? named.not.toContainText(session.name) : named.toContainText(session.name));
   }
+  await views.filter({ hasText: "Columns" }).click();
 
   await endSession(session.id);
   await expect(card(ownerPage, title)).toBeVisible();

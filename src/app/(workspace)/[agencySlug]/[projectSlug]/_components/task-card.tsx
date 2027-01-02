@@ -26,6 +26,7 @@ export function TaskCard({
   onToggleHumanReview,
   showRepository = true,
   showFeature = true,
+  showSession = true,
 }: {
   task: Task;
   onOpen: (taskId: string) => void;
@@ -36,11 +37,12 @@ export function TaskCard({
   onToggleHumanReview?: (taskId: string, passed: boolean) => void;
   showRepository?: boolean;
   showFeature?: boolean;
+  showSession?: boolean;
 }) {
   const { peopleById, repositories, features, sessions, role } = useProject();
   const repository = showRepository ? repositories.find((candidate) => candidate.id === task.repositoryId) : undefined;
   const feature = showFeature ? features.find((candidate) => candidate.id === task.featureId) : undefined;
-  const session = openSession(task.sessionId, sessions);
+  const session = showSession ? openSession(task.sessionId, sessions) : undefined;
   const inReview = task.status === "in_review";
   const assignee = task.assignedTo ? peopleById.get(task.assignedTo) : undefined;
   const due = formatDueDate(task.dueDate);

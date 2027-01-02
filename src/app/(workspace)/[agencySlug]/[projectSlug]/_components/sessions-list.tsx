@@ -5,12 +5,11 @@ import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { ConfirmRow, DIMMED_WHILE_BUSY } from "@/components/confirm-row";
 import { RefreshError } from "@/components/refresh-error";
-import { SessionDot } from "@/components/session-tag";
+import { SessionStateText } from "@/components/session-tag";
 import { Button } from "@/components/ui/button";
 import { useFocusNext } from "@/hooks/use-focus-next";
-import { useSessionState } from "@/hooks/use-session-state";
 import { ApiError } from "@/lib/api-client";
-import { sessionEndText, sessionStateLabels, taskCountText, waitingText, type SessionListItem } from "@/lib/session-view";
+import { sessionEndText, taskCountText, waitingText, type SessionListItem } from "@/lib/session-view";
 import { cn } from "@/lib/utils";
 import { CopyResumeCommand } from "./session-row";
 
@@ -27,7 +26,6 @@ interface SessionActions {
 }
 
 function SessionItem({ session, actions }: { session: SessionListItem; actions: SessionActions }) {
-  const state = useSessionState(session);
   const waiting = waitingText(session.waitingCount);
   return (
     <li className="space-y-1.5 px-3 py-2.5">
@@ -45,10 +43,7 @@ function SessionItem({ session, actions }: { session: SessionListItem; actions: 
             {session.name}
           </span>
         </Button>
-        <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
-          <SessionDot state={state} />
-          {sessionStateLabels[state]}
-        </span>
+        <SessionStateText session={session} />
       </div>
       <p className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground tabular-nums">
         <span>{taskCountText(session.taskCount)}</span>

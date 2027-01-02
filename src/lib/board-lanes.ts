@@ -1,6 +1,7 @@
 import { NO_FEATURE_ENTRY, openFeatures, type FeatureEntry } from "@/lib/feature-view";
 import { repositoryEntries, type RepositoryEntry } from "@/lib/repository-view";
-import { NO_FEATURE, NO_REPOSITORY } from "@/lib/schemas/task";
+import { NO_FEATURE, NO_REPOSITORY, NO_SESSION } from "@/lib/schemas/task";
+import type { SessionEntry } from "@/lib/session-view";
 import { statusLabels } from "@/lib/task-config";
 import { taskStatuses, type TaskStatus } from "@/lib/types";
 
@@ -19,7 +20,7 @@ export interface Lane<T> {
 export interface LaneGrouping<T> {
   entries: readonly LaneEntry[];
   laneIdOf: (task: T) => string | null;
-  fieldsOfNewTask: (laneId: string) => { repositoryId: string | null } | { featureId: string | null };
+  fieldsOfNewTask: (laneId: string) => { repositoryId?: string | null; featureId?: string | null };
 }
 
 export function storedIdOf(entryId: string): string | null {
@@ -54,6 +55,23 @@ export function groupingByFeature(
       return feature.finished ? null : feature.id;
     },
     fieldsOfNewTask: (laneId) => ({ featureId: storedIdOf(laneId) }),
+  };
+}
+
+const SESSION_LANE_COLOR = "var(--muted-foreground)";
+const NO_RUNNING_SESSION_ENTRY: LaneEntry = { id: NO_SESSION, name: "No running session", color: SESSION_LANE_COLOR };
+
+export function groupingBySession(
+  openSessions: readonly Pick<SessionEntry, "id" | "name">[],
+  shownIds?: readonly string[],
+): LaneGrouping<{ sessionId: string | null }> {
+  const ids = new Set(openSessions.map(({ id }) => id));
+  const laneIdOf = (sessionId: string | null) => (sessionId !== null && ids.has(sessionId) ? sessionId : NO_SESSION);
+  const entries = openSessions.map(({ id, name }) => ({ id, name, color: SESSION_LANE_COLOR }));
+  return {
+    entries: shownEntries([...entries, NO_RUNNING_SESSION_ENTRY], shownIds?.map(laneIdOf)),
+    laneIdOf: ({ sessionId }) => laneIdOf(sessionId),
+    fieldsOfNewTask: () => ({}),
   };
 }
 

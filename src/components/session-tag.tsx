@@ -15,6 +15,26 @@ export function SessionDot({ state }: { state: SessionState }) {
   return <span aria-hidden data-session-dot="" className={cn("size-1.5 shrink-0 rounded-full", DOT_LOOKS[state])} />;
 }
 
+export function SessionStateText({ session }: { session: SessionEntry }) {
+  const state = useSessionState(session);
+  return (
+    <span className="flex shrink-0 items-center gap-1.5 text-xs font-normal text-muted-foreground">
+      <SessionDot state={state} />
+      {sessionStateLabels[state]}
+    </span>
+  );
+}
+
+export function SessionLaneName({ entry, sessions }: { entry: Pick<SessionEntry, "id" | "name">; sessions: readonly SessionEntry[] }) {
+  const session = sessions.find(({ id }) => id === entry.id);
+  return (
+    <>
+      <span className={cn("truncate", !session && "text-muted-foreground")}>{entry.name}</span>{" "}
+      {session ? <SessionStateText session={session} /> : null}
+    </>
+  );
+}
+
 export function SessionTag({ session, className }: { session: SessionEntry; className?: string }) {
   const state = useSessionState(session);
   return (
