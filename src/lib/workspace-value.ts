@@ -1,5 +1,6 @@
 import type { FeatureEntry } from "@/lib/feature-view";
 import type { RepositoryEntry } from "@/lib/repository-view";
+import type { SessionEntry } from "@/lib/session-view";
 import type { AgencyRole, EffectiveRole, ProjectStatus } from "@/lib/types";
 
 interface WorkspaceAgency {
@@ -17,6 +18,7 @@ export interface WorkspaceProject {
   role: EffectiveRole;
   repositories: RepositoryEntry[];
   features: FeatureEntry[];
+  sessions: SessionEntry[];
 }
 
 interface SwitchableAgency {

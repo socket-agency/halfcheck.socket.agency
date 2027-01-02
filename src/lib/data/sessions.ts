@@ -7,6 +7,8 @@ import { DataError } from "./errors";
 import { assertProjectRepository } from "./repositories";
 import { definedEntries } from "./shared";
 
+const openFirst = [sql`${agentSessions.endedAt} desc nulls first`, desc(agentSessions.lastSeenAt), desc(agentSessions.id)];
+
 const notFound = () => new DataError("not_found", "Session not found");
 
 const inProject = (projectId: string, sessionId: string) =>
@@ -70,7 +72,12 @@ export async function listSessions(projectId: string): Promise<ListedSession[]> 
     .from(agentSessions)
     .innerJoin(users, eq(agentSessions.startedBy, users.id))
     .where(eq(agentSessions.projectId, projectId))
-    .orderBy(sql`${agentSessions.endedAt} desc nulls first`, desc(agentSessions.lastSeenAt), desc(agentSessions.id));
+    .orderBy(...openFirst);
+}
+
+export async function listSessionsOfProjects(projectIds: string[]): Promise<AgentSession[]> {
+  if (projectIds.length === 0) return [];
+  return db.select().from(agentSessions).where(inArray(agentSessions.projectId, projectIds)).orderBy(...openFirst);
 }
 
 export async function findSessionByClaudeId(projectIds: string[], claudeSessionId: string): Promise<AgentSession | null> {

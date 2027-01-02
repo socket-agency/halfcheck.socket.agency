@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { GET as dashboard } from "@/app/api/[agencySlug]/dashboard/route";
 import { GET as workspace } from "@/app/api/[agencySlug]/workspace/route";
 import type { User } from "@/db/schema";
-import { addProjectMember, createFeature, createProject, createRepository, createTask, createUser, createWorkspace } from "../../helpers/factories";
+import { addProjectMember, createFeature, createProject, createRepository, createSession, createTask, createUser, createWorkspace } from "../../helpers/factories";
 import { jsonRequest } from "../../helpers/request";
 import { cookieFor } from "../../helpers/session";
 
@@ -21,6 +21,8 @@ describe("GET /api/[agencySlug]/workspace", () => {
     const repository = await createRepository(ws.project.id, { name: "Web", remote: "github.com/org/web" });
     const feature = await createFeature(ws.project.id, { name: "Checkout", finishedAt: new Date() });
 
+    await createSession(ws.project.id, ws.owner.id);
+
     const response = await ask(workspace, ws, ws.client);
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
@@ -36,12 +38,22 @@ describe("GET /api/[agencySlug]/workspace", () => {
           role: "client",
           repositories: [{ id: repository.id, name: "Web", color: expect.any(String) }],
           features: [{ id: feature.id, name: "Checkout", color: expect.any(String), finished: true }],
+          sessions: [],
         },
       ],
       agencies: [{ id: ws.agency.id, name: ws.agency.name, slug: ws.agency.slug, agencyRole: null }],
     });
     const seenByStaff = await (await ask(workspace, ws, ws.member)).json();
     expect(seenByStaff.projects.map((project: { id: string }) => project.id)).toContain(hidden.id);
+  });
+
+  it("gives everyone but a client the sessions of a project, without what the board does not show", async () => {
+    const ws = await createWorkspace();
+    const session = await createSession(ws.project.id, ws.owner.id, { name: "Search", host: "laptop", directory: "/repos/app" });
+    const { projects } = await (await ask(workspace, ws, ws.member)).json();
+    expect(projects[0].sessions).toEqual([
+      { id: session.id, name: "Search", state: "running", repositoryId: null, resumeCommand: null, lastSeenAt: session.lastSeenAt.toISOString(), endedAt: null },
+    ]);
   });
 });
 

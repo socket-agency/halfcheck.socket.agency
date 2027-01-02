@@ -1,7 +1,68 @@
 import { describe, expect, it } from "vitest";
-import { resumeCommand } from "@/lib/session-view";
+import { openSession, resumeCommand, sessionEntries, sessionState, sessionStateLabels } from "@/lib/session-view";
 
 const CLAUDE_SESSION_ID = "5f0c2a52-0d6e-4b57-9a55-6f6f4e1f2b11";
+
+const NOW = new Date("2026-12-01T12:00:00.000Z");
+const JUST_UNDER_TWO_HOURS_AGO = "2026-12-01T10:00:01.000Z";
+const TWO_HOURS_AGO = "2026-12-01T10:00:00.000Z";
+
+const stored = (id: string, overrides: object = {}) => ({
+  id,
+  projectId: "6a1d3a5f-4e1c-4b64-8a6b-1a4a6a1d3a5f",
+  repositoryId: null,
+  name: "Build search",
+  claudeSessionId: CLAUDE_SESSION_ID,
+  directory: "/repos/app",
+  host: "laptop",
+  startedBy: "0c0c2a52-0d6e-4b57-9a55-6f6f4e1f2b11",
+  readSeq: 7,
+  startedAt: new Date(0),
+  lastSeenAt: NOW,
+  endedAt: null,
+  ...overrides,
+});
+
+describe("sessionState", () => {
+  it("is running until there was no sign of life for two hours, and idle from then on", () => {
+    expect(sessionState({ lastSeenAt: JUST_UNDER_TWO_HOURS_AGO, endedAt: null }, NOW)).toBe("running");
+    expect(sessionState({ lastSeenAt: TWO_HOURS_AGO, endedAt: null }, NOW)).toBe("idle");
+  });
+
+  it("is ended once the session has an end, however recent its last sign of life", () => {
+    expect(sessionState({ lastSeenAt: NOW, endedAt: TWO_HOURS_AGO }, NOW)).toBe("ended");
+  });
+
+  it("has a word for each state", () => {
+    expect(sessionStateLabels).toEqual({ running: "Running", idle: "Idle", ended: "Ended" });
+  });
+});
+
+describe("sessionEntries", () => {
+  it("passes on what the board shows, with its state and the command that resumes it, and nothing else", () => {
+    const endedAt = new Date("2026-12-01T11:00:00.000Z");
+    expect(sessionEntries([stored("a"), stored("b", { endedAt, claudeSessionId: null, repositoryId: "r" })], NOW)).toEqual([
+      {
+        id: "a",
+        name: "Build search",
+        state: "running",
+        repositoryId: null,
+        resumeCommand: `cd '/repos/app' && claude --resume ${CLAUDE_SESSION_ID}`,
+        lastSeenAt: NOW.toISOString(),
+        endedAt: null,
+      },
+      { id: "b", name: "Build search", state: "ended", repositoryId: "r", resumeCommand: null, lastSeenAt: NOW.toISOString(), endedAt: endedAt.toISOString() },
+    ]);
+  });
+});
+
+describe("openSession", () => {
+  it("finds the session of a task unless it ended, is not known, or the task has none", () => {
+    const entries = sessionEntries([stored("open"), stored("ended", { endedAt: NOW })], NOW);
+    expect(openSession("open", entries)?.id).toBe("open");
+    for (const id of ["ended", "unknown", null]) expect(openSession(id, entries)).toBeUndefined();
+  });
+});
 
 describe("resumeCommand", () => {
   it("resumes the session in its directory", () => {

@@ -1,20 +1,22 @@
 import { cache } from "react";
-import type { AgencyRole, Feature, Repository } from "@/db/schema";
+import type { AgencyRole, AgentSession, Feature, Repository } from "@/db/schema";
 import { resolveAgencyAccess, resolveAgencyWideRole } from "@/lib/data/access";
 import { listAccessibleAgencies, type AccessibleAgency } from "@/lib/data/agencies";
 import { listFeaturesOfProjects } from "@/lib/data/features";
 import { listProjectMembers, listProjectPeople, type Person, type ProjectMemberRow } from "@/lib/data/members";
 import { listProjectsForUser, type ProjectWithRole } from "@/lib/data/projects";
 import { listRepositoriesOfProjects } from "@/lib/data/repositories";
+import { listSessionsOfProjects } from "@/lib/data/sessions";
 import type { SafeAgency } from "@/lib/data/shared";
 import { getBoardSummary, type BoardSummary } from "@/lib/data/summary";
 import { withFeatureColors } from "@/lib/feature-view";
-import { isAgencyStaff, type EffectiveRole } from "@/lib/permissions";
+import { isAgencyStaff, seesSessions, type EffectiveRole } from "@/lib/permissions";
 import { withColors } from "@/lib/repository-view";
+import { sessionEntries } from "@/lib/session-view";
 import { findBySlug } from "@/lib/slugs";
 import type { WorkspaceValue } from "@/lib/workspace-value";
 
-export type WorkspaceProjectRow = ProjectWithRole & { repositories: Repository[]; features: Feature[] };
+export type WorkspaceProjectRow = ProjectWithRole & { repositories: Repository[]; features: Feature[]; sessions: AgentSession[] };
 
 /** Everything the agency shell needs: the agency, the viewer's standing in it, and what they can navigate to. */
 export interface WorkspaceContext {
@@ -48,9 +50,10 @@ export const getWorkspace = cache(
     ]);
     if (role === null) return null;
     const projectIds = projects.map((project) => project.id);
-    const [repositories, features] = await Promise.all([
+    const [repositories, features, sessions] = await Promise.all([
       listRepositoriesOfProjects(projectIds),
       listFeaturesOfProjects(projectIds),
+      listSessionsOfProjects(projects.filter((project) => seesSessions(project.role)).map((project) => project.id)),
     ]);
     return {
       userId,
@@ -61,6 +64,7 @@ export const getWorkspace = cache(
         ...project,
         repositories: repositories.filter((repository) => repository.projectId === project.id),
         features: features.filter((feature) => feature.projectId === project.id),
+        sessions: sessions.filter((session) => session.projectId === project.id),
       })),
       agencies,
     };
@@ -80,6 +84,7 @@ export function workspaceValue({ agency, agencyRole, role, projects, agencies }:
       role: project.role,
       repositories: withColors(project.repositories),
       features: withFeatureColors(project.features),
+      sessions: sessionEntries(project.sessions),
     })),
     agencies: agencies.map((other) => ({ id: other.id, name: other.name, slug: other.slug, agencyRole: other.agencyRole })),
   };

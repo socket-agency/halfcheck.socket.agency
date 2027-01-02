@@ -4,6 +4,7 @@ import { createContext, useContext, useMemo } from "react";
 import type { ProjectScope } from "@/lib/api-paths";
 import type { FeatureEntry } from "@/lib/feature-view";
 import type { RepositoryEntry } from "@/lib/repository-view";
+import type { SessionEntry } from "@/lib/session-view";
 import type { EffectiveRole, ProjectStatus } from "@/lib/types";
 import { useWorkspace } from "../../_components/workspace-provider";
 
@@ -23,6 +24,7 @@ export interface ProjectValue {
   people: { agencyTeam: ProjectPerson[]; clients: ProjectPerson[] };
   repositories: RepositoryEntry[];
   features: FeatureEntry[];
+  sessions: SessionEntry[];
 }
 
 interface ProjectContextValue extends ProjectValue {
@@ -36,16 +38,18 @@ const ProjectContext = createContext<ProjectContextValue | null>(null);
 export function ProjectProvider({ value, children }: { value: ProjectValue; children: React.ReactNode }) {
   const followed = useWorkspace().projects.find((project) => project.id === value.project.id);
   const full = useMemo<ProjectContextValue>(() => {
-    const { name, status, repositories, features } = followed ?? {
+    const { name, status, repositories, features, sessions } = followed ?? {
       ...value.project,
       repositories: value.repositories,
       features: value.features,
+      sessions: value.sessions,
     };
     return {
       ...value,
       project: { ...value.project, name, status },
       repositories,
       features,
+      sessions,
       peopleById: new Map([...value.people.agencyTeam, ...value.people.clients].map((p) => [p.id, p])),
       repositoryNames: new Map(repositories.map((repository) => [repository.id, repository.name])),
       featureNames: new Map(features.map((feature) => [feature.id, feature.name])),

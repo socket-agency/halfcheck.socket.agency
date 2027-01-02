@@ -1,12 +1,66 @@
 import { claudeSessionIdSchema, sessionDirectorySchema } from "@/lib/schemas/session";
 
+const IDLE_AFTER_MS = 2 * 60 * 60 * 1000;
+
+export type SessionState = "running" | "idle" | "ended";
+
+export const sessionStateLabels: Record<SessionState, string> = {
+  running: "Running",
+  idle: "Idle",
+  ended: "Ended",
+};
+
+interface SessionTimes {
+  lastSeenAt: Date | string;
+  endedAt: Date | string | null;
+}
+
 interface ResumableSession {
   directory: string | null;
   claudeSessionId: string | null;
+}
+
+interface StoredSession extends ResumableSession {
+  id: string;
+  name: string;
+  repositoryId: string | null;
+  lastSeenAt: Date;
+  endedAt: Date | null;
+}
+
+export interface SessionEntry {
+  id: string;
+  name: string;
+  state: SessionState;
+  repositoryId: string | null;
+  resumeCommand: string | null;
+  lastSeenAt: string;
+  endedAt: string | null;
+}
+
+export function sessionState({ lastSeenAt, endedAt }: SessionTimes, now: Date): SessionState {
+  if (endedAt !== null) return "ended";
+  return now.getTime() - new Date(lastSeenAt).getTime() < IDLE_AFTER_MS ? "running" : "idle";
 }
 
 export function resumeCommand({ directory, claudeSessionId }: ResumableSession): string | null {
   if (!claudeSessionIdSchema.safeParse(claudeSessionId).success) return null;
   const resume = `claude --resume ${claudeSessionId}`;
   return sessionDirectorySchema.safeParse(directory).success ? `cd '${directory}' && ${resume}` : resume;
+}
+
+export function sessionEntries(sessions: readonly StoredSession[], now: Date = new Date()): SessionEntry[] {
+  return sessions.map((session) => ({
+    id: session.id,
+    name: session.name,
+    state: sessionState(session, now),
+    repositoryId: session.repositoryId,
+    resumeCommand: resumeCommand(session),
+    lastSeenAt: session.lastSeenAt.toISOString(),
+    endedAt: session.endedAt?.toISOString() ?? null,
+  }));
+}
+
+export function openSession(sessionId: string | null, sessions: readonly SessionEntry[]): SessionEntry | undefined {
+  return sessions.find(({ id, endedAt }) => id === sessionId && endedAt === null);
 }

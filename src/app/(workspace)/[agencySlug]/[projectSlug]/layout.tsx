@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { withFeatureColors } from "@/lib/feature-view";
 import { withColors } from "@/lib/repository-view";
+import { sessionEntries } from "@/lib/session-view";
 import { getProject, getWorkspace } from "@/lib/workspace";
 import { ProjectProvider, type ProjectValue } from "./_components/project-provider";
 
@@ -32,6 +33,7 @@ export default async function ProjectLayout({
     people: ctx.people,
     repositories: withColors(ctx.project.repositories),
     features: withFeatureColors(ctx.project.features),
+    sessions: sessionEntries(ctx.project.sessions),
   };
 
   return <ProjectProvider value={value}>{children}</ProjectProvider>;
