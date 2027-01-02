@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, inArray, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, gt, inArray, lt, sql } from "drizzle-orm";
 import { db, type Executor } from "@/db";
 import { agentSessions, comments, notDeleted, tasks, users, type AgentSession } from "@/db/schema";
 import type { StartSessionInput } from "@/lib/schemas/session";
@@ -60,10 +60,13 @@ export async function endSession(
   return ended;
 }
 
-export async function listSessions(projectId: string): Promise<AgentSession[]> {
+export type ListedSession = AgentSession & { starterName: string };
+
+export async function listSessions(projectId: string): Promise<ListedSession[]> {
   return db
-    .select()
+    .select({ ...getTableColumns(agentSessions), starterName: users.name })
     .from(agentSessions)
+    .innerJoin(users, eq(agentSessions.startedBy, users.id))
     .where(eq(agentSessions.projectId, projectId))
     .orderBy(sql`${agentSessions.endedAt} desc nulls first`, desc(agentSessions.lastSeenAt), desc(agentSessions.id));
 }

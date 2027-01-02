@@ -80,7 +80,7 @@ describe("startSession", () => {
     for (const claudeSessionId of [undefined, CLAUDE_SESSION_ID]) {
       await expect(startSession(ws.project.id, ws.owner.id, { name: "Search", claudeSessionId, repositoryId: foreign.id })).rejects.toMatchObject({ code: "invalid" });
     }
-    expect(await listSessions(ws.project.id)).toEqual([session]);
+    expect(await listSessions(ws.project.id)).toEqual([expect.objectContaining(session)]);
   });
 });
 
@@ -122,6 +122,12 @@ describe("listSessions", () => {
     await add("seen later", { lastSeenAt: LATER });
     await createSession((await createProject(ws.agency.id)).id, ws.owner.id);
     expect((await listSessions(ws.project.id)).map((session) => session.name)).toEqual(["seen later", "seen long ago", "ended last", "ended first"]);
+  });
+
+  it("says who started each session", async () => {
+    const { project, member } = await createWorkspace();
+    const session = await createSession(project.id, member.id);
+    expect(await listSessions(project.id)).toEqual([{ ...session, starterName: "Member" }]);
   });
 });
 

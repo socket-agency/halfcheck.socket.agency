@@ -369,10 +369,31 @@ describe("startSessionSchema", () => {
   it("bounds the name, the directory and the host", () => {
     const accepts = (fields: object) => startSessionSchema.safeParse({ name: "s", ...fields }).success;
     for (const [field, longest] of Object.entries({ name: 200, directory: 500, host: 200 })) {
-      expect(accepts({ [field]: "x".repeat(longest) }), field).toBe(true);
-      expect(accepts({ [field]: "x".repeat(longest + 1) }), field).toBe(false);
+      const ofLength = (length: number) => ({ [field]: "/".repeat(field === "directory" ? 1 : 0).padEnd(length, "x") });
+      expect(accepts(ofLength(longest)), field).toBe(true);
+      expect(accepts(ofLength(longest + 1)), field).toBe(false);
       expect(accepts({ [field]: "  " }), field).toBe(false);
     }
+  });
+
+  it("takes only an absolute path that is safe to put into a command", () => {
+    const accepts = (directory: string) => startSessionSchema.safeParse({ name: "s", directory }).success;
+    for (const path of ["/", "/Users/jane/My Projects/app (new)", "C:\\repos\\app", "d:\\"]) expect(accepts(path), path).toBe(true);
+    for (const path of ["repos/app", "~/repos", "../app", "-rf", "C:repos"]) expect(accepts(path), path).toBe(false);
+    for (const unsafe of ["`", "$", ";", "&", "|", "<", ">", "'", '"', "\n", "\r", "\t", "\0", "\u001b", "\u0085"]) {
+      expect(accepts(`/repos/${unsafe}app`), JSON.stringify(unsafe)).toBe(false);
+    }
+  });
+
+  it("takes only a plain host name", () => {
+    const accepts = (host: string) => startSessionSchema.safeParse({ name: "s", host }).success;
+    for (const host of ["laptop", "Janes-MacBook.local", "10.0.0.7"]) expect(accepts(host), host).toBe(true);
+    for (const host of ["-oProxyCommand", "my laptop", "a;b", "jane@laptop", "a\nb"]) expect(accepts(host), host).toBe(false);
+  });
+
+  it("refuses control characters in the name", () => {
+    for (const name of ["a\nb", "a\u001b[31mb", "a\0b"]) expect(startSessionSchema.safeParse({ name }).success, JSON.stringify(name)).toBe(false);
+    expect(startSessionSchema.safeParse({ name: "Søk & filter: `q`" }).success).toBe(true);
   });
 
   it("refuses a Claude Code session id or a repository id that is not a UUID", () => {
