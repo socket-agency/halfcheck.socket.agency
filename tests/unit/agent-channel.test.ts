@@ -70,6 +70,15 @@ describe("pollMessages", () => {
     expect(client.markRead).toHaveBeenCalledWith(BOARD_SESSION_ID, 1);
   });
 
+  it("sends nothing and marks nothing with the key of another person", async () => {
+    const { client, timer, send } = startPolling();
+    client.peekMessages.mockResolvedValueOnce(waitingOnBoard([boardMessage()], { mayMarkRead: false }));
+    await timer.run();
+    expect(send).not.toHaveBeenCalled();
+    expect(client.markRead).not.toHaveBeenCalled();
+    expect(timer.delay()).toBe(15_000);
+  });
+
   it("does not mark comments as read when sending fails, and sends them with the next poll", async () => {
     const { client, timer, send } = startPolling();
     send.mockRejectedValueOnce(new Error("closed"));
@@ -190,6 +199,16 @@ describe("createChannelServer", () => {
     client.peekMessages.mockRejectedValue(new BoardRefusal("Say which project: one, two"));
     const { timer, listen } = await connectTo({ client });
     expect(await listen({ sessionId: BOARD_SESSION_ID })).toMatchObject({ isError: true, content: [{ text: "Say which project: one, two" }] });
+    expect(timer.delay()).toBeNull();
+  });
+
+  it("refuses to listen with the key of another person, and says why", async () => {
+    const client = fakeClient();
+    client.peekMessages.mockResolvedValue(waitingOnBoard([boardMessage()], { mayMarkRead: false }));
+    const { timer, listen } = await connectTo({ client });
+    const refused = await listen({ sessionId: BOARD_SESSION_ID });
+    expect(refused.isError).toBe(true);
+    expect(JSON.stringify(refused.content)).toMatch(/HALFCHECK_API_KEY in the environment belongs to another person.*not delivered/);
     expect(timer.delay()).toBeNull();
   });
 

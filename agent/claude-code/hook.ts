@@ -37,7 +37,8 @@ async function deliver(parts: HookParts): Promise<void> {
   const input = hookInputSchema.parse(JSON.parse(await parts.readInput()));
   if (input.stop_hook_active) return;
   const client = connectWhenConfigured(parts);
-  const { session, messages } = (await client?.peekMessages({ claudeSessionId: input.session_id }).catch(() => null)) ?? NOTHING_WAITS;
+  const { session, messages: waiting } = (await client?.peekMessages({ claudeSessionId: input.session_id }).catch(() => null)) ?? NOTHING_WAITS;
+  const messages = session?.mayMarkRead ? waiting : [];
   const output = hookOutput(
     input.hook_event_name,
     { sessionId: input.session_id, cwd: input.cwd, host: parts.host, source: input.source, stopHookActive: input.stop_hook_active, recorded: session },

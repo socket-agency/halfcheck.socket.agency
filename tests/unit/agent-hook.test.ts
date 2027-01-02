@@ -105,6 +105,22 @@ describe("runHook", () => {
     expect(hook.written).toEqual([]);
   });
 
+  it("delivers nothing with the key of another person, and says why only when the session starts", async () => {
+    const waiting = waitingOnBoard([boardMessage()], { mayMarkRead: false, ended: true });
+    for (const event of ["UserPromptSubmit", "Stop"]) {
+      const hook = setUp({ hook_event_name: event }, { waiting });
+      await hook.run();
+      expect(hook.written).toEqual([]);
+      expect(hook.client.markRead).not.toHaveBeenCalled();
+    }
+    const start = setUp({ hook_event_name: "SessionStart", source: "resume" }, { waiting });
+    await start.run();
+    expect(start.written[0]).toMatch(/HALFCHECK_API_KEY in the environment belongs to another person.*not delivered/);
+    expect(start.written[0]).not.toContain("The button is still grey");
+    expect(start.written[0]).not.toContain("call start_session again");
+    expect(start.client.markRead).not.toHaveBeenCalled();
+  });
+
   it("tells a resumed session its id on the board", async () => {
     const hook = setUp({ hook_event_name: "SessionStart", source: "resume" }, { waiting: waitingOnBoard([]) });
     await hook.run();

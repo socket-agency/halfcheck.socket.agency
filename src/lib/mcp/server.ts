@@ -411,7 +411,8 @@ function registerSessionTools(server: McpServer, ctx: McpContext) {
         const messages = await unreadMessages(project.id, id, marksReadOn(ctx, project));
         const throughSeq = messages.at(-1)?.seq ?? null;
         if (!peek) await markRead(project.id, id, throughSeq ?? 0, marksReadOn(ctx, project));
-        return ok({ session: { id, project: project.slug, ended: stored.endedAt !== null }, messages, throughSeq });
+        const mayMarkRead = canTakeOverSession(project.role) || stored.startedBy === ctx.userId;
+        return ok({ session: { id, project: project.slug, ended: stored.endedAt !== null, mayMarkRead }, messages, throughSeq });
       });
     },
   );

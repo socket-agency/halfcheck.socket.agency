@@ -4,7 +4,7 @@ import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult } fr
 import { z } from "zod";
 import { readConfig, type BoardConfig, type ProgramStart } from "./config";
 import { BoardRefusal, createHalfcheckClient, type HalfcheckClient } from "./halfcheck-client";
-import { deliveryText, lastShownSeq } from "./messages";
+import { deliveryText, KEY_OF_ANOTHER_PERSON, lastShownSeq } from "./messages";
 
 const TIMEOUT_MS = 10_000;
 const POLL_MS = 15_000;
@@ -51,7 +51,7 @@ export function pollMessages({ client, sessionId, projectSlug, schedule, send }:
 
   async function deliver() {
     const { session, messages } = await client.peekMessages({ sessionId, projectSlug });
-    if (stopped) return;
+    if (stopped || !session?.mayMarkRead) return;
     const unsent = messages.filter(({ seq }) => seq > sentThroughSeq);
     const throughSeq = lastShownSeq(unsent);
     if (throughSeq !== null) {
@@ -114,7 +114,8 @@ export function createChannelServer({ setup, schedule }: { setup: ChannelSetup; 
     if (!parsed.success) return refuse("sessionId has to be the id that start_session returned");
     const { sessionId, projectSlug } = parsed.data;
     try {
-      await client.peekMessages({ sessionId, projectSlug });
+      const { session } = await client.peekMessages({ sessionId, projectSlug });
+      if (session && !session.mayMarkRead) return refuse(KEY_OF_ANOTHER_PERSON);
     } catch (error) {
       if (error instanceof BoardRefusal) return refuse(error.message);
     }

@@ -27,7 +27,7 @@ Install the packages of this repository once:
 bun install
 ```
 
-Create an API key under "API keys" in the agency sidebar, and connect Claude Code to the Halfcheck MCP server, as the [main README](../../README.md#mcp-integration) describes. Use the key of the person who starts the sessions: only that person, an owner or a manager can mark the comments of a session as read.
+Create an API key under "API keys" in the agency sidebar, and connect Claude Code to the Halfcheck MCP server, as the [main README](../../README.md#mcp-integration) describes. Use the key of the person who starts the sessions: only that person, an owner or a manager can mark the comments of a session as read. With the key of anyone else the programs deliver nothing, and they say so when the session starts and when it calls `listen`.
 
 Put the key into the secrets file of your shell:
 

@@ -812,7 +812,7 @@ describe("MCP server", () => {
       await client.callTool({ name: "add_comment", arguments: { taskId: task.id, body: "Faster now" } });
 
       const first = await fetch();
-      const place = { session: { id: session.id, project: ws.project.slug, ended: false } };
+      const place = { session: { id: session.id, project: ws.project.slug, ended: false, mayMarkRead: true } };
       expect(first).toEqual({
         ...place,
         messages: [{ seq: expect.any(Number), taskId: task.id, taskTitle: "Index", authorId: ws.member.id, authorName: "Member", authorRole: "member", body: "Too slow", createdAt: expect.any(String) }],
@@ -873,13 +873,14 @@ describe("MCP server", () => {
         await seenAt(LONG_AGO);
         await addComment(task.id, ws.owner.id, "Look again", "person");
         for (const other of [contributor, staff]) {
-          const { messages, throughSeq } = await call(other, "get_session_messages", { peek: true });
+          const { session: peeked, messages, throughSeq } = await call(other, "get_session_messages", { peek: true });
+          expect(peeked.mayMarkRead).toBe(false);
           expect(messages).toEqual([expect.objectContaining({ body: "Look again" })]);
           expect(await call(other, "get_session_messages")).toEqual(refusal);
           expect(await call(other, "mark_session_read", { throughSeq })).toEqual(refusal);
         }
         expect(await lastSeenAt()).toEqual(LONG_AGO);
-        await call(user, "get_session_messages", { peek: true });
+        expect((await call(user, "get_session_messages", { peek: true })).session.mayMarkRead).toBe(true);
         expect((await lastSeenAt()).getTime()).toBeGreaterThan(LONG_AGO.getTime());
         expect((await call(user, "get_session_messages")).messages).toEqual([expect.objectContaining({ body: "Look again" })]);
         expect((await call(user, "get_session_messages")).messages).toEqual([]);

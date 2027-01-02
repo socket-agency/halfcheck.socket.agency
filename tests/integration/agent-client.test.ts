@@ -25,7 +25,7 @@ describe("the Claude Code client against the MCP endpoint", () => {
     });
 
     const waiting = await client.peekMessages({ claudeSessionId: CLAUDE_SESSION_ID });
-    expect(waiting.session).toEqual({ id: session.id, project: ws.project.slug, ended: false });
+    expect(waiting.session).toEqual({ id: session.id, project: ws.project.slug, ended: false, mayMarkRead: true });
     expect(waiting.messages).toMatchObject([{ taskId: task.id, taskTitle: "Fix the login form", authorRole: "owner", body: "Still grey" }]);
 
     await endSession(ws.project.id, session.id);

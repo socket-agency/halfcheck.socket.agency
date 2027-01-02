@@ -20,6 +20,6 @@ export function boardMessage(over: Partial<BoardMessage> = {}): BoardMessage {
 export const boardMessages = (count: number, over: Partial<BoardMessage> = {}) =>
   Array.from({ length: count }, (_, index) => boardMessage({ seq: index + 1, body: `Comment number ${index + 1}.`, ...over }));
 
-export const boardSession = (over: Partial<BoardSession> = {}): BoardSession => ({ id: BOARD_SESSION_ID, project: "website", ended: false, ...over });
+export const boardSession = (over: Partial<BoardSession> = {}): BoardSession => ({ id: BOARD_SESSION_ID, project: "website", ended: false, mayMarkRead: true, ...over });
 
 export const waitingOnBoard = (messages: BoardMessage[], session: Partial<BoardSession> = {}) => ({ session: boardSession(session), messages });
