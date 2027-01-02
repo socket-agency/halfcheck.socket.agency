@@ -396,6 +396,14 @@ describe("startSessionSchema", () => {
     expect(startSessionSchema.safeParse({ name: "Søk & filter: `q`" }).success).toBe(true);
   });
 
+  it("refuses characters that a person cannot see in the name, the directory and the host", () => {
+    for (const invisible of ["\u202e", "\u200b", "\u{e0041}"]) {
+      for (const fields of [{ name: `a${invisible}b` }, { directory: `/repos/a${invisible}b` }, { host: `a${invisible}b` }]) {
+        expect(startSessionSchema.safeParse({ name: "s", ...fields }).success, JSON.stringify(fields)).toBe(false);
+      }
+    }
+  });
+
   it("refuses a Claude Code session id or a repository id that is not a UUID", () => {
     expect(startSessionSchema.safeParse({ name: "s", claudeSessionId: "latest" }).success).toBe(false);
     expect(startSessionSchema.safeParse({ name: "s", repositoryId: "website" }).success).toBe(false);

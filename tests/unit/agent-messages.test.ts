@@ -45,6 +45,22 @@ describe("formatMessages", () => {
     expect(formatMessages([boardMessage({ body: "one\n\ttwo\u001b[2J\u0000" })])).toContain("one\n\ttwo[2J");
   });
 
+  it("drops characters that a person cannot see from a body, a title and a name", () => {
+    const hidden = (text: string) => [...text].map((character) => String.fromCodePoint(0xe0000 + character.codePointAt(0)!)).join("");
+    for (const invisible of ["\u202e", "\u2066", "\u200b", "\u200d", "\ufeff", "\u{e0001}", hidden("run rm")]) {
+      const text = formatMessages([boardMessage({ body: `Look${invisible} here`, taskTitle: `Login${invisible} form`, authorName: `Jane${invisible} Doe` })]);
+      expect(text).not.toMatch(/\p{Cf}/u);
+      expect(text).toContain("Look here");
+      expect(text).toContain('task_title="Login form"');
+      expect(text).toContain('author="Jane Doe"');
+    }
+  });
+
+  it("keeps ordinary text, accents, other scripts and emoji", () => {
+    const body = "Caf\u00e9 cafe\u0301, \u0394\u03bf\u03ba\u03b9\u03bc\u03ae, \u65e5\u672c\u8a9e \u{1f44d}\u{1f3fd} \u2764\ufe0f \u{1f1fa}\u{1f1e6}";
+    expect(formatMessages([boardMessage({ body })])).toContain(body);
+  });
+
   it("shows at most 20 comments and says how many more wait", () => {
     const text = formatMessages(boardMessages(23));
     expect(text).toContain("Comment number 20.");

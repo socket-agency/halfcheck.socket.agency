@@ -1,8 +1,8 @@
 import { z } from "zod";
 
 const ABSOLUTE_PATH = /^(\/|[A-Za-z]:\\)/;
-const UNSAFE_IN_A_COMMAND = /[`$;&|<>'"\p{Cc}\u2028\u2029]/u;
-const CONTROL_CHARACTER = /[\p{Cc}\u2028\u2029]/u;
+const UNSAFE_IN_A_COMMAND = /[`$;&|<>'"\p{Cc}\p{Cf}\u2028\u2029]/u;
+const INVISIBLE_CHARACTER = /[\p{Cc}\p{Cf}\u2028\u2029]/u;
 const HOST_NAME = /^[A-Za-z0-9][A-Za-z0-9.-]*$/;
 
 export const claudeSessionIdSchema = z.string().uuid();
@@ -13,7 +13,7 @@ export const sessionDirectorySchema = z
   .min(1)
   .max(500)
   .regex(ABSOLUTE_PATH, "The directory must be an absolute path")
-  .refine((path) => !UNSAFE_IN_A_COMMAND.test(path), "The directory cannot contain quotes, control characters or any of ` $ ; & | < >");
+  .refine((path) => !UNSAFE_IN_A_COMMAND.test(path), "The directory cannot contain quotes, invisible characters or any of ` $ ; & | < >");
 
 const optionalClaudeSessionId = claudeSessionIdSchema.optional();
 
@@ -23,7 +23,7 @@ export const startSessionSchema = z.object({
     .trim()
     .min(1, "Give the session a name")
     .max(200, "A session name has at most 200 characters")
-    .refine((name) => !CONTROL_CHARACTER.test(name), "A session name is one line without control characters"),
+    .refine((name) => !INVISIBLE_CHARACTER.test(name), "A session name is one line without invisible characters"),
   claudeSessionId: optionalClaudeSessionId.describe("The id of the Claude Code session, the id that `claude --resume` takes"),
   directory: sessionDirectorySchema.optional().describe("The directory that the session works in, as an absolute path"),
   host: z
