@@ -405,7 +405,7 @@ function registerSessionTools(server: McpServer, ctx: McpContext) {
       return guarded(async () => {
         const stored = await getSession(project.id, id);
         if (!stored) return fail("Session not found");
-        const messages = await unreadMessages(project.id, id);
+        const messages = await unreadMessages(project.id, id, marksReadOn(ctx, project));
         const throughSeq = messages.at(-1)?.seq ?? null;
         if (!peek) await markRead(project.id, id, throughSeq ?? 0, marksReadOn(ctx, project));
         return ok({ session: { id, project: project.slug, ended: stored.endedAt !== null }, messages, throughSeq });

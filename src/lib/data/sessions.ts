@@ -119,14 +119,13 @@ export async function namesOfSessions(sessionIds: readonly string[]): Promise<Ma
   return new Map(rows.map(({ id, name }) => [id, name]));
 }
 
-export async function touchSession(projectId: string, sessionId: string): Promise<AgentSession> {
+export async function touchSession(projectId: string, sessionId: string, starterOnly: StarterOnly = {}): Promise<void> {
   const [touched] = await db
     .update(agentSessions)
     .set({ lastSeenAt: sql`now()` })
-    .where(inProject(projectId, sessionId))
-    .returning();
-  if (!touched) throw notFound();
-  return touched;
+    .where(writableSession(projectId, sessionId, starterOnly))
+    .returning({ id: agentSessions.id });
+  if (!touched && !(await getSession(projectId, sessionId))) throw notFound();
 }
 
 const wroteForTheTeam = or(isNotNull(agencyMembers.role), ne(projectMembers.role, "client"));
@@ -165,8 +164,8 @@ export interface SessionMessage {
   createdAt: Date;
 }
 
-export async function unreadMessages(projectId: string, sessionId: string): Promise<SessionMessage[]> {
-  await touchSession(projectId, sessionId);
+export async function unreadMessages(projectId: string, sessionId: string, starterOnly: StarterOnly = {}): Promise<SessionMessage[]> {
+  await touchSession(projectId, sessionId, starterOnly);
   const waiting = waitingComments();
   const rows = await db
     .select({

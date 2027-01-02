@@ -4,7 +4,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { get, put } from "@vercel/blob";
 import { db } from "@/db";
-import { agencies, attachments, tasks } from "@/db/schema";
+import { agencies, agentSessions, attachments, tasks } from "@/db/schema";
 import { createApiKey } from "@/lib/data/api-keys";
 import { removeProjectMember } from "@/lib/data/members";
 import { registerAttachment } from "@/lib/data/attachments";
@@ -859,7 +859,10 @@ describe("MCP server", () => {
       for (const user of [starter, contributor]) await addProjectMember(ws.project.id, user.id, "contributor");
       await addProjectMember(ws.project.id, manager.id, "manager");
       await addAgencyMember(ws.agency.id, staff.id, "member");
+      const LONG_AGO = new Date("2026-10-01T12:00:00.000Z");
       const session = await createSession(ws.project.id, starter.id);
+      const seenAt = (time: Date) => db.update(agentSessions).set({ lastSeenAt: time }).where(eq(agentSessions.id, session.id));
+      const lastSeenAt = async () => (await db.select().from(agentSessions).where(eq(agentSessions.id, session.id)))[0].lastSeenAt;
       const task = await seedTask(ws.project.id, { sessionId: session.id });
       const call = async (user: Workspace["owner"], name: string, args: object = {}) =>
         json(await (await clientFor(ws, user)).callTool({ name, arguments: { sessionId: session.id, ...args } }));
@@ -867,6 +870,7 @@ describe("MCP server", () => {
 
       for (const user of [contributor, staff]) expect(await call(user, "get_session_messages")).toEqual(refusal);
       for (const user of [starter, manager, ws.owner]) {
+        await seenAt(LONG_AGO);
         await addComment(task.id, ws.owner.id, "Look again", "person");
         for (const other of [contributor, staff]) {
           const { messages, throughSeq } = await call(other, "get_session_messages", { peek: true });
@@ -874,6 +878,9 @@ describe("MCP server", () => {
           expect(await call(other, "get_session_messages")).toEqual(refusal);
           expect(await call(other, "mark_session_read", { throughSeq })).toEqual(refusal);
         }
+        expect(await lastSeenAt()).toEqual(LONG_AGO);
+        await call(user, "get_session_messages", { peek: true });
+        expect((await lastSeenAt()).getTime()).toBeGreaterThan(LONG_AGO.getTime());
         expect((await call(user, "get_session_messages")).messages).toEqual([expect.objectContaining({ body: "Look again" })]);
         expect((await call(user, "get_session_messages")).messages).toEqual([]);
       }

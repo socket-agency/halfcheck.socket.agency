@@ -142,6 +142,18 @@ describe("touchSession", () => {
     expect(touched).toEqual({ ...session, lastSeenAt: touched.lastSeenAt });
   });
 
+  it("records nothing for another person when it is restricted to the person who started the session", async () => {
+    const { project, owner, member } = await createWorkspace();
+    const session = await createSession(project.id, owner.id, { lastSeenAt: LONG_AGO });
+    const task = await createTask(project.id, { sessionId: session.id });
+    await addComment(task.id, owner.id, "One", "person");
+    await touchSession(project.id, session.id, { startedBy: member.id });
+    expect(await unreadMessages(project.id, session.id, { startedBy: member.id })).toHaveLength(1);
+    expect(await stored(session.id)).toEqual(session);
+    await touchSession(project.id, session.id, { startedBy: owner.id });
+    expect((await stored(session.id)).lastSeenAt.getTime()).toBeGreaterThan(LATER.getTime());
+  });
+
   it("does not find a session of another project", async () => {
     const ws = await createWorkspace();
     const foreign = await createSession((await createProject(ws.agency.id)).id, ws.owner.id, { lastSeenAt: LONG_AGO });
