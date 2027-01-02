@@ -1,4 +1,5 @@
 import { claudeSessionIdSchema, sessionDirectorySchema } from "@/lib/schemas/session";
+import { NO_SESSION } from "@/lib/schemas/task";
 import type { TaskCreator, TaskTeam } from "@/lib/types";
 
 const IDLE_AFTER_MS = 2 * 60 * 60 * 1000;
@@ -117,6 +118,17 @@ export function sessionEntry(session: StoredSession, now: Date = new Date()): Se
 
 export function sessionEntries(sessions: readonly StoredSession[], now: Date = new Date()): SessionEntry[] {
   return sessions.map((session) => sessionEntry(session, now));
+}
+
+export function knownSessionIds(filter: readonly string[] | undefined, sessionIds: readonly string[]): string[] | undefined {
+  if (sessionIds.length === 0) return undefined;
+  const known = filter?.filter((id) => id === NO_SESSION || sessionIds.includes(id)) ?? [];
+  return known.length > 0 ? known : undefined;
+}
+
+export function sessionFilterName(id: string, sessions: readonly Pick<SessionEntry, "id" | "name">[]): string {
+  if (id === NO_SESSION) return "No session";
+  return sessions.find((session) => session.id === id)?.name ?? "Ended session";
 }
 
 export function openSession(sessionId: string | null, sessions: readonly SessionEntry[]): SessionEntry | undefined {

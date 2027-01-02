@@ -25,7 +25,7 @@ const session = (name: string, state: SessionState, overrides: Partial<SessionLi
 type Props = Parameters<typeof SessionsList>[0];
 
 const listHtml = (sessions: SessionListItem[], props: Partial<Props> = {}) =>
-  renderToStaticMarkup(createElement(SessionsList, { sessions, loading: false, error: null, onRetry: () => {}, ...props }));
+  renderToStaticMarkup(createElement(SessionsList, { sessions, loading: false, error: null, onRetry: () => {}, selectedIds: [], onSelect: () => {}, ...props }));
 const textOf = (html: string) => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
 
 describe("the list of sessions", () => {
@@ -55,6 +55,14 @@ describe("the list of sessions", () => {
     const html = listHtml([session("Search", "ended", { resumeCommand: "claude --resume 1" }), session("Login", "ended")]);
     expect(html.match(/Copy resume command/g)).toHaveLength(1);
     expect(textOf(html)).toContain("Copy resume command of Search");
+  });
+
+  it("marks the session whose tasks the board shows", () => {
+    const html = listHtml([session("Search", "running"), session("Login", "idle")], { selectedIds: ["Login"] });
+    const buttonOf = (name: string) => html.match(new RegExp(`<button[^>]*>(?:(?!</button>).)*${name}`))?.[0];
+    expect(buttonOf("Search")).toContain('aria-pressed="false"');
+    expect(buttonOf("Login")).toContain('aria-pressed="true"');
+    expect(textOf(html)).toContain("Show the tasks of Search");
   });
 
   it("says that it loads, that there are no sessions, and that the list could not be loaded", () => {

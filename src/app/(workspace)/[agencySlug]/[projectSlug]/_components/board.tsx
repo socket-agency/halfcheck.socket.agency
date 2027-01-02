@@ -34,7 +34,8 @@ import { canCreateInColumn, canReorder, seesSessions } from "@/lib/permissions";
 import { knownRepositoryIds, selectedRepository } from "@/lib/repository-view";
 import { reviewsVisibleTo } from "@/lib/reviews";
 import { statusLabels } from "@/lib/task-config";
-import { applyTaskFilters, compareByPlace, hasActiveFilters } from "@/lib/task-filters";
+import { knownSessionIds } from "@/lib/session-view";
+import { applyTaskFilters, compareByPlace, hasActiveFilters, NO_SESSION } from "@/lib/task-filters";
 import { taskStatuses, type Task, type TaskStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useColumnSorts } from "@/hooks/use-column-sorts";
@@ -78,13 +79,21 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
   const { scope, project, role, people, repositories, features, sessions } = useProject();
   const { tasks, error, refresh, follow, holdTasks, createTask, moveTask, setTaskStatus, setHumanReview, currentTasks, replaceTask, removeTask } = useTasks(scope, initialTasks);
   const { filters: addressFilters, setFilters, pathname } = useUrlFilters();
+  const [sessionsShown, setSessionsShown] = useState(false);
+  const mayAskForSessions = seesSessions(role);
+  const namesSessionNotHeld = addressFilters.sessionId?.some((id) => id !== NO_SESSION && !sessions.some((session) => session.id === id)) ?? false;
+  const sessionList = useSessions(scope, project.id, mayAskForSessions && (sessionsShown || namesSessionNotHeld));
+  const namedSessions = useMemo(() => [...sessions, ...sessionList.sessions], [sessions, sessionList.sessions]);
   const filters = useMemo(
     () => ({
       ...addressFilters,
       repositoryId: knownRepositoryIds(addressFilters.repositoryId, repositories),
       featureId: knownFeatureIds(addressFilters.featureId, features),
+      sessionId: mayAskForSessions
+        ? knownSessionIds(addressFilters.sessionId, [...namedSessions.map(({ id }) => id), ...tasks.flatMap(({ sessionId }) => sessionId ?? [])])
+        : undefined,
     }),
-    [addressFilters, repositories, features],
+    [addressFilters, repositories, features, mayAskForSessions, namedSessions, tasks],
   );
   const filtered = hasActiveFilters(filters);
   const repository = selectedRepository(filters.repositoryId, repositories);
@@ -99,9 +108,7 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
   const [overStatus, setOverStatus] = useState<TaskStatus | null>(null);
   const draggable = canReorder(role);
   const { sorts, setSort } = useColumnSorts(project.id);
-  const [sessionsShown, setSessionsShown] = useState(false);
-  const sessionList = useSessions(scope, project.id, sessionsShown);
-  const offersSessions = seesSessions(role) && (sessions.length > 0 || sessionsShown);
+  const offersSessions = mayAskForSessions && (sessions.length > 0 || sessionsShown || addressFilters.sessionId !== undefined);
   const views = availableViews(repositories.length > 0);
   const { view, setView, collapsedLanes, setLaneCollapsed } = useBoardView(project.id, views);
   const hydrated = useHydrated();
@@ -153,6 +160,12 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
+
+  function selectSession(sessionId: string) {
+    const isShownAlone = filters.sessionId?.length === 1 && filters.sessionId[0] === sessionId;
+    setFilters((current) => ({ ...current, sessionId: isShownAlone ? undefined : [sessionId] }));
+    setSessionsShown(false);
+  }
 
   function openTask(taskId: string | null) {
     window.history.pushState(null, "", `${taskPageUrl(scope, taskId)}${window.location.search}`);
@@ -344,6 +357,8 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
               loading={sessionList.loading}
               error={sessionList.error}
               onRetry={() => void sessionList.refresh()}
+              selectedIds={filters.sessionId ?? []}
+              onSelect={selectSession}
             />
           ) : null}
           <ViewSwitch view={view} available={views} onChange={setView} className={untilHydrated} />
@@ -361,6 +376,7 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
           people={people}
           repositories={repositories}
           features={features}
+          sessions={namedSessions}
           reviews={reviewsVisibleTo(role)}
         />
       </div>

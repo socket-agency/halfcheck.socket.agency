@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
-import { ChevronDown, Search, X } from "lucide-react";
+import { Bot, ChevronDown, Search, X } from "lucide-react";
 import { FeatureLabel } from "@/components/feature-tag";
 import { PriorityBadge } from "@/components/priority-badge";
 import { RepositoryLabel } from "@/components/repository-tag";
@@ -16,8 +16,10 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { useFocusNext } from "@/hooks/use-focus-next";
 import { featureEntries, openFirst, type FeatureEntry } from "@/lib/feature-view";
 import { repositoryEntries, type RepositoryEntry } from "@/lib/repository-view";
+import { sessionFilterName, type SessionEntry } from "@/lib/session-view";
 import { reviewLabels, statusLabels, teamLabels } from "@/lib/task-config";
 import {
   EMPTY_FILTERS,
@@ -42,6 +44,7 @@ interface Props {
   projects?: { id: string; name: string }[];
   repositories?: readonly RepositoryEntry[];
   features?: readonly FeatureEntry[];
+  sessions?: readonly Pick<SessionEntry, "id" | "name">[];
   /** Offer a status filter; a kanban board already shows status as columns. */
   showStatus?: boolean;
   reviews?: readonly ReviewKind[];
@@ -76,8 +79,10 @@ function FilterMenu({
   );
 }
 
-export function TaskFilterBar({ filters, onChange, people, projects, repositories = [], features = [], showStatus = false, reviews = reviewKinds }: Props) {
+export function TaskFilterBar({ filters, onChange, people, projects, repositories = [], features = [], sessions = [], showStatus = false, reviews = reviewKinds }: Props) {
   const searchId = useId();
+  const barId = useId();
+  const focusNext = useFocusNext();
   const committed = filters.search ?? "";
   const [draft, setDraft] = useState(committed);
   const [lastCommitted, setLastCommitted] = useState(committed);
@@ -105,14 +110,14 @@ export function TaskFilterBar({ filters, onChange, people, projects, repositorie
     return () => window.clearTimeout(handle);
   }, [draft, committed]);
 
-  const toggle = <F extends "status" | "priority" | "team" | "assignedTo" | "projectId" | "repositoryId" | "featureId" | "reviewOwed">(
+  const toggle = <F extends "status" | "priority" | "team" | "assignedTo" | "projectId" | "repositoryId" | "featureId" | "sessionId" | "reviewOwed">(
     field: F,
     value: NonNullable<TaskFilters[F]>[number],
   ) => change(toggleFilterValue(latest.current, field, value));
   const active = hasActiveFilters(filters);
 
   return (
-    <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter tasks">
+    <div id={barId} tabIndex={-1} className="flex flex-wrap items-center gap-2 outline-none" role="group" aria-label="Filter tasks">
       <div className="relative">
         <label htmlFor={searchId} className="sr-only">
           Search tasks
@@ -279,6 +284,27 @@ export function TaskFilterBar({ filters, onChange, people, projects, repositorie
       >
         Overdue
       </Button>
+
+      {filters.sessionId?.map((sessionId) => (
+        <Button
+          key={sessionId}
+          type="button"
+          variant="outline"
+          size="sm"
+          className="max-w-64 border-primary/50"
+          onClick={() => {
+            focusNext(barId);
+            toggle("sessionId", sessionId);
+          }}
+        >
+          <Bot aria-hidden data-icon="inline-start" />
+          <span className="truncate">
+            <span className="sr-only">Remove the filter: </span>
+            Session: {sessionFilterName(sessionId, sessions)}
+          </span>
+          <X aria-hidden data-icon="inline-end" />
+        </Button>
+      ))}
 
       {active ? (
         <Button

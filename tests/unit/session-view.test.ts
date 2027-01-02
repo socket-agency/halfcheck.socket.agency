@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { commentDelivery, commentHint, openSession, resumeCommand, sessionEntries, sessionState, sessionStateLabels } from "@/lib/session-view";
+import { commentDelivery, commentHint, knownSessionIds, openSession, resumeCommand, sessionEntries, sessionState, sessionStateLabels } from "@/lib/session-view";
 
 const CLAUDE_SESSION_ID = "5f0c2a52-0d6e-4b57-9a55-6f6f4e1f2b11";
 
@@ -119,5 +119,21 @@ describe("resumeCommand", () => {
     for (const claudeSessionId of [null, "latest", `${CLAUDE_SESSION_ID}; ls`]) {
       expect(resumeCommand({ directory: "/repos/app", claudeSessionId })).toBeNull();
     }
+  });
+});
+
+describe("knownSessionIds", () => {
+  it("keeps the sessions of the project and the tasks without a session", () => {
+    expect(knownSessionIds(["a", "none"], ["a", "b"])).toEqual(["a", "none"]);
+  });
+
+  it("drops an id that the project does not have", () => {
+    expect(knownSessionIds(["gone", "b"], ["a", "b"])).toEqual(["b"]);
+    expect(knownSessionIds(["gone"], ["a"])).toBeUndefined();
+  });
+
+  it("is nothing without a filter, or for a person who knows no session", () => {
+    expect(knownSessionIds(undefined, ["a"])).toBeUndefined();
+    expect(knownSessionIds(["a", "none"], [])).toBeUndefined();
   });
 });

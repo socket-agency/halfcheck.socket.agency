@@ -177,3 +177,49 @@ test("a client has no list of sessions", async ({ clientPage }) => {
   await expect(clientPage.getByRole("radiogroup", { name: "View of the board" })).toBeVisible();
   await expect(sessionsButton(clientPage)).toHaveCount(0);
 });
+
+test("a session in the list shows only its tasks on the board, also after it ended, until the filter is removed", async ({ ownerPage }) => {
+  const session = await startSession();
+  const [inside, outside] = [`Inside ${stamp()}`, `Outside ${stamp()}`];
+  await storeTask(inside, session.id);
+  await storeTask(outside);
+  await ownerPage.goto(BOARD);
+  await sessionsButton(ownerPage).click();
+  await sessionItem(ownerPage, session.name).getByRole("button", { name: `Show the tasks of ${session.name}` }).click();
+  await expect(sessionsPanel(ownerPage)).toHaveCount(0);
+  await expect(ownerPage).toHaveURL(new RegExp(`sessionId=${session.id}`));
+  await expect(card(ownerPage, inside)).toBeVisible();
+  await expect(card(ownerPage, outside)).toHaveCount(0);
+
+  await endSession(session.id);
+  await ownerPage.reload();
+  await expect(card(ownerPage, inside)).toBeVisible();
+  await expect(card(ownerPage, outside)).toHaveCount(0);
+  await expect(sessionsButton(ownerPage)).toBeVisible();
+  await ownerPage.getByRole("button", { name: `Remove the filter: Session: ${session.name}` }).click();
+  await expect(card(ownerPage, outside)).toBeVisible();
+  await expect(ownerPage).not.toHaveURL(/sessionId/);
+});
+
+test("a board ignores a session that the project does not have", async ({ ownerPage }) => {
+  const title = `Still shown ${stamp()}`;
+  await storeTask(title);
+  await ownerPage.goto(`${BOARD}?sessionId=${crypto.randomUUID()}`);
+  await expect(card(ownerPage, title)).toBeVisible();
+  await expect(ownerPage.getByRole("button", { name: /^Remove the filter/ })).toHaveCount(0);
+});
+
+test("a new task on a board that shows one session does not join the session", async ({ ownerPage }) => {
+  const session = await startSession();
+  await storeTask(`Inside ${stamp()}`, session.id);
+  await ownerPage.goto(`${BOARD}?sessionId=${session.id}`);
+  await ownerPage.getByRole("button", { name: "New task", exact: true }).click();
+  const title = `By a person ${stamp()}`;
+  await ownerPage.getByLabel("Task title").fill(title);
+  await ownerPage.keyboard.press("Enter");
+  await expect(ownerPage).toHaveURL(/\/tasks\//);
+  const taskId = new URL(ownerPage.url()).pathname.split("/").at(-1)!;
+  addedTaskIds.push(taskId);
+  const { task } = await (await ownerPage.request.get(`/api/acme/${PROJECT_SLUG}/tasks/${taskId}`)).json();
+  expect(task).toMatchObject({ title, sessionId: null });
+});
