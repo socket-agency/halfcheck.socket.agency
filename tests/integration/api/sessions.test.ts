@@ -1,0 +1,95 @@
+import { describe, expect, it } from "vitest";
+import { GET as listRoute } from "@/app/api/[agencySlug]/[projectSlug]/sessions/route";
+import { addComment } from "@/lib/data/comments";
+import { markRead, unreadMessages } from "@/lib/data/sessions";
+import { addProjectMember, createProject, createRepository, createSession, createTask, createUser, createWorkspace } from "../../helpers/factories";
+import { jsonRequest } from "../../helpers/request";
+import { cookieFor } from "../../helpers/session";
+
+type Workspace = Awaited<ReturnType<typeof createWorkspace>>;
+type Person = Workspace["owner"];
+
+const CLAUDE_SESSION_ID = "5f0c2a52-0d6e-4b57-9a55-6f6f4e1f2b11";
+const day = (number: number) => new Date(Date.UTC(2026, 9, number));
+const params = (ws: Workspace) => ({ agencySlug: ws.agency.slug, projectSlug: ws.project.slug });
+
+const list = async (ws: Workspace, user: Person) =>
+  listRoute(jsonRequest("/x", { cookie: await cookieFor(user) }), { params: Promise.resolve(params(ws)) });
+const sessionsFor = async (ws: Workspace, user: Person) => (await (await list(ws, user)).json()).sessions;
+
+describe("GET /api/[agencySlug]/[projectSlug]/sessions", () => {
+  it("lists what a person needs to follow and to resume each session, and not where it runs", async () => {
+    const ws = await createWorkspace();
+    const repository = await createRepository(ws.project.id);
+    const session = await createSession(ws.project.id, ws.member.id, {
+      name: "Build search",
+      claudeSessionId: CLAUDE_SESSION_ID,
+      directory: "/repos/app",
+      host: "laptop",
+      repositoryId: repository.id,
+    });
+    expect(await sessionsFor(ws, ws.owner)).toEqual([
+      {
+        id: session.id,
+        name: "Build search",
+        state: "running",
+        repositoryId: repository.id,
+        resumeCommand: `cd '/repos/app' && claude --resume ${CLAUDE_SESSION_ID}`,
+        lastSeenAt: session.lastSeenAt.toISOString(),
+        endedAt: null,
+        startedBy: { id: ws.member.id, name: "Member" },
+        taskCount: 0,
+        waitingCount: 0,
+      },
+    ]);
+  });
+
+  it("counts the tasks of each session, and the comments that the session would get", async () => {
+    const ws = await createWorkspace();
+    const [busy, quiet] = [await createSession(ws.project.id, ws.owner.id, { name: "Busy" }), await createSession(ws.project.id, ws.owner.id, { name: "Quiet" })];
+    const first = await createTask(ws.project.id, { sessionId: busy.id });
+    const second = await createTask(ws.project.id, { sessionId: busy.id });
+    const deleted = await createTask(ws.project.id, { sessionId: busy.id, isDeleted: true });
+    await createTask(ws.project.id, { sessionId: quiet.id });
+    await createTask(ws.project.id);
+    const counts = async () =>
+      Object.fromEntries(
+        (await sessionsFor(ws, ws.member)).map((session: { name: string; taskCount: number; waitingCount: number }) => [session.name, [session.taskCount, session.waitingCount]]),
+      );
+
+    for (const task of [first, second, deleted]) await addComment(task.id, ws.owner.id, "Look again", "person");
+    await addComment(first.id, ws.client.id, "Any news?", "person");
+    await addComment(first.id, ws.owner.id, "On it", "agent");
+    expect(await counts()).toEqual({ Busy: [2, 2], Quiet: [1, 0] });
+
+    const [oldest] = await unreadMessages(ws.project.id, busy.id);
+    await markRead(ws.project.id, busy.id, oldest.seq);
+    expect(await counts()).toEqual({ Busy: [2, 1], Quiet: [1, 0] });
+  });
+
+  it("puts open sessions first, and lists only the 50 ended sessions that ended last", async () => {
+    const ws = await createWorkspace();
+    for (let number = 1; number <= 52; number += 1) await createSession(ws.project.id, ws.owner.id, { name: `Ended ${number}`, endedAt: day(number) });
+    await createSession(ws.project.id, ws.owner.id, { name: "Idle", lastSeenAt: day(1) });
+    await createSession(ws.project.id, ws.owner.id, { name: "Running" });
+    await createSession((await createProject(ws.agency.id)).id, ws.owner.id, { name: "Elsewhere" });
+
+    const names = (await sessionsFor(ws, ws.owner)).map((session: { name: string }) => session.name);
+    expect(names).toHaveLength(52);
+    expect(names.slice(0, 4)).toEqual(["Running", "Idle", "Ended 52", "Ended 51"]);
+    expect(names.at(-1)).toBe("Ended 3");
+  });
+
+  it("is there for everyone who works on the project, and is not found by a client or a stranger", async () => {
+    const ws = await createWorkspace();
+    const contributor = await createUser();
+    await addProjectMember(ws.project.id, contributor.id, "contributor");
+    await createSession(ws.project.id, ws.owner.id);
+    for (const user of [ws.owner, ws.member, contributor]) expect(await sessionsFor(ws, user)).toHaveLength(1);
+
+    const [forClient, forStranger] = [await list(ws, ws.client), await list(ws, ws.outsider)];
+    expect([forClient.status, forStranger.status]).toEqual([404, 404]);
+    expect(await forClient.json()).toEqual(await forStranger.json());
+    expect((await listRoute(jsonRequest("/x"), { params: Promise.resolve(params(ws)) })).status).toBe(401);
+  });
+});

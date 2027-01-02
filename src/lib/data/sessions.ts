@@ -1,14 +1,17 @@
-import { and, asc, desc, eq, getTableColumns, gt, gte, inArray, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, getTableColumns, gt, gte, inArray, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { db, type Executor } from "@/db";
 import { agencyMembers, agentSessions, comments, notDeleted, projectMembers, projects, tasks, users, type AgentSession, type ProjectRole } from "@/db/schema";
 import { effectiveRole, type EffectiveRole } from "@/lib/permissions";
 import type { StartSessionInput } from "@/lib/schemas/session";
+import type { SessionListItem } from "@/lib/session-view";
 import { announceProject } from "./announce";
 import { DataError } from "./errors";
 import { assertProjectRepository } from "./repositories";
 import { definedEntries } from "./shared";
 
 const openFirst = [sql`${agentSessions.endedAt} desc nulls first`, desc(agentSessions.lastSeenAt), desc(agentSessions.id)];
+
+const ENDED_SESSIONS_LISTED = 50;
 
 const notFound = () => new DataError("not_found", "Session not found");
 
@@ -182,6 +185,43 @@ export async function unreadMessages(projectId: string, sessionId: string): Prom
     .where(eq(waiting.sessionId, sessionId))
     .orderBy(asc(waiting.seq));
   return rows.map(({ agencyRole, projectRole, ...message }) => ({ ...message, authorRole: effectiveRole({ agencyRole, projectRole }) }));
+}
+
+export type SessionWithCounts = ListedSession & Pick<SessionListItem, "taskCount" | "waitingCount">;
+
+export async function listSessionsWithCounts(projectId: string): Promise<SessionWithCounts[]> {
+  const waiting = waitingComments();
+  const waitingCounts = db
+    .select({ sessionId: waiting.sessionId, total: count().as("waiting_total") })
+    .from(waiting)
+    .where(eq(waiting.projectId, projectId))
+    .groupBy(waiting.sessionId)
+    .as("waiting_counts");
+  const taskCounts = db
+    .select({ sessionId: tasks.sessionId, total: count().as("task_total") })
+    .from(tasks)
+    .where(and(eq(tasks.projectId, projectId), notDeleted))
+    .groupBy(tasks.sessionId)
+    .as("task_counts");
+  const endedLast = db
+    .select({ id: agentSessions.id })
+    .from(agentSessions)
+    .where(and(eq(agentSessions.projectId, projectId), isNotNull(agentSessions.endedAt)))
+    .orderBy(...openFirst)
+    .limit(ENDED_SESSIONS_LISTED);
+  return db
+    .select({
+      ...getTableColumns(agentSessions),
+      starterName: users.name,
+      taskCount: sql<number>`coalesce(${taskCounts.total}, 0)`.mapWith(Number),
+      waitingCount: sql<number>`coalesce(${waitingCounts.total}, 0)`.mapWith(Number),
+    })
+    .from(agentSessions)
+    .innerJoin(users, eq(agentSessions.startedBy, users.id))
+    .leftJoin(taskCounts, eq(taskCounts.sessionId, agentSessions.id))
+    .leftJoin(waitingCounts, eq(waitingCounts.sessionId, agentSessions.id))
+    .where(and(eq(agentSessions.projectId, projectId), or(isNull(agentSessions.endedAt), inArray(agentSessions.id, endedLast))))
+    .orderBy(...openFirst);
 }
 
 const highestSeqOnTasksOf = (sessionId: string) =>

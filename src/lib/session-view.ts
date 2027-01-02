@@ -39,6 +39,12 @@ export interface SessionEntry {
   endedAt: string | null;
 }
 
+export interface SessionListItem extends SessionEntry {
+  startedBy: { id: string; name: string };
+  taskCount: number;
+  waitingCount: number;
+}
+
 interface SessionReading {
   readSeq: number;
   since: Date | string | null;
