@@ -400,7 +400,11 @@ export const comments = pgTable(
       .notNull()
       .defaultNow(),
   },
-  () => [enumCheck("comments_created_via_check", "created_via", taskCreators)],
+  (table) => [
+    index("comments_task_id_seq_idx").on(table.taskId, table.seq),
+    index("comments_seq_idx").on(table.seq),
+    enumCheck("comments_created_via_check", "created_via", taskCreators),
+  ],
 );
 
 export const attachments = pgTable(

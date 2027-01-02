@@ -22,6 +22,8 @@ ALTER TABLE "agent_sessions" ADD CONSTRAINT "agent_sessions_started_by_users_id_
 CREATE UNIQUE INDEX "agent_sessions_claude_session_id" ON "agent_sessions" USING btree ("claude_session_id") WHERE "agent_sessions"."claude_session_id" is not null;--> statement-breakpoint
 CREATE INDEX "agent_sessions_project_id_idx" ON "agent_sessions" USING btree ("project_id");--> statement-breakpoint
 ALTER TABLE "tasks" ADD CONSTRAINT "tasks_session_id_agent_sessions_id_fk" FOREIGN KEY ("session_id") REFERENCES "public"."agent_sessions"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "comments_task_id_seq_idx" ON "comments" USING btree ("task_id","seq");--> statement-breakpoint
+CREATE INDEX "comments_seq_idx" ON "comments" USING btree ("seq");--> statement-breakpoint
 CREATE INDEX "tasks_session_id_idx" ON "tasks" USING btree ("session_id");--> statement-breakpoint
 ALTER TABLE "comments" ADD CONSTRAINT "comments_created_via_check" CHECK ("created_via" IN ('person', 'agent'));--> statement-breakpoint
 ALTER TABLE "task_events" DROP CONSTRAINT "task_events_type_check", ADD CONSTRAINT "task_events_type_check" CHECK ("type" IN ('task_created', 'status_changed', 'priority_changed', 'assignee_changed', 'reviewer_changed', 'due_date_changed', 'title_changed', 'description_changed', 'deploy_note_changed', 'review_changed', 'repository_changed', 'feature_changed', 'session_changed', 'comment_added', 'attachment_added', 'attachment_removed', 'task_deleted'));

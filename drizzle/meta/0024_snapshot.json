@@ -1,5 +1,5 @@
 {
-  "id": "6483bf56-cc8e-432e-9b20-469aef8b5ad4",
+  "id": "0cff5935-3ffd-46f4-871c-bf4990fda18c",
   "prevId": "210e6374-3759-4151-a5bd-a2d4c686b3d3",
   "version": "7",
   "dialect": "postgresql",
@@ -698,7 +698,44 @@
           "default": "now()"
         }
       },
-      "indexes": {},
+      "indexes": {
+        "comments_task_id_seq_idx": {
+          "name": "comments_task_id_seq_idx",
+          "columns": [
+            {
+              "expression": "task_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "seq",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "comments_seq_idx": {
+          "name": "comments_seq_idx",
+          "columns": [
+            {
+              "expression": "seq",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "comments_task_id_tasks_id_fk": {
           "name": "comments_task_id_tasks_id_fk",
