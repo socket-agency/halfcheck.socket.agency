@@ -4,7 +4,7 @@ import { isDataError } from "@/lib/data/errors";
 import { createTask, listTasks } from "@/lib/data/tasks";
 import { dataErrorResponse, jsonError, parseJson } from "@/lib/http";
 import { allowedCreateStatus } from "@/lib/permissions";
-import { seesTaskCreator, visibleReviewFilter, withVisibleReviews } from "@/lib/reviews";
+import { filtersAsSeenBy, seesTaskCreator, taskAsSeenBy } from "@/lib/reviews";
 import { placedCreateTaskSchema } from "@/lib/schemas/task";
 import { parseTaskFilters } from "@/lib/task-filters";
 
@@ -16,15 +16,14 @@ export async function GET(request: Request, { params }: Context) {
   const access = await requireProjectAccess(request, agencySlug, projectSlug);
   if (access.error) return access.error;
 
-  const filters = parseTaskFilters(new URL(request.url).searchParams);
-  const { reviewOwed, matchesNothing } = visibleReviewFilter(access.role, filters.reviewOwed);
-  if (matchesNothing) return NextResponse.json({ tasks: [] });
+  const filters = filtersAsSeenBy(access.role, parseTaskFilters(new URL(request.url).searchParams));
+  if (!filters) return NextResponse.json({ tasks: [] });
   const tasks = await listTasks(
     { projectId: access.project.id },
-    { ...filters, reviewOwed },
+    filters,
     { personFirst: seesTaskCreator(access.role) },
   );
-  return NextResponse.json({ tasks: tasks.map((task) => withVisibleReviews(access.role, task)) });
+  return NextResponse.json({ tasks: tasks.map((task) => taskAsSeenBy(access.role, task)) });
 }
 
 /** Anyone on the project can add a task; clients always land in the backlog. */
@@ -45,7 +44,7 @@ export async function POST(request: Request, { params }: Context) {
       access.session.userId,
       "person",
     );
-    return NextResponse.json({ task: withVisibleReviews(access.role, task) }, { status: 201 });
+    return NextResponse.json({ task: taskAsSeenBy(access.role, task) }, { status: 201 });
   } catch (err) {
     if (isDataError(err)) return dataErrorResponse(err);
     throw err;

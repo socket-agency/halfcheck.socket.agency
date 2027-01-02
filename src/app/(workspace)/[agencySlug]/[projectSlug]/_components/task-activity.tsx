@@ -3,6 +3,7 @@
 import { useId, useMemo, useState } from "react";
 import {
   ArrowRight,
+  Bot,
   Calendar,
   CloudOff,
   FileText,
@@ -60,6 +61,7 @@ const EVENT_ICONS: Record<TaskEventType, typeof Plus> = {
   review_changed: ScanEye,
   repository_changed: FolderGit2,
   feature_changed: Layers,
+  session_changed: Bot,
   comment_added: Paperclip,
   attachment_added: Paperclip,
   attachment_removed: Trash2,

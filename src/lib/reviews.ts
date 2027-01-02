@@ -1,4 +1,5 @@
-import type { EffectiveRole } from "@/lib/permissions";
+import { seesSessions, type EffectiveRole } from "@/lib/permissions";
+import { NO_SESSION, type TaskFilters } from "@/lib/schemas/task";
 import { reviewKinds, type ReviewKind, type TaskCreator, type TaskStatus } from "@/lib/types";
 
 export const REVIEW_STATUS: TaskStatus = "in_review";
@@ -37,7 +38,7 @@ export function seesTaskCreator(role: EffectiveRole | null | undefined): boolean
   return reviewsVisibleTo(role).length === reviewKinds.length;
 }
 
-export function withVisibleReviews<T extends { reviewsPassed: readonly ReviewKind[]; createdVia?: TaskCreator | null }>(
+export function taskAsSeenBy<T extends { reviewsPassed: readonly ReviewKind[]; createdVia?: TaskCreator | null; sessionId?: string | null }>(
   role: EffectiveRole | null | undefined,
   task: T,
 ): T {
@@ -47,35 +48,36 @@ export function withVisibleReviews<T extends { reviewsPassed: readonly ReviewKin
     ...task,
     reviewsPassed: task.reviewsPassed.filter((kind) => visible.includes(kind)),
     ...("createdVia" in task ? { createdVia: null } : {}),
+    ...("sessionId" in task ? { sessionId: null } : {}),
   };
 }
 
-export function visibleReviewFilter(
-  role: EffectiveRole | null | undefined,
-  named: readonly ReviewKind[] | undefined,
-): { reviewOwed: ReviewKind[] | undefined; matchesNothing: boolean } {
-  if (!named?.length) return { reviewOwed: undefined, matchesNothing: false };
+export function filtersAsSeenBy(role: EffectiveRole | null | undefined, filters: TaskFilters): TaskFilters | null {
   const visible = reviewsVisibleTo(role);
-  const reviewOwed = named.filter((kind) => visible.includes(kind));
-  return { reviewOwed, matchesNothing: reviewOwed.length === 0 };
+  const reviewOwed = filters.reviewOwed?.filter((kind) => visible.includes(kind));
+  if (filters.reviewOwed?.length && !reviewOwed?.length) return null;
+  if (seesSessions(role)) return { ...filters, reviewOwed };
+  if (filters.sessionId?.length && !filters.sessionId.includes(NO_SESSION)) return null;
+  return { ...filters, reviewOwed, sessionId: undefined };
 }
 
-export function isReviewEventVisibleTo(
+export function isEventVisibleTo(
   role: EffectiveRole | null | undefined,
   event: { type: string; newValue: unknown },
 ): boolean {
+  if (event.type === "session_changed") return seesSessions(role);
   if (event.type !== "review_changed") return true;
   const review = (event.newValue as { review?: ReviewKind } | null)?.review;
   return review !== undefined && reviewsVisibleTo(role).includes(review);
 }
 
-export function reviewEventsVisibleTo<E extends { type: string; newValue: unknown; metadata: unknown }>(
+export function eventsAsSeenBy<E extends { type: string; newValue: unknown; metadata: unknown }>(
   role: EffectiveRole | null | undefined,
   events: E[],
 ): E[] {
   const seesChannel = reviewsVisibleTo(role).length === reviewKinds.length;
   return events
-    .filter((event) => isReviewEventVisibleTo(role, event))
+    .filter((event) => isEventVisibleTo(role, event))
     .map((event) => {
       if (seesChannel || event.type !== "review_changed" || !event.metadata) return event;
       const rest = Object.entries(event.metadata as Record<string, unknown>).filter(([key]) => key !== "via");

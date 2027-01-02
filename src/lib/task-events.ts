@@ -33,6 +33,7 @@ const FIELD_EVENT_MAP = {
   deployNote: "deploy_note_changed",
   repositoryId: "repository_changed",
   featureId: "feature_changed",
+  sessionId: "session_changed",
 } as const satisfies Partial<Record<keyof Task, TaskEventType>>;
 
 type TrackedField = keyof typeof FIELD_EVENT_MAP;

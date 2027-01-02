@@ -3,7 +3,7 @@ import type { PageSearchParams } from "@/lib/api-paths";
 import { getCurrentUser } from "@/lib/auth";
 import { redirectFromFormerSlug } from "@/lib/former-slug-redirect";
 import { getTask, listTasks } from "@/lib/data/tasks";
-import { withVisibleReviews } from "@/lib/reviews";
+import { taskAsSeenBy } from "@/lib/reviews";
 import { uuidSchema } from "@/lib/schemas/common";
 import { EMPTY_FILTERS } from "@/lib/task-filters";
 import { getProject, getWorkspace } from "@/lib/workspace";
@@ -32,5 +32,5 @@ export default async function TaskPage({
   ]);
   if (!task) notFound();
 
-  return <ProjectBoard initialTasks={tasks.map((row) => withVisibleReviews(ctx.role, row))} />;
+  return <ProjectBoard initialTasks={tasks.map((row) => taskAsSeenBy(ctx.role, row))} />;
 }

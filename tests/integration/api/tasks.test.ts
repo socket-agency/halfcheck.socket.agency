@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { taskEvents, tasks } from "@/db/schema";
 import { GET as listTasks, POST as createTask } from "@/app/api/[agencySlug]/[projectSlug]/tasks/route";
 import { DELETE as deleteTask, GET as getTask, PATCH as patchTask } from "@/app/api/[agencySlug]/[projectSlug]/tasks/[id]/route";
-import { createFeature, createProject, createRepository, createTask as seedTask, createWorkspace } from "../../helpers/factories";
+import { createFeature, createProject, createRepository, createSession, createTask as seedTask, createWorkspace } from "../../helpers/factories";
 import { jsonRequest } from "../../helpers/request";
 import { cookieFor } from "../../helpers/session";
 
@@ -293,5 +293,61 @@ describe("who created a task, over the REST routes", () => {
 
     expect(await ids(ws.client)).toEqual([byAgent.id, byPerson.id]);
     expect(await ids(ws.member)).toEqual([byPerson.id, byAgent.id]);
+  });
+});
+
+describe("the session of a task, over the REST routes", () => {
+  const sessionsIn = async (response: Response) => (await response.json()).tasks.map((task: { id: string; sessionId: string | null }) => [task.id, task.sessionId]);
+
+  it("is shown to everyone but a client, and filters the list", async () => {
+    const ws = await createWorkspace();
+    const session = await createSession(ws.project.id, ws.owner.id);
+    const inSession = await seedTask(ws.project.id, { sessionId: session.id });
+    const loose = await seedTask(ws.project.id);
+    const list = async (user: Workspace["owner"], query = "") =>
+      sessionsIn(await listTasks(jsonRequest(`/x${query}`, { cookie: await cookieFor(user) }), listParams(ws)));
+
+    expect(await list(ws.member)).toEqual([[inSession.id, session.id], [loose.id, null]]);
+    expect(await list(ws.member, `?sessionId=${session.id}`)).toEqual([[inSession.id, session.id]]);
+    expect(await list(ws.member, "?sessionId=none")).toEqual([[loose.id, null]]);
+    expect(await list(ws.client)).toEqual([[inSession.id, null], [loose.id, null]]);
+
+    const asClient = await getTask(jsonRequest("/x", { cookie: await cookieFor(ws.client) }), taskParams(ws, inSession.id));
+    expect((await asClient.json()).task.sessionId).toBeNull();
+    const asMember = await getTask(jsonRequest("/x", { cookie: await cookieFor(ws.member) }), taskParams(ws, inSession.id));
+    expect((await asMember.json()).task.sessionId).toBe(session.id);
+  });
+
+  it("cannot be found out by a client through the filter, who sees every task as a task without a session", async () => {
+    const ws = await createWorkspace();
+    const session = await createSession(ws.project.id, ws.owner.id);
+    const inSession = await seedTask(ws.project.id, { sessionId: session.id });
+    const loose = await seedTask(ws.project.id);
+    const cookie = await cookieFor(ws.client);
+    const list = async (query: string) => sessionsIn(await listTasks(jsonRequest(`/x?${query}`, { cookie }), listParams(ws)));
+
+    expect(await list(`sessionId=${session.id}`)).toEqual([]);
+    expect(await list("sessionId=none")).toEqual([[inSession.id, null], [loose.id, null]]);
+  });
+
+  it("is not told to a client who edits their own task", async () => {
+    const ws = await createWorkspace();
+    const session = await createSession(ws.project.id, ws.owner.id);
+    const own = await seedTask(ws.project.id, { sessionId: session.id, createdBy: ws.client.id });
+    const response = await patchTask(
+      jsonRequest("/x", { method: "PATCH", cookie: await cookieFor(ws.client), body: { title: "Clearer" } }),
+      taskParams(ws, own.id),
+    );
+    expect((await response.json()).task).toMatchObject({ title: "Clearer", sessionId: null });
+  });
+
+  it("cannot be set by a person in the app", async () => {
+    const ws = await createWorkspace();
+    const session = await createSession(ws.project.id, ws.owner.id);
+    const task = await seedTask(ws.project.id);
+    const cookie = await cookieFor(ws.owner);
+    const created = await createTask(jsonRequest("/x", { method: "POST", cookie, body: { title: "By hand", sessionId: session.id } }), listParams(ws));
+    const patched = await patchTask(jsonRequest("/x", { method: "PATCH", cookie, body: { title: "New", sessionId: session.id } }), taskParams(ws, task.id));
+    expect([(await created.json()).task.sessionId, (await patched.json()).task.sessionId]).toEqual([null, null]);
   });
 });

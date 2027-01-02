@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
-import { agentSessions } from "@/db/schema";
+import { agentSessions, tasks } from "@/db/schema";
 import { deleteProject } from "@/lib/data/projects";
 import { deleteRepository } from "@/lib/data/repositories";
 import { assertProjectSession, endSession, listSessions, startSession, touchSession } from "@/lib/data/sessions";
-import { createProject, createRepository, createSession, createWorkspace } from "../../helpers/factories";
+import { createProject, createRepository, createSession, createTask, createWorkspace } from "../../helpers/factories";
 
 const UNKNOWN_ID = "00000000-0000-4000-a000-000000000000";
 const CLAUDE_SESSION_ID = "5f0c2a52-0d6e-4b57-9a55-6f6f4e1f2b11";
@@ -140,5 +140,13 @@ describe("a session and what it belongs to", () => {
     expect(await stored(session.id)).toEqual({ ...session, repositoryId: null });
     await deleteProject(project.id);
     expect(await stored(session.id)).toBeUndefined();
+  });
+
+  it("leaves its tasks behind without a session when its record is removed", async () => {
+    const { project, owner } = await createWorkspace();
+    const session = await createSession(project.id, owner.id);
+    const task = await createTask(project.id, { sessionId: session.id });
+    await db.delete(agentSessions).where(eq(agentSessions.id, session.id));
+    expect(await db.select().from(tasks).where(eq(tasks.id, task.id))).toEqual([{ ...task, sessionId: null }]);
   });
 });

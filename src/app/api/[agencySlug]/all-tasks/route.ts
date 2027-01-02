@@ -5,7 +5,7 @@ import { listProjectsForUser, type ProjectWithRole } from "@/lib/data/projects";
 import { listTasks } from "@/lib/data/tasks";
 import { jsonError } from "@/lib/http";
 import { canViewDashboard, isAgencyStaff } from "@/lib/permissions";
-import { withVisibleReviews } from "@/lib/reviews";
+import { taskAsSeenBy } from "@/lib/reviews";
 import { EMPTY_FILTERS, applyTaskFilters, compareTasks, parseTaskFilters, type TaskFilters } from "@/lib/task-filters";
 import type { Task } from "@/lib/types";
 
@@ -14,7 +14,7 @@ type Context = { params: Promise<{ agencySlug: string }> };
 async function listTasksAsSeenIn(projects: ProjectWithRole[], filters: TaskFilters): Promise<Task[]> {
   const roleByProject = new Map(projects.map((project) => [project.id, project.role]));
   const tasks = await listTasks({ projectIds: [...roleByProject.keys()] }, EMPTY_FILTERS);
-  const visible = tasks.map((task) => withVisibleReviews(roleByProject.get(task.projectId), task));
+  const visible = tasks.map((task) => taskAsSeenBy(roleByProject.get(task.projectId), task));
   return applyTaskFilters(visible, filters).sort(compareTasks(filters.sort, filters.order));
 }
 

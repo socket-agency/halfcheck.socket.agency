@@ -662,7 +662,82 @@ describe("MCP server", () => {
       const ws = await createWorkspace();
       const instructions = (await clientFor(ws, ws.owner)).getInstructions();
       expect(instructions).toContain("When you start work on a task, start a session with start_session");
+      expect(instructions).toContain("set its id as sessionId on the task");
       expect(instructions).toContain("end it with end_session when the work is done");
+    });
+
+    it("files tasks under a session, shows it, and finds them by it", async () => {
+      const ws = await createWorkspace();
+      const session = await createSession(ws.project.id, ws.owner.id);
+      const client = await clientFor(ws, ws.owner);
+      const call = async (name: string, args: object) => json(await client.callTool({ name, arguments: { ...args } }));
+
+      const { created: one } = await call("create_task", { title: "One", sessionId: session.id });
+      const { created: batch } = await call("create_tasks", { sessionId: session.id, tasks: [{ title: "Two" }, { title: "Three" }] });
+      const { created: loose } = await call("create_task", { title: "Loose" });
+      const inSession = [one.id, ...batch.map((task: { id: string }) => task.id)];
+
+      const found = await call("list_tasks", { sessionId: session.id });
+      expect(found.map((task: { id: string }) => task.id).sort()).toEqual(inSession.sort());
+      expect(found.every((task: { sessionId: string }) => task.sessionId === session.id)).toBe(true);
+      expect(await call("list_tasks", { sessionId: "none" })).toEqual([expect.objectContaining({ id: loose.id, sessionId: null })]);
+
+      await call("update_task", { taskId: loose.id, sessionId: session.id });
+      expect((await call("get_task", { taskId: loose.id })).sessionId).toBe(session.id);
+      await call("update_task", { taskId: loose.id, sessionId: null });
+      expect((await call("get_task", { taskId: loose.id })).sessionId).toBeNull();
+    });
+
+    it("refuses to file a task under a session of another project", async () => {
+      const ws = await createWorkspace();
+      const foreign = await createSession((await createProject(ws.agency.id)).id, ws.owner.id);
+      const task = await seedTask(ws.project.id);
+      const client = await clientFor(ws, ws.member);
+      for (const [name, args] of [
+        ["create_task", { title: "One", projectSlug: ws.project.slug }],
+        ["create_tasks", { tasks: [{ title: "One" }], projectSlug: ws.project.slug }],
+        ["update_task", { taskId: task.id }],
+      ] as const) {
+        const refused = await client.callTool({ name, arguments: { ...args, sessionId: foreign.id } });
+        expect(refused.isError, name).toBe(true);
+        expect(json(refused)).toEqual({ error: "That session is not part of this project" });
+      }
+    });
+
+    it("tells a client nothing about the session of a task, and does not name sessions in any tool", async () => {
+      const ws = await createWorkspace();
+      const session = await createSession(ws.project.id, ws.owner.id);
+      const task = await seedTask(ws.project.id, { sessionId: session.id });
+      const client = await clientFor(ws, ws.client);
+      expect(json(await client.callTool({ name: "get_task", arguments: { taskId: task.id } })).sessionId).toBeNull();
+      expect(json(await client.callTool({ name: "list_tasks", arguments: {} }))).toEqual([expect.objectContaining({ id: task.id, sessionId: null })]);
+      expect(JSON.stringify((await client.listTools()).tools)).not.toMatch(/session/i);
+    });
+
+    it("keeps the session of a task from a person on the project where they are a client, and refuses to set it there", async () => {
+      const ws = await createWorkspace();
+      const worked = await createProject(ws.agency.id);
+      await addProjectMember(worked.id, ws.client.id, "contributor");
+      const [hidden, shown] = [await createSession(ws.project.id, ws.owner.id), await createSession(worked.id, ws.owner.id)];
+      const own = await seedTask(ws.project.id, { sessionId: hidden.id, createdBy: ws.client.id });
+      const mine = await seedTask(worked.id, { sessionId: shown.id });
+      const client = await clientFor(ws, ws.client);
+      const list = async (sessionId: string) =>
+        json(await client.callTool({ name: "list_tasks", arguments: { sessionId } })).map((task: { id: string; sessionId: unknown }) => [task.id, task.sessionId]);
+
+      expect(await list(shown.id)).toEqual([[mine.id, shown.id]]);
+      expect(await list(hidden.id)).toEqual([]);
+      expect(await list("none")).toEqual([[own.id, null]]);
+      for (const [name, args] of [
+        ["create_task", { title: "One", projectSlug: ws.project.slug }],
+        ["create_tasks", { tasks: [{ title: "One" }], projectSlug: ws.project.slug }],
+        ["update_task", { taskId: own.id }],
+      ] as const) {
+        const refused = await client.callTool({ name, arguments: { ...args, sessionId: hidden.id } });
+        expect(refused.isError, name).toBe(true);
+        expect(json(refused)).toEqual({ error: "Sessions are not available to clients" });
+      }
+      expect(await db.select().from(tasks).where(eq(tasks.projectId, ws.project.id))).toHaveLength(1);
     });
   });
 });

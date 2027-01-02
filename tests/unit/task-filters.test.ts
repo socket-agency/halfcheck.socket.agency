@@ -120,6 +120,14 @@ describe("serializeTaskFilters", () => {
     expect(parseTaskFilters(new URLSearchParams("featureId=login&status=todo"))).toEqual({ ...EMPTY_FILTERS, status: ["todo"] });
   });
 
+  it("carries sessions and the tasks without a session through the address", () => {
+    const filters = parseTaskFilters(new URLSearchParams(`sessionId=${F1},none`));
+    expect(filters).toEqual({ ...EMPTY_FILTERS, sessionId: [F1, taskFilters.NO_SESSION] });
+    expect(parseTaskFilters(serializeTaskFilters(filters))).toEqual(filters);
+    expect(hasActiveFilters(filters)).toBe(true);
+    expect(parseTaskFilters(new URLSearchParams("sessionId=login&status=todo"))).toEqual({ ...EMPTY_FILTERS, status: ["todo"] });
+  });
+
   it("serializes the defaults to an empty query", () => {
     expect(serializeTaskFilters(EMPTY_FILTERS).toString()).toBe("");
     expect(serializeTaskFilters({ ...EMPTY_FILTERS, status: [] }).toString()).toBe("");
@@ -190,6 +198,15 @@ describe("applyTaskFilters", () => {
     ];
     const ids = (featureId: TaskFilters["featureId"]) =>
       applyTaskFilters(inFeatures, { ...EMPTY_FILTERS, featureId }).map((t) => t.id);
+    expect(ids([F1])).toEqual(["login"]);
+    expect(ids(["none"])).toEqual(["loose"]);
+    expect(ids([F2, "none"])).toEqual(["search", "loose"]);
+  });
+
+  it("filters by session, with none meaning a task without a session", () => {
+    const inSessions = [task({ id: "login", sessionId: F1 }), task({ id: "search", sessionId: F2 }), task({ id: "loose" })];
+    const ids = (sessionId: TaskFilters["sessionId"]) =>
+      applyTaskFilters(inSessions, { ...EMPTY_FILTERS, sessionId }).map((t) => t.id);
     expect(ids([F1])).toEqual(["login"]);
     expect(ids(["none"])).toEqual(["loose"]);
     expect(ids([F2, "none"])).toEqual(["search", "loose"]);

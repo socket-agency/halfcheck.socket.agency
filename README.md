@@ -255,15 +255,15 @@ A key acts as the person who created it, with their current memberships; it stop
 | Tool | Description |
 |------|-------------|
 | `list_projects` | Projects you can see, with your role on each |
-| `list_tasks` | Tasks across your projects, filterable by project, status, priority, team, assignee, repository, feature, overdue, an owed review or text; each task says whether a person or an agent created it (`createdVia`) |
+| `list_tasks` | Tasks across your projects, filterable by project, status, priority, team, assignee, repository, feature, session (not for clients), overdue, an owed review or text; each task says whether a person or an agent created it (`createdVia`) |
 | `list_repositories` | Git repositories of your projects, with the remote that tells an agent which repository it is working in |
 | `create_repository` | Add a repository to a project, with its name and git remote (owners and managers) |
 | `list_features` | Features of your projects, the named groups of tasks across repositories, and which of them are finished |
 | `create_feature` | Add a feature to a project (owners and managers) |
 | `get_task` | Full task details with comment and attachment counts |
-| `create_task` | Create a task, optionally in a repository and a feature of the project (clients: backlog only) |
-| `create_tasks` | Create up to 20 tasks in one project in one call: all of them or none, in the order given |
-| `update_task` | Update task fields within your role |
+| `create_task` | Create a task, optionally in a repository, a feature and a session of the project (clients: backlog only, no session) |
+| `create_tasks` | Create up to 20 tasks in one project in one call: all of them or none, in the order given, optionally all in one session (not for clients) |
+| `update_task` | Update task fields within your role, the session that works on the task included (not for clients) |
 | `delete_task` | Delete a task (staff and managers) |
 | `get_task_comments` / `add_comment` | Read and write comments |
 | `get_task_attachments` / `add_attachment` / `get_attachment_file` | Attachment metadata, uploads and inline images |

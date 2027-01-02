@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { GET as listComments, POST as postComment } from "@/app/api/[agencySlug]/[projectSlug]/tasks/[id]/comments/route";
 import { GET as listEvents } from "@/app/api/[agencySlug]/[projectSlug]/tasks/[id]/events/route";
 import { addComment } from "@/lib/data/comments";
-import { updateTask } from "@/lib/data/tasks";
-import { createProject, createTask as seedTask, createWorkspace } from "../../helpers/factories";
+import { createTask, updateTask } from "@/lib/data/tasks";
+import { createProject, createSession, createTask as seedTask, createWorkspace } from "../../helpers/factories";
 import { jsonRequest } from "../../helpers/request";
 import { cookieFor } from "../../helpers/session";
 
@@ -110,6 +110,20 @@ describe("GET /api/[agencySlug]/[projectSlug]/tasks/[id]/events", () => {
 
     expect((await humanReviewFor(ws.client))?.metadata).toBeNull();
     expect((await humanReviewFor(ws.member))?.metadata).toEqual({ via: "agent" });
+  });
+
+  it("keeps sessions out of the log that a client reads", async () => {
+    const ws = await createWorkspace();
+    const session = await createSession(ws.project.id, ws.owner.id);
+    const task = await createTask(ws.project.id, { title: "Search", status: "todo", priority: "medium", sessionId: session.id }, ws.owner.id, "agent");
+    await updateTask(ws.project.id, task.id, { sessionId: null }, ws.owner.id);
+    const logFor = async (user: typeof ws.owner) =>
+      (await (await listEvents(jsonRequest("/x", { cookie: await cookieFor(user) }), taskParams(ws, task.id))).json()).events as Array<{ type: string }>;
+
+    const forClient = await logFor(ws.client);
+    expect(forClient.map((event) => event.type)).toEqual(["task_created"]);
+    expect(JSON.stringify(forClient)).not.toMatch(/session/i);
+    expect((await logFor(ws.member)).at(-1)).toMatchObject({ type: "session_changed", oldValue: session.id, newValue: null });
   });
 
   it("is not available for deleted tasks or to strangers", async () => {

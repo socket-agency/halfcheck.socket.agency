@@ -36,6 +36,10 @@ const featureIdSchema = uuidSchema
   .nullish()
   .describe("The id of the project's feature that the task belongs to, a named group of tasks across repositories; null for a task without a feature. A finished feature is refused");
 
+const sessionIdSchema = uuidSchema
+  .nullish()
+  .describe("The id of the session that works on the task, from start_session or list_sessions; it replaces the session that the task had; null for a task without a session");
+
 /** Fields a task accepts from any caller (REST, AI tools, MCP). Position is server-owned. */
 export const createTaskSchema = z.object({
   title: taskTitleSchema,
@@ -51,6 +55,9 @@ export const createTaskSchema = z.object({
   featureId: featureIdSchema,
 });
 export type CreateTaskInput = z.infer<typeof createTaskSchema>;
+
+export const agentCreateTaskSchema = createTaskSchema.extend({ sessionId: sessionIdSchema });
+export type AgentCreateTaskInput = z.infer<typeof agentCreateTaskSchema>;
 
 export const placedCreateTaskSchema = createTaskSchema.extend({ place: z.enum(["top", "bottom"]).default("top") });
 export type PlacedCreateTaskInput = CreateTaskInput & Partial<Pick<z.infer<typeof placedCreateTaskSchema>, "place">>;
@@ -70,6 +77,9 @@ export const updateTaskSchema = z.object({
   reviews: reviewsSchema,
 });
 export type UpdateTaskInput = z.infer<typeof updateTaskSchema>;
+
+export const agentUpdateTaskSchema = updateTaskSchema.extend({ reviews: agentReviewsSchema, sessionId: sessionIdSchema });
+export type AgentUpdateTaskInput = z.infer<typeof agentUpdateTaskSchema>;
 
 /** Where a task lands: the column and the task it should follow (null = top). */
 export const moveTaskSchema = z.object({
@@ -103,6 +113,10 @@ export const NO_FEATURE = "none";
 
 export const featureFilterSchema = z.union([uuidSchema, z.literal(NO_FEATURE)]);
 
+export const NO_SESSION = "none";
+
+export const sessionFilterSchema = z.union([uuidSchema, z.literal(NO_SESSION)]);
+
 /** Query-string friendly filters shared by the board, All Tasks and the AI tools. */
 export const taskFiltersSchema = z.object({
   status: csvList(z.enum(taskStatuses)),
@@ -112,6 +126,7 @@ export const taskFiltersSchema = z.object({
   projectId: csvList(uuidSchema),
   repositoryId: csvList(repositoryFilterSchema),
   featureId: csvList(featureFilterSchema),
+  sessionId: csvList(sessionFilterSchema),
   reviewOwed: csvList(z.enum(reviewKinds)),
   overdue: flagSchema,
   search: optionalText(200),

@@ -1,5 +1,5 @@
 {
-  "id": "9b541688-0855-4355-91ce-0b8f90fec571",
+  "id": "6b626973-2a50-4062-a52a-9ab8d321c95a",
   "prevId": "210e6374-3759-4151-a5bd-a2d4c686b3d3",
   "version": "7",
   "dialect": "postgresql",
@@ -1830,7 +1830,7 @@
       "checkConstraints": {
         "task_events_type_check": {
           "name": "task_events_type_check",
-          "value": "\"type\" IN ('task_created', 'status_changed', 'priority_changed', 'assignee_changed', 'reviewer_changed', 'due_date_changed', 'title_changed', 'description_changed', 'deploy_note_changed', 'review_changed', 'repository_changed', 'feature_changed', 'comment_added', 'attachment_added', 'attachment_removed', 'task_deleted')"
+          "value": "\"type\" IN ('task_created', 'status_changed', 'priority_changed', 'assignee_changed', 'reviewer_changed', 'due_date_changed', 'title_changed', 'description_changed', 'deploy_note_changed', 'review_changed', 'repository_changed', 'feature_changed', 'session_changed', 'comment_added', 'attachment_added', 'attachment_removed', 'task_deleted')"
         }
       },
       "isRLSEnabled": false
@@ -1905,6 +1905,12 @@
         },
         "feature_id": {
           "name": "feature_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "session_id": {
+          "name": "session_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
@@ -2047,6 +2053,21 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "tasks_session_id_idx": {
+          "name": "tasks_session_id_idx",
+          "columns": [
+            {
+              "expression": "session_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -2108,6 +2129,19 @@
           "tableTo": "features",
           "columnsFrom": [
             "feature_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "tasks_session_id_agent_sessions_id_fk": {
+          "name": "tasks_session_id_agent_sessions_id_fk",
+          "tableFrom": "tasks",
+          "tableTo": "agent_sessions",
+          "columnsFrom": [
+            "session_id"
           ],
           "columnsTo": [
             "id"

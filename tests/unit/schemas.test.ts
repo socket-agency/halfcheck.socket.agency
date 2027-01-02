@@ -14,6 +14,8 @@ import { createProjectSchema, updateProjectSchema } from "@/lib/schemas/project"
 import { createRepositorySchema, updateRepositorySchema } from "@/lib/schemas/repository";
 import { startSessionSchema } from "@/lib/schemas/session";
 import {
+  agentCreateTaskSchema,
+  agentUpdateTaskSchema,
   createTaskSchema,
   moveTaskSchema,
   taskFiltersSchema,
@@ -68,6 +70,14 @@ describe("createTaskSchema", () => {
     expect(createTaskSchema.parse({ title: "t", featureId: UUID }).featureId).toBe(UUID);
     expect(createTaskSchema.parse({ title: "t", featureId: null }).featureId).toBeNull();
     expect(createTaskSchema.safeParse({ title: "t", featureId: "login" }).success).toBe(false);
+  });
+
+  it("takes the id of a session from an agent only, or null for none", () => {
+    expect(agentCreateTaskSchema.parse({ title: "t", sessionId: UUID }).sessionId).toBe(UUID);
+    expect(agentUpdateTaskSchema.parse({ sessionId: null })).toEqual({ sessionId: null });
+    expect(agentCreateTaskSchema.safeParse({ title: "t", sessionId: "search" }).success).toBe(false);
+    expect(createTaskSchema.parse({ title: "t", sessionId: UUID })).not.toHaveProperty("sessionId");
+    expect(updateTaskSchema.parse({ sessionId: UUID })).toEqual({});
   });
 
   it("drops unknown fields such as position", () => {

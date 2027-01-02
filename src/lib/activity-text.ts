@@ -30,6 +30,11 @@ export function featureText(value: unknown, nameById: ReadonlyMap<string, string
   return nameById.get(value) ?? "a deleted feature";
 }
 
+export function sessionText(value: unknown, nameById: ReadonlyMap<string, string>): string {
+  if (typeof value !== "string") return "no session";
+  return nameById.get(value) ?? "a deleted session";
+}
+
 export function isMigrationArchive(event: { type: string; newValue: unknown; metadata: unknown }): boolean {
   const metadata = event.metadata as Record<string, unknown> | null;
   return event.type === "reviewer_changed" && event.newValue == null && typeof metadata?.migration === "string";

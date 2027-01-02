@@ -14,8 +14,8 @@ import {
   type TaskCreator,
   type TaskStatus,
 } from "@/db/schema";
-import type { PlacedCreateTaskInput, MoveTaskInput, ReviewsInput, TaskFilters, UpdateTaskInput } from "@/lib/schemas/task";
-import { NO_FEATURE, NO_REPOSITORY, UNASSIGNED } from "@/lib/schemas/task";
+import type { AgentCreateTaskInput, AgentUpdateTaskInput, PlacedCreateTaskInput, MoveTaskInput, ReviewsInput, TaskFilters } from "@/lib/schemas/task";
+import { NO_FEATURE, NO_REPOSITORY, NO_SESSION, UNASSIGNED } from "@/lib/schemas/task";
 import { REVIEW_STATUS, reviewsSetBy, type ReviewSetter } from "@/lib/reviews";
 import { logTaskChanges, logTaskEvent } from "@/lib/task-events";
 import { resolveProjectAccess } from "./access";
@@ -23,10 +23,13 @@ import { announceChange, announceProject } from "./announce";
 import { DataError } from "./errors";
 import { assertProjectFeature } from "./features";
 import { assertProjectRepository } from "./repositories";
+import { assertProjectSession } from "./sessions";
 import { agencyIdOfProject, deriveTeam, teamOf } from "./shared";
 
 /** One project, a whole agency, or an explicit list of projects (a viewer's reach when they are not agency staff). */
 export type TaskScope = { projectId: string } | { agencyId: string } | { projectIds: string[] };
+
+type NewTaskInput = PlacedCreateTaskInput & Pick<AgentCreateTaskInput, "sessionId">;
 
 const POSITION_GAP = 1000;
 
@@ -49,7 +52,7 @@ export function scopeCondition(scope: TaskScope): SQL {
 }
 
 function hasIdOrIsEmpty(
-  column: typeof tasks.assignedTo | typeof tasks.repositoryId | typeof tasks.featureId,
+  column: typeof tasks.assignedTo | typeof tasks.repositoryId | typeof tasks.featureId | typeof tasks.sessionId,
   values: readonly string[],
   emptyValue: string,
 ): SQL {
@@ -71,6 +74,7 @@ function filterConditions(scope: TaskScope, filters: TaskFilters): SQL[] {
   if (filters.assignedTo?.length) conditions.push(hasIdOrIsEmpty(tasks.assignedTo, filters.assignedTo, UNASSIGNED));
   if (filters.repositoryId?.length) conditions.push(hasIdOrIsEmpty(tasks.repositoryId, filters.repositoryId, NO_REPOSITORY));
   if (filters.featureId?.length) conditions.push(hasIdOrIsEmpty(tasks.featureId, filters.featureId, NO_FEATURE));
+  if (filters.sessionId?.length) conditions.push(hasIdOrIsEmpty(tasks.sessionId, filters.sessionId, NO_SESSION));
   if (filters.reviewOwed?.length) {
     const named = sql.join(
       filters.reviewOwed.map((kind) => sql`${kind}`),
@@ -213,7 +217,7 @@ async function assertProjectPerson(
 /** Derives `team` from the assignee. */
 export async function createTask(
   projectId: string,
-  input: PlacedCreateTaskInput,
+  input: NewTaskInput,
   actorId: string,
   createdVia: TaskCreator,
 ): Promise<Task> {
@@ -223,7 +227,7 @@ export async function createTask(
 
 export async function createTasks(
   projectId: string,
-  inputs: readonly PlacedCreateTaskInput[],
+  inputs: readonly NewTaskInput[],
   actorId: string,
   createdVia: TaskCreator,
 ): Promise<Task[]> {
@@ -246,7 +250,7 @@ export async function createTasks(
 async function insertTask(
   agencyId: string,
   projectId: string,
-  input: PlacedCreateTaskInput,
+  input: NewTaskInput,
   actorId: string,
   createdVia: TaskCreator,
   createdAt: Date,
@@ -256,6 +260,7 @@ async function insertTask(
   await assertProjectPerson(agencyId, projectId, input.reviewerId, tx);
   await assertProjectRepository(projectId, input.repositoryId, tx);
   await assertProjectFeature(projectId, input.featureId, tx);
+  await assertProjectSession(projectId, input.sessionId, tx);
   const team = input.team ?? (await deriveTeam(agencyId, projectId, input.assignedTo, tx));
   const [task] = await tx
     .insert(tasks)
@@ -271,6 +276,7 @@ async function insertTask(
       dueDate: input.dueDate ?? null,
       repositoryId: input.repositoryId ?? null,
       featureId: input.featureId ?? null,
+      sessionId: input.sessionId ?? null,
       position: await (input.place === "bottom" ? bottomPosition : topPosition)(projectId, input.status, tx),
       createdBy: actorId,
       createdVia,
@@ -309,7 +315,7 @@ export interface UpdateTaskOptions {
 export async function updateTask(
   projectId: string,
   taskId: string,
-  input: UpdateTaskInput,
+  input: AgentUpdateTaskInput,
   actorId: string,
   options: UpdateTaskOptions = {},
 ): Promise<Task | null> {
@@ -338,6 +344,7 @@ export async function updateTask(
     delete (updates as { reviews?: ReviewsInput }).reviews;
     if (input.repositoryId !== existing.repositoryId) await assertProjectRepository(projectId, input.repositoryId, tx);
     if (input.featureId !== existing.featureId) await assertProjectFeature(projectId, input.featureId, tx);
+    if (input.sessionId !== existing.sessionId) await assertProjectSession(projectId, input.sessionId, tx);
     if (input.assignedTo !== undefined || input.reviewerId !== undefined) {
       const agencyId = (await agencyIdOfProject(projectId, tx))!;
       await assertProjectPerson(agencyId, projectId, input.assignedTo, tx);

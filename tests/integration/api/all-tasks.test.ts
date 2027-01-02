@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { GET as allTasks } from "@/app/api/[agencySlug]/all-tasks/route";
-import { addProjectMember, createProject, createTask, createUser, createWorkspace } from "../../helpers/factories";
+import { addProjectMember, createProject, createSession, createTask, createUser, createWorkspace } from "../../helpers/factories";
 import { jsonRequest } from "../../helpers/request";
 import { cookieFor } from "../../helpers/session";
 
@@ -67,6 +67,24 @@ describe("GET /api/[agencySlug]/all-tasks", () => {
 
     const owedToOpus = await allTasks(jsonRequest("/x?reviewOwed=opus", { cookie }), params(ws));
     expect((await owedToOpus.json()).tasks.map((task: { id: string }) => task.id)).not.toContain(managed.id);
+  });
+
+  it("shows a session only on the projects where the person is more than a client, and its filter does not give it away", async () => {
+    const ws = await createWorkspace();
+    const clientOf = await createProject(ws.agency.id, { name: "Client of" });
+    const manager = await createUser();
+    await addProjectMember(ws.project.id, manager.id, "manager");
+    await addProjectMember(clientOf.id, manager.id, "client");
+    const [shown, hidden] = [await createSession(ws.project.id, ws.owner.id), await createSession(clientOf.id, ws.owner.id)];
+    const managed = await createTask(ws.project.id, { sessionId: shown.id });
+    const seenAsClient = await createTask(clientOf.id, { sessionId: hidden.id });
+    const cookie = await cookieFor(manager);
+    const list = async (query: string) =>
+      (await (await allTasks(jsonRequest(`/x${query}`, { cookie }), params(ws))).json()).tasks.map((task: { id: string; sessionId: unknown }) => [task.id, task.sessionId]);
+
+    expect(await list("")).toEqual([[managed.id, shown.id], [seenAsClient.id, null]]);
+    expect(await list(`?sessionId=${shown.id},${hidden.id}`)).toEqual([[managed.id, shown.id]]);
+    expect(await list("?sessionId=none")).toEqual([[seenAsClient.id, null]]);
   });
 
   it("is closed to clients, strangers and visitors", async () => {

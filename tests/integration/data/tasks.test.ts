@@ -15,7 +15,7 @@ import {
 } from "@/lib/data/tasks";
 import * as tasksData from "@/lib/data/tasks";
 import { EMPTY_FILTERS } from "@/lib/task-filters";
-import { createFeature, createProject, createRepository, createTask, createWorkspace } from "../../helpers/factories";
+import { createFeature, createProject, createRepository, createSession, createTask, createWorkspace } from "../../helpers/factories";
 
 const eventsFor = async (taskId: string) =>
   db.select().from(taskEvents).where(eq(taskEvents.taskId, taskId)).orderBy(asc(taskEvents.createdAt));
@@ -714,5 +714,64 @@ describe("the feature of a task", () => {
     expect(await updateTask(project.id, task.id, { title: "Renamed" }, owner.id)).toMatchObject({ title: "Renamed", featureId: finished.id });
     expect(await updateTask(project.id, task.id, { title: "Again", featureId: finished.id }, owner.id)).toMatchObject({ title: "Again", featureId: finished.id });
     expect(await updateTask(project.id, task.id, { featureId: null }, owner.id)).toMatchObject({ featureId: null });
+  });
+});
+
+describe("the session of a task", () => {
+  const input = { title: "Fix login", status: "todo", priority: "medium" } as const;
+
+  it("is stored when the task is created, and is empty unless given", async () => {
+    const { project, owner } = await createWorkspace();
+    const session = await createSession(project.id, owner.id);
+    const [inSession, loose] = await createTasks(project.id, [{ ...input, sessionId: session.id }, input], owner.id, "agent");
+    expect([inSession.sessionId, loose.sessionId]).toEqual([session.id, null]);
+  });
+
+  it("is replaced by a new session and can be cleared, and each change is logged", async () => {
+    const { project, owner } = await createWorkspace();
+    const first = await createSession(project.id, owner.id);
+    const second = await createSession(project.id, owner.id);
+    const task = await createTask(project.id, { sessionId: first.id });
+
+    expect((await updateTask(project.id, task.id, { sessionId: second.id }, owner.id))?.sessionId).toBe(second.id);
+    expect((await updateTask(project.id, task.id, { title: "Renamed" }, owner.id))?.sessionId).toBe(second.id);
+    expect((await updateTask(project.id, task.id, { sessionId: null }, owner.id))?.sessionId).toBeNull();
+
+    const changes = (await eventsFor(task.id)).filter((event) => event.type === "session_changed");
+    expect(changes.map((event) => [event.oldValue, event.newValue])).toEqual([
+      [first.id, second.id],
+      [second.id, null],
+    ]);
+  });
+
+  it("may be a session that has ended", async () => {
+    const { project, owner } = await createWorkspace();
+    const ended = await createSession(project.id, owner.id, { endedAt: new Date() });
+    const task = await createTask(project.id);
+    expect((await updateTask(project.id, task.id, { sessionId: ended.id }, owner.id))?.sessionId).toBe(ended.id);
+  });
+
+  it("must be a session of the task's own project", async () => {
+    const ws = await createWorkspace();
+    const foreign = await createSession((await createProject(ws.agency.id)).id, ws.owner.id);
+    const task = await createTask(ws.project.id);
+
+    await expect(createTasks(ws.project.id, [input, { ...input, sessionId: foreign.id }], ws.owner.id, "agent")).rejects.toMatchObject({ code: "invalid" });
+    await expect(updateTask(ws.project.id, task.id, { sessionId: foreign.id }, ws.owner.id)).rejects.toMatchObject({ code: "invalid" });
+    expect(await listTasks({ projectId: ws.project.id }, EMPTY_FILTERS)).toEqual([expect.objectContaining({ id: task.id, sessionId: null })]);
+  });
+
+  it("filters the list, with none meaning a task without a session", async () => {
+    const { project, owner } = await createWorkspace();
+    const [search, login] = [await createSession(project.id, owner.id), await createSession(project.id, owner.id)];
+    const inSearch = await createTask(project.id, { sessionId: search.id });
+    await createTask(project.id, { sessionId: login.id });
+    const loose = await createTask(project.id);
+    const ids = async (sessionId: string[]) =>
+      (await listTasks({ projectId: project.id }, { ...EMPTY_FILTERS, sessionId })).map((task) => task.id);
+
+    expect(await ids([search.id])).toEqual([inSearch.id]);
+    expect(await ids(["none"])).toEqual([loose.id]);
+    expect(await ids([search.id, "none"])).toEqual([inSearch.id, loose.id]);
   });
 });

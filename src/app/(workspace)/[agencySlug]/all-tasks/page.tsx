@@ -3,7 +3,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { listAgencyPeople } from "@/lib/data/members";
 import { listTasks } from "@/lib/data/tasks";
 import { canViewDashboard, isAgencyStaff } from "@/lib/permissions";
-import { withVisibleReviews } from "@/lib/reviews";
+import { taskAsSeenBy } from "@/lib/reviews";
 import { EMPTY_FILTERS } from "@/lib/task-filters";
 import { getWorkspace } from "@/lib/workspace";
 import { AccessDenied } from "../_components/access-denied";
@@ -30,7 +30,7 @@ export default async function AllTasksPage({ params }: { params: Promise<{ agenc
   return (
     <AllTasksTable
       agencySlug={ws.agency.slug}
-      initialTasks={tasks.map((task) => withVisibleReviews(roleByProject.get(task.projectId) ?? ws.role, task))}
+      initialTasks={tasks.map((task) => taskAsSeenBy(roleByProject.get(task.projectId) ?? ws.role, task))}
       people={people}
     />
   );

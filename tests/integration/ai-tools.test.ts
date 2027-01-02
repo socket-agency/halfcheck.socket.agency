@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ChatContext } from "@/lib/ai/context";
 import { getTools } from "@/lib/ai/tools";
 import type { EffectiveRole } from "@/lib/permissions";
-import { createFeature, createProject, createRepository, createTask, createWorkspace } from "../helpers/factories";
+import { createFeature, createProject, createRepository, createSession, createTask, createWorkspace } from "../helpers/factories";
 
 type Workspace = Awaited<ReturnType<typeof createWorkspace>>;
 
@@ -188,5 +188,20 @@ describe("the assistant and features", () => {
     const schema = inputSchema as { safeParse: (input: unknown) => { success: boolean } };
     expect(schema.safeParse({ featureId: "login" }).success).toBe(false);
     expect(schema.safeParse({ featureId: "none" }).success).toBe(true);
+  });
+});
+
+describe("the assistant and sessions", () => {
+  it("tells a client nothing about the session of a task", async () => {
+    const ws = await createWorkspace();
+    const session = await createSession(ws.project.id, ws.owner.id);
+    const task = await createTask(ws.project.id, { sessionId: session.id });
+    const sessionSeenBy = async (user: Workspace["owner"], role: EffectiveRole) => {
+      const tools = getTools(contextFor(ws, user, role));
+      const [listed] = (await run(tools.listTasks, {})) as { sessionId: unknown }[];
+      return [listed.sessionId, ((await run(tools.getTask, { taskId: task.id })) as { sessionId: unknown }).sessionId];
+    };
+    expect(await sessionSeenBy(ws.client, "client")).toEqual([null, null]);
+    expect(await sessionSeenBy(ws.member, "member")).toEqual([session.id, session.id]);
   });
 });

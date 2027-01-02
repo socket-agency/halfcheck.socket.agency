@@ -8,7 +8,7 @@ import type { ProjectWithRole } from "@/lib/data/projects";
 import { listRepositories } from "@/lib/data/repositories";
 import { findTaskAcrossProjects, listTasks, type TaskScope } from "@/lib/data/tasks";
 import { isAgencyStaff } from "@/lib/permissions";
-import { REVIEW_STATUS, reviewsOwed, reviewsVisibleTo, seesTaskCreator, visibleReviewFilter, withVisibleReviews } from "@/lib/reviews";
+import { REVIEW_STATUS, filtersAsSeenBy, reviewsOwed, reviewsVisibleTo, seesTaskCreator, taskAsSeenBy } from "@/lib/reviews";
 import { findBySlug } from "@/lib/slugs";
 import { parseTaskFilters } from "@/lib/task-filters";
 import type { ChatContext } from "./context";
@@ -42,10 +42,11 @@ export function scopesFor(ctx: ChatContext, projectSlug?: string): TaskScope[] |
 export const roleOn = (ctx: ChatContext, projectId: string) =>
   ctx.projects.find((p) => p.id === projectId)?.role ?? null;
 
-export const visibleTask = (ctx: ChatContext, task: Task): Task => withVisibleReviews(roleOn(ctx, task.projectId), task);
+export const visibleTask = (ctx: ChatContext, task: Task): Task => taskAsSeenBy(roleOn(ctx, task.projectId), task);
 
 export function summarizeTask(ctx: ChatContext, task: Task) {
   const visible = reviewsVisibleTo(roleOn(ctx, task.projectId));
+  const { createdVia, sessionId } = visibleTask(ctx, task);
   return {
     id: task.id,
     project: ctx.projects.find((p) => p.id === task.projectId)?.slug ?? task.projectId,
@@ -57,8 +58,9 @@ export function summarizeTask(ctx: ChatContext, task: Task) {
     reviewerId: task.reviewerId,
     repositoryId: task.repositoryId,
     featureId: task.featureId,
+    sessionId,
     dueDate: task.dueDate,
-    createdVia: seesTaskCreator(roleOn(ctx, task.projectId)) ? task.createdVia : null,
+    createdVia,
     ...(task.status === REVIEW_STATUS ? { reviewsOwed: reviewsOwed(task).filter((kind) => visible.includes(kind)) } : {}),
     ...(task.status === "to_deploy" ? { deployNote: task.deployNote } : {}),
   };
@@ -76,8 +78,8 @@ export async function collectTasks(
     scopes.map((scope) => {
       if (!("projectId" in scope)) return listTasks(scope, parsed, { personFirst: true });
       const role = roleOn(ctx, scope.projectId);
-      const { reviewOwed, matchesNothing } = visibleReviewFilter(role, parsed.reviewOwed);
-      return matchesNothing ? [] : listTasks(scope, { ...parsed, reviewOwed }, { personFirst: seesTaskCreator(role) });
+      const seen = filtersAsSeenBy(role, parsed);
+      return seen ? listTasks(scope, seen, { personFirst: seesTaskCreator(role) }) : [];
     }),
   );
   return lists.flat();

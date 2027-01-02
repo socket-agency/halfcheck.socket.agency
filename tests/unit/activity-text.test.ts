@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { featureText, isMigrationArchive, repositoryText, resolvePersonRef } from "@/lib/activity-text";
+import { featureText, isMigrationArchive, repositoryText, resolvePersonRef, sessionText } from "@/lib/activity-text";
 
 const names = new Map([["39320fe8-9cd3-4123-b683-7c8e70a80ddf", "Mykola"]]);
 
@@ -65,5 +65,21 @@ describe("featureText", () => {
 
   it("says that a feature was deleted when its id is unknown", () => {
     expect(featureText("00000000-0000-4000-8000-000000000000", features)).toBe("a deleted feature");
+  });
+});
+
+describe("sessionText", () => {
+  const sessions = new Map([["5f0c2f4e-3d0b-4a53-9f5a-0f3f5f0c2f4e", "Build search"]]);
+
+  it("names a session of the project", () => {
+    expect(sessionText("5f0c2f4e-3d0b-4a53-9f5a-0f3f5f0c2f4e", sessions)).toBe("Build search");
+  });
+
+  it("says no session for a task without a session", () => {
+    expect(sessionText(null, sessions)).toBe("no session");
+  });
+
+  it("says that a session was deleted when its id is unknown", () => {
+    expect(sessionText("00000000-0000-4000-8000-000000000000", sessions)).toBe("a deleted session");
   });
 });

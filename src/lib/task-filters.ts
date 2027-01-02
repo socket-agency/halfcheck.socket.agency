@@ -9,6 +9,7 @@ import { reviewsOwed } from "@/lib/reviews";
 import {
   NO_FEATURE,
   NO_REPOSITORY,
+  NO_SESSION,
   UNASSIGNED,
   taskFiltersSchema,
   type TaskFilters,
@@ -16,11 +17,11 @@ import {
 } from "@/lib/schemas/task";
 
 export type { TaskFilters, TaskSortField };
-export { NO_FEATURE, NO_REPOSITORY, UNASSIGNED };
+export { NO_FEATURE, NO_REPOSITORY, NO_SESSION, UNASSIGNED };
 
 export const EMPTY_FILTERS: TaskFilters = taskFiltersSchema.parse({});
 
-const LIST_FIELDS = ["status", "priority", "team", "assignedTo", "projectId", "repositoryId", "featureId", "reviewOwed"] as const;
+const LIST_FIELDS = ["status", "priority", "team", "assignedTo", "projectId", "repositoryId", "featureId", "sessionId", "reviewOwed"] as const;
 
 type RawParams = URLSearchParams | Record<string, string | string[] | undefined>;
 
@@ -82,6 +83,7 @@ export interface FilterableTask {
   assignedTo: string | null;
   repositoryId: string | null;
   featureId: string | null;
+  sessionId?: string | null;
   position: number;
   dueDate: string | null;
   reviewsPassed: readonly ReviewKind[];
@@ -113,6 +115,7 @@ export function applyTaskFilters<T extends FilterableTask>(
     }
     if (filters.repositoryId && !filters.repositoryId.includes(task.repositoryId ?? NO_REPOSITORY)) return false;
     if (filters.featureId && !filters.featureId.includes(task.featureId ?? NO_FEATURE)) return false;
+    if (filters.sessionId && !filters.sessionId.includes(task.sessionId ?? NO_SESSION)) return false;
     if (filters.reviewOwed) {
       const owed = reviewsOwed(task);
       if (!filters.reviewOwed.some((kind) => owed.includes(kind))) return false;

@@ -73,6 +73,7 @@ export const taskEventTypes = [
   "review_changed",
   "repository_changed",
   "feature_changed",
+  "session_changed",
   "comment_added",
   "attachment_added",
   "attachment_removed",
@@ -333,6 +334,9 @@ export const tasks = pgTable(
     featureId: uuid("feature_id").references(() => features.id, {
       onDelete: "set null",
     }),
+    sessionId: uuid("session_id").references(() => agentSessions.id, {
+      onDelete: "set null",
+    }),
     position: integer("position").notNull().default(0),
     dueDate: date("due_date"),
     deployNote: text("deploy_note"),
@@ -358,6 +362,7 @@ export const tasks = pgTable(
     ),
     index("tasks_repository_id_idx").on(table.repositoryId),
     index("tasks_feature_id_idx").on(table.featureId),
+    index("tasks_session_id_idx").on(table.sessionId),
     enumCheck("tasks_status_check", "status", taskStatuses),
     enumCheck("tasks_priority_check", "priority", taskPriorities),
     enumCheck("tasks_team_check", "team", taskTeams),

@@ -16,12 +16,12 @@ import { endSession, listSessions, startSession } from "@/lib/data/sessions";
 import { definedEntries } from "@/lib/data/shared";
 import { getBoardSummary } from "@/lib/data/summary";
 import { createTask, createTasks, deleteTask, updateTask } from "@/lib/data/tasks";
-import { allowedCreateStatus, canChangeStatus, canDeleteTask, canEditTask, canManageFeatures, canManageRepositories, filterClientUpdates, isAgencyStaff, seesSessions } from "@/lib/permissions";
+import { allowedCreateStatus, canChangeStatus, canDeleteTask, canEditTask, canManageFeatures, canManageRepositories, filterClientUpdates, isAgencyStaff, seesSessions, type EffectiveRole } from "@/lib/permissions";
 import { createCommentSchema } from "@/lib/schemas/comment";
 import { createFeatureSchema } from "@/lib/schemas/feature";
 import { createRepositorySchema } from "@/lib/schemas/repository";
 import { startSessionSchema } from "@/lib/schemas/session";
-import { agentReviewsSchema, assigneeFilterSchema, createTaskSchema, featureFilterSchema, repositoryFilterSchema, taskSortFields, updateTaskSchema } from "@/lib/schemas/task";
+import { agentCreateTaskSchema, agentUpdateTaskSchema, assigneeFilterSchema, createTaskSchema, featureFilterSchema, repositoryFilterSchema, sessionFilterSchema, taskSortFields } from "@/lib/schemas/task";
 import { PRODUCT_ID } from "@/lib/brand";
 import { defineTool } from "./define-tool";
 import type { McpContext } from "./context";
@@ -45,6 +45,16 @@ const FIND_YOUR_REPOSITORY =
 const FIND_THE_FEATURE = "To set featureId, take the id of a feature that is not finished from list_features";
 
 const ONLY_MANAGERS_ADD = "Only an agency owner or a manager of the project can add a";
+
+const SESSIONS_NOT_FOR_CLIENTS = "Sessions are not available to clients";
+
+const worksInSessions = (ctx: McpContext) => ctx.projects.some(({ role }) => seesSessions(role));
+
+function offeredFields<T extends Record<string, z.ZodOptional<z.ZodTypeAny>>>(offered: boolean, fields: T): T {
+  return offered ? fields : ({} as T);
+}
+
+const hidesSession = (role: EffectiveRole | null, sessionId: string | null | undefined) => sessionId !== undefined && !seesSessions(role);
 
 const isImage = (contentType: string) => contentType.startsWith("image/");
 const isText = (contentType: string) => contentType.startsWith("text/");
@@ -75,6 +85,9 @@ function registerReadTools(server: McpServer, ctx: McpContext) {
       assignedTo: assigneeFilterSchema.optional().describe("A user id, or 'none' for unassigned"),
       repositoryId: repositoryFilterSchema.optional().describe("A repository id from list_repositories, or 'none' for tasks without a repository"),
       featureId: featureFilterSchema.optional().describe("A feature id from list_features, or 'none' for tasks without a feature"),
+      ...offeredFields(worksInSessions(ctx), {
+        sessionId: sessionFilterSchema.optional().describe("A session id from list_sessions, or 'none' for tasks without a session"),
+      }),
       overdue: z.boolean().optional(),
       reviewOwed: z.enum(reviewKinds).optional().describe('Only tasks in "In Review" that still owe this review'),
       search: z.string().max(200).optional(),
@@ -161,14 +174,17 @@ function registerReadTools(server: McpServer, ctx: McpContext) {
 }
 
 function registerContributionTools(server: McpServer, ctx: McpContext) {
+  const sessionField = offeredFields(worksInSessions(ctx), { sessionId: agentCreateTaskSchema.shape.sessionId });
+
   defineTool(
     server,
     "create_task",
     `${ctx.role === "client" ? "Create a task; it goes to the Backlog for the agency to review" : "Create a task"}. ${FIND_YOUR_REPOSITORY}. ${FIND_THE_FEATURE}`,
-    { ...createTaskSchema.shape, projectSlug: projectSlugField },
+    { ...createTaskSchema.shape, ...sessionField, projectSlug: projectSlugField },
     async ({ projectSlug, ...input }) => {
       const project = projectFor(ctx, projectSlug);
       if (isToolError(project)) return fail(project.error);
+      if (hidesSession(project.role, input.sessionId)) return fail(SESSIONS_NOT_FOR_CLIENTS);
       return guarded(async () => {
         const task = await createTask(project.id, { ...input, status: allowedCreateStatus(project.role, input.status) }, ctx.userId, "agent");
         return ok({ created: { id: task.id, title: task.title, status: task.status, project: project.slug } });
@@ -182,14 +198,15 @@ function registerContributionTools(server: McpServer, ctx: McpContext) {
     `Create up to ${MAX_TASKS_IN_ONE_CALL} tasks in one project in one call. Either all of them are created or none. They appear in the order given, the first task on top of its column` +
       (ctx.role === "client" ? "; they go to the Backlog for the agency to review" : "") +
       `. ${FIND_YOUR_REPOSITORY}. ${FIND_THE_FEATURE}`,
-    { projectSlug: projectSlugField, tasks: z.array(createTaskSchema).min(1).max(MAX_TASKS_IN_ONE_CALL) },
-    async ({ projectSlug, tasks: inputs }) => {
+    { projectSlug: projectSlugField, ...sessionField, tasks: z.array(createTaskSchema).min(1).max(MAX_TASKS_IN_ONE_CALL) },
+    async ({ projectSlug, sessionId, tasks: inputs }) => {
       const project = projectFor(ctx, projectSlug);
       if (isToolError(project)) return fail(project.error);
+      if (hidesSession(project.role, sessionId)) return fail(SESSIONS_NOT_FOR_CLIENTS);
       return guarded(async () => {
         const created = await createTasks(
           project.id,
-          inputs.map((input) => ({ ...input, status: allowedCreateStatus(project.role, input.status) })),
+          inputs.map((input) => ({ ...input, sessionId, status: allowedCreateStatus(project.role, input.status) })),
           ctx.userId,
           "agent",
         );
@@ -280,7 +297,7 @@ function registerFeatureTool(server: McpServer, ctx: McpContext) {
 function projectWithSessions(ctx: McpContext, projectSlug?: string): ProjectWithRole | ToolError {
   const project = projectFor(ctx, projectSlug);
   if (isToolError(project) || seesSessions(project.role)) return project;
-  return { error: "Sessions are not available to clients" };
+  return { error: SESSIONS_NOT_FOR_CLIENTS };
 }
 
 function registerSessionTools(server: McpServer, ctx: McpContext) {
@@ -289,7 +306,7 @@ function registerSessionTools(server: McpServer, ctx: McpContext) {
     "start_session",
     "Record your Claude Code session on the project, so that people can see it and resume it later. " +
       "Pass claudeSessionId when you know it: a session that was recorded with the same id is opened again instead of recorded twice. " +
-      "Give it a short name that says what it works on. Returns the id that end_session takes. " +
+      "Give it a short name that says what it works on. Returns the id that end_session takes, and that a task takes as sessionId. " +
       FIND_YOUR_REPOSITORY,
     { projectSlug: projectSlugField, ...startSessionSchema.shape },
     async ({ projectSlug, ...input }) => {
@@ -337,11 +354,13 @@ function registerSessionTools(server: McpServer, ctx: McpContext) {
 }
 
 function registerWriteTools(server: McpServer, ctx: McpContext) {
-  defineTool(server, "update_task", `Update fields of a task. ${FIND_YOUR_REPOSITORY}. ${FIND_THE_FEATURE}`, { taskId: taskIdField, ...updateTaskSchema.shape, reviews: agentReviewsSchema }, async ({ taskId, ...fields }) => {
+  const { sessionId, ...updateFields } = agentUpdateTaskSchema.shape;
+  defineTool(server, "update_task", `Update fields of a task. ${FIND_YOUR_REPOSITORY}. ${FIND_THE_FEATURE}`, { taskId: taskIdField, ...updateFields, ...offeredFields(worksInSessions(ctx), { sessionId }) }, async ({ taskId, ...fields }) => {
     const task = await reachableTask(ctx, taskId);
     if (!task) return fail(NOT_FOUND.error);
     const role = roleOn(ctx, task.projectId);
     if (!canEditTask(role, ctx.userId, task)) return fail("You do not have permission to edit this task");
+    if (hidesSession(role, fields.sessionId)) return fail(SESSIONS_NOT_FOR_CLIENTS);
     const updates = definedEntries(fields);
     if (role === "client" && filterClientUpdates(updates) === null) return fail("Clients cannot change the status of a task");
     return guarded(async () => {
@@ -365,7 +384,6 @@ function registerDeleteTool(server: McpServer, ctx: McpContext) {
 export function createMcpServer(ctx: McpContext): McpServer {
   const addsRepositories = ctx.projects.some(({ role }) => canManageRepositories(role));
   const addsFeatures = ctx.projects.some(({ role }) => canManageFeatures(role));
-  const worksInSessions = ctx.projects.some(({ role }) => seesSessions(role));
   const server = new McpServer(
     { name: PRODUCT_ID, version: "2.0.0" },
     {
@@ -378,8 +396,8 @@ export function createMcpServer(ctx: McpContext): McpServer {
         "list_features for the features of a project, which group tasks across its repositories (set featureId on a task that is part of one of them), " +
         (addsFeatures ? "create_feature to add a feature when none of them names the work, " : "") +
         "get_task_comments and get_task_attachments for related data, get_attachment_file to view an image inline. " +
-        (worksInSessions
-          ? "When you start work on a task, start a session with start_session (with your Claude Code session id as claudeSessionId when you know it), and end it with end_session when the work is done; list_sessions shows the sessions of a project. "
+        (worksInSessions(ctx)
+          ? "When you start work on a task, start a session with start_session (with your Claude Code session id as claudeSessionId when you know it), set its id as sessionId on the task, and end it with end_session when the work is done; list_sessions shows the sessions of a project. "
           : "") +
         "Pass projectSlug when you belong to several projects.",
     },
@@ -388,7 +406,7 @@ export function createMcpServer(ctx: McpContext): McpServer {
   registerContributionTools(server, ctx);
   if (addsRepositories) registerRepositoryTool(server, ctx);
   if (addsFeatures) registerFeatureTool(server, ctx);
-  if (worksInSessions) registerSessionTools(server, ctx);
+  if (worksInSessions(ctx)) registerSessionTools(server, ctx);
   if (canChangeStatus(ctx.role)) registerWriteTools(server, ctx);
   if (canDeleteTask(ctx.role)) registerDeleteTool(server, ctx);
   return server;
