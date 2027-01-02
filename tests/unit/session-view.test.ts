@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { commentDelivery, commentHint, knownSessionIds, openSession, resumeCommand, sessionEntries, sessionState, sessionStateLabels } from "@/lib/session-view";
+import { commentDelivery, commentHint, knownSessionIds, openSession, resumeCommand, sessionEndText, withEndedSession, sessionEntries, sessionState, sessionStateLabels } from "@/lib/session-view";
 
 const CLAUDE_SESSION_ID = "5f0c2a52-0d6e-4b57-9a55-6f6f4e1f2b11";
 
@@ -135,5 +135,18 @@ describe("knownSessionIds", () => {
   it("is nothing without a filter, or for a person who knows no session", () => {
     expect(knownSessionIds(undefined, ["a"])).toBeUndefined();
     expect(knownSessionIds(["a", "none"], [])).toBeUndefined();
+  });
+});
+
+describe("ending a session in the list", () => {
+  it("says what happens to the tasks and to later comments", () => {
+    expect(sessionEndText("Search")).toBe("End Search? Its tasks keep the session, and new comments wait until the session is resumed.");
+  });
+
+  it("moves the session to the top of the ended sessions", () => {
+    const endedAt = "2027-01-01T12:00:00.000Z";
+    const listed = (id: string, ended: string | null) => ({ id, state: ended ? ("ended" as const) : ("running" as const), endedAt: ended, mayEnd: !ended });
+    const sessions = [listed("a", null), listed("b", null), listed("c", "2026-12-01T12:00:00.000Z")];
+    expect(withEndedSession(sessions, { id: "a", endedAt })).toEqual([sessions[1], listed("a", endedAt), sessions[2]]);
   });
 });

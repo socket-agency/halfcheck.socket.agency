@@ -42,6 +42,7 @@ describe("GET /api/[agencySlug]/[projectSlug]/sessions", () => {
         lastSeenAt: session.lastSeenAt.toISOString(),
         endedAt: null,
         startedBy: { id: ws.member.id, name: "Member" },
+        mayEnd: true,
         taskCount: 0,
         waitingCount: 0,
       },
@@ -82,6 +83,19 @@ describe("GET /api/[agencySlug]/[projectSlug]/sessions", () => {
     expect(names).toHaveLength(52);
     expect(names.slice(0, 4)).toEqual(["Running", "Idle", "Ended 52", "Ended 51"]);
     expect(names.at(-1)).toBe("Ended 3");
+  });
+
+  it("says which sessions the person may end", async () => {
+    const ws = await createWorkspace();
+    const contributor = await createUser();
+    await addProjectMember(ws.project.id, contributor.id, "contributor");
+    await createSession(ws.project.id, contributor.id, { name: "Own" });
+    await createSession(ws.project.id, ws.owner.id, { name: "Foreign" });
+    await createSession(ws.project.id, contributor.id, { name: "Ended", endedAt: day(1) });
+    const endable = async (user: Person) =>
+      (await sessionsFor(ws, user)).filter(({ mayEnd }: { mayEnd: boolean }) => mayEnd).map(({ name }: { name: string }) => name).sort();
+    expect(await endable(contributor)).toEqual(["Own"]);
+    expect(await endable(ws.member)).toEqual(["Foreign", "Own"]);
   });
 
   it("is there for everyone who works on the project, and is not found by a client or a stranger", async () => {

@@ -223,3 +223,26 @@ test("a new task on a board that shows one session does not join the session", a
   const { task } = await (await ownerPage.request.get(`/api/acme/${PROJECT_SLUG}/tasks/${taskId}`)).json();
   expect(task).toMatchObject({ title, sessionId: null });
 });
+
+test("a person ends a session in the list, after a question that reads Escape as Keep", async ({ ownerPage }) => {
+  const session = await startSession();
+  const title = `Kept ${stamp()}`;
+  await storeTask(title, session.id);
+  await ownerPage.goto(BOARD);
+  await sessionsButton(ownerPage).click();
+  const item = sessionItem(ownerPage, session.name);
+  const end = item.getByRole("button", { name: `End session ${session.name}` });
+  await end.click();
+  await expect(item).toContainText("new comments wait until the session is resumed");
+  await expect(item.getByRole("button", { name: "Keep" })).toBeFocused();
+  await ownerPage.keyboard.press("Escape");
+  await expect(end).toBeFocused();
+
+  await end.click();
+  await item.getByRole("button", { name: "End", exact: true }).click();
+  const ended = sessionsPanel(ownerPage).getByRole("list", { name: "Ended sessions" }).getByRole("listitem").filter({ hasText: session.name });
+  await expect(ended).toContainText("1 task");
+  await expect(ended.getByRole("button", { name: `Show the tasks of ${session.name}` })).toBeFocused();
+  await expect(ended.getByRole("button", { name: /^End session/ })).toHaveCount(0);
+  await expect(card(ownerPage, title)).not.toContainText(session.name);
+});

@@ -21,7 +21,6 @@ import { TaskFilterBar } from "@/components/task-filter-bar";
 import { Button } from "@/components/ui/button";
 import { useLiveRefresh } from "@/hooks/use-live-refresh";
 import { useTasks } from "@/hooks/use-tasks";
-import { useSessions } from "@/hooks/use-sessions";
 import { useTasksChanged } from "@/hooks/use-tasks-changed";
 import { useUrlFilters } from "@/hooks/use-url-filters";
 import { taskPageUrl } from "@/lib/api-paths";
@@ -52,6 +51,7 @@ import { SessionsMenu } from "./sessions-menu";
 import { TaskCard } from "./task-card";
 import { TaskComposer } from "./task-composer";
 import { NEW_TASK_BUTTON_ID, TaskDetailDialog } from "./task-detail-dialog";
+import { useSessions } from "./use-sessions";
 import { ViewSwitch } from "./view-switch";
 
 const HIDDEN_WHILE_LANES_LOAD = "group-data-[stored-view]/board:invisible";
@@ -359,6 +359,7 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
               onRetry={() => void sessionList.refresh()}
               selectedIds={filters.sessionId ?? []}
               onSelect={selectSession}
+              onEnd={sessionList.end}
             />
           ) : null}
           <ViewSwitch view={view} available={views} onChange={setView} className={untilHydrated} />

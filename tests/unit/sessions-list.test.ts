@@ -17,6 +17,7 @@ const session = (name: string, state: SessionState, overrides: Partial<SessionLi
   lastSeenAt: "2026-12-01T12:00:00.000Z",
   endedAt: state === "ended" ? ENDED_AT : null,
   startedBy: { id: "u1", name: "Jane" },
+  mayEnd: false,
   taskCount: 0,
   waitingCount: 0,
   ...overrides,
@@ -25,7 +26,7 @@ const session = (name: string, state: SessionState, overrides: Partial<SessionLi
 type Props = Parameters<typeof SessionsList>[0];
 
 const listHtml = (sessions: SessionListItem[], props: Partial<Props> = {}) =>
-  renderToStaticMarkup(createElement(SessionsList, { sessions, loading: false, error: null, onRetry: () => {}, selectedIds: [], onSelect: () => {}, ...props }));
+  renderToStaticMarkup(createElement(SessionsList, { sessions, loading: false, error: null, onRetry: () => {}, selectedIds: [], onSelect: () => {}, onEnd: async () => {}, ...props }));
 const textOf = (html: string) => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
 
 describe("the list of sessions", () => {
@@ -63,6 +64,12 @@ describe("the list of sessions", () => {
     expect(buttonOf("Search")).toContain('aria-pressed="false"');
     expect(buttonOf("Login")).toContain('aria-pressed="true"');
     expect(textOf(html)).toContain("Show the tasks of Search");
+  });
+
+  it("offers to end only a session that the person may end", () => {
+    const text = textOf(listHtml([session("Search", "running", { mayEnd: true }), session("Login", "idle")]));
+    expect(text).toContain("End session Search");
+    expect(text).not.toContain("End session Login");
   });
 
   it("says that it loads, that there are no sessions, and that the list could not be loaded", () => {

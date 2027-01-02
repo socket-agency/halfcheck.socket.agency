@@ -42,8 +42,22 @@ export interface SessionEntry {
 
 export interface SessionListItem extends SessionEntry {
   startedBy: { id: string; name: string };
+  mayEnd: boolean;
   taskCount: number;
   waitingCount: number;
+}
+
+export function withEndedSession<T extends Pick<SessionListItem, "id" | "state" | "endedAt" | "mayEnd">>(
+  sessions: readonly T[],
+  { id, endedAt }: Pick<SessionEntry, "id" | "endedAt">,
+): T[] {
+  const others = sessions.filter((session) => session.id !== id);
+  const ended = sessions.filter((session) => session.id === id).map((session) => ({ ...session, endedAt, state: "ended" as const, mayEnd: false }));
+  return [...others.filter((session) => session.endedAt === null), ...ended, ...others.filter((session) => session.endedAt !== null)];
+}
+
+export function sessionEndText(name: string): string {
+  return `End ${name}? Its tasks keep the session, and new comments wait until the session is resumed.`;
 }
 
 export function taskCountText(count: number): string {

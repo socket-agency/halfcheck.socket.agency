@@ -1,17 +1,29 @@
 "use client";
 
-import { useId } from "react";
+import { useId, useState } from "react";
 import { Loader2 } from "lucide-react";
+import { toast } from "sonner";
+import { ConfirmRow, DIMMED_WHILE_BUSY } from "@/components/confirm-row";
 import { RefreshError } from "@/components/refresh-error";
 import { SessionDot } from "@/components/session-tag";
 import { Button } from "@/components/ui/button";
+import { useFocusNext } from "@/hooks/use-focus-next";
 import { useSessionState } from "@/hooks/use-session-state";
-import { sessionStateLabels, taskCountText, waitingText, type SessionListItem } from "@/lib/session-view";
+import { ApiError } from "@/lib/api-client";
+import { sessionEndText, sessionStateLabels, taskCountText, waitingText, type SessionListItem } from "@/lib/session-view";
+import { cn } from "@/lib/utils";
 import { CopyResumeCommand } from "./session-row";
 
 interface SessionActions {
   selectedIds: readonly string[];
   onSelect: (sessionId: string) => void;
+  confirmingId: string | null;
+  busy: boolean;
+  showId: (sessionId: string) => string;
+  endId: (sessionId: string) => string;
+  onAskEnd: (sessionId: string) => void;
+  onKeep: (sessionId: string) => void;
+  onEnd: (session: SessionListItem) => void;
 }
 
 function SessionItem({ session, actions }: { session: SessionListItem; actions: SessionActions }) {
@@ -21,6 +33,7 @@ function SessionItem({ session, actions }: { session: SessionListItem; actions: 
     <li className="space-y-1.5 px-3 py-2.5">
       <div className="flex min-w-0 items-center justify-between gap-3">
         <Button
+          id={actions.showId(session.id)}
           size="sm"
           variant="ghost"
           aria-pressed={actions.selectedIds.includes(session.id)}
@@ -42,9 +55,32 @@ function SessionItem({ session, actions }: { session: SessionListItem; actions: 
         <span>Started by {session.startedBy.name}</span>
         {waiting ? <span className="font-medium text-foreground">{waiting}</span> : null}
       </p>
-      {session.resumeCommand ? (
+      {session.mayEnd && actions.confirmingId === session.id ? (
+        <ConfirmRow
+          question={sessionEndText(session.name)}
+          confirmLabel="End"
+          busy={actions.busy}
+          questionClassName="min-w-0 basis-full break-words"
+          onConfirm={() => actions.onEnd(session)}
+          onKeep={() => actions.onKeep(session.id)}
+        />
+      ) : session.resumeCommand || session.mayEnd ? (
         <div className="flex flex-wrap items-center gap-2">
-          <CopyResumeCommand command={session.resumeCommand} sessionName={session.name} />
+          {session.resumeCommand ? <CopyResumeCommand command={session.resumeCommand} sessionName={session.name} /> : null}
+          {session.mayEnd ? (
+            <Button
+              id={actions.endId(session.id)}
+              size="sm"
+              variant="ghost"
+              focusableWhenDisabled
+              disabled={actions.busy}
+              onClick={() => actions.onAskEnd(session.id)}
+              className={cn("text-muted-foreground pointer-coarse:h-11", DIMMED_WHILE_BUSY)}
+            >
+              End session
+              <span className="sr-only"> {session.name}</span>
+            </Button>
+          ) : null}
         </div>
       ) : null}
     </li>
@@ -58,14 +94,54 @@ export function SessionsList({
   loading,
   error,
   onRetry,
-  ...actions
+  selectedIds,
+  onSelect,
+  onEnd,
 }: {
   sessions: readonly SessionListItem[];
   loading: boolean;
   error: string | null;
   onRetry: () => void;
-} & SessionActions) {
+  selectedIds: readonly string[];
+  onSelect: (sessionId: string) => void;
+  onEnd: (sessionId: string) => Promise<void>;
+}) {
   const id = useId();
+  const focusNext = useFocusNext();
+  const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const showId = (sessionId: string) => `${id}-show-${sessionId}`;
+  const endId = (sessionId: string) => `${id}-end-${sessionId}`;
+
+  function closeConfirm(...focusIds: string[]) {
+    focusNext(...focusIds);
+    setConfirmingId(null);
+  }
+
+  async function end(session: SessionListItem) {
+    setBusy(true);
+    try {
+      await onEnd(session.id);
+      toast.success(`${session.name} ended`);
+      closeConfirm(showId(session.id));
+    } catch (failure) {
+      toast.error(failure instanceof ApiError ? failure.message : "Could not end the session");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const actions: SessionActions = {
+    selectedIds,
+    onSelect,
+    confirmingId,
+    busy,
+    showId,
+    endId,
+    onAskEnd: setConfirmingId,
+    onKeep: (sessionId) => closeConfirm(endId(sessionId)),
+    onEnd: (session) => void end(session),
+  };
   const open = sessions.filter(({ endedAt }) => endedAt === null);
   const ended = sessions.filter(({ endedAt }) => endedAt !== null);
   return (
