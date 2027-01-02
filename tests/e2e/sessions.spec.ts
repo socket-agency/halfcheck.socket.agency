@@ -38,6 +38,9 @@ async function storeTask(title: string, sessionId?: string): Promise<{ id: strin
   return created;
 }
 
+const sessionsButton = (page: Page) => page.getByRole("button", { name: /^Sessions/ });
+const sessionsPanel = (page: Page) => page.getByRole("dialog", { name: "Sessions" });
+const sessionItem = (page: Page, name: string) => sessionsPanel(page).getByRole("listitem").filter({ hasText: name });
 const card = (page: Page, title: string) => page.getByRole("button", { name: new RegExp(`^${title}`) });
 
 test("a card names the session that works on its task, in every view, until the session ends", async ({ ownerPage }) => {
@@ -149,4 +152,28 @@ test("the activity log names the sessions when a task changes hands", async ({ o
   await endSession(first.id);
   await ownerPage.reload();
   await expect(dialog).toContainText(`changed the session from ${first.name} to ${second.name}`);
+});
+
+test("the board lists its sessions, and the open list follows", async ({ ownerPage }) => {
+  const session = await startSession({ claudeSessionId: crypto.randomUUID(), directory: "/repos/app" });
+  const task = await storeTask(`Listed ${stamp()}`, session.id);
+  await ownerPage.goto(BOARD);
+  await sessionsButton(ownerPage).click();
+  await expect(sessionsPanel(ownerPage)).toContainText("A session is one run of Claude Code");
+  await expect(sessionItem(ownerPage, session.name)).toContainText("Running");
+  await expect(sessionItem(ownerPage, session.name)).toContainText("1 task");
+  await expect(ownerPage.getByRole("button", { name: `Copy resume command of ${session.name}` })).toBeVisible();
+
+  const posted = await ownerPage.request.post(`/api/acme/${PROJECT_SLUG}/tasks/${task.id}/comments`, { data: { body: "Look again" } });
+  expect(posted.ok()).toBe(true);
+  await expect(sessionItem(ownerPage, session.name)).toContainText("1 comment waits");
+  await endSession(session.id);
+  await expect(sessionsPanel(ownerPage).getByRole("list", { name: "Ended sessions" })).toContainText(session.name);
+});
+
+test("a client has no list of sessions", async ({ clientPage }) => {
+  await startSession();
+  await clientPage.goto(BOARD);
+  await expect(clientPage.getByRole("radiogroup", { name: "View of the board" })).toBeVisible();
+  await expect(sessionsButton(clientPage)).toHaveCount(0);
 });

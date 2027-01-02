@@ -11,16 +11,17 @@ interface FollowedListOptions<T> {
   field: string;
   failureText: string;
   initial?: T[];
+  enabled?: boolean;
 }
 
-export function useFollowedList<T extends { id: string }>({ url, field, failureText, initial }: FollowedListOptions<T>) {
+export function useFollowedList<T extends { id: string }>({ url, field, failureText, initial, enabled = true }: FollowedListOptions<T>) {
   const [items, replaceItems] = useState<T[]>(initial ?? []);
   const [loading, setLoading] = useState(initial === undefined);
   const [error, setError] = useState<string | null>(null);
   const [guard] = useState(createAnswerGuard);
   const latest = useRef(items);
   const failuresInARow = useRef(0);
-  const loadsItself = initial === undefined;
+  const loadsItself = initial === undefined && enabled;
 
   useEffect(() => {
     latest.current = items;

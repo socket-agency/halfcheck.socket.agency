@@ -10,7 +10,7 @@ import { sessionStateLabels, type SessionEntry } from "@/lib/session-view";
 
 const COPIED_FOR_MS = 2000;
 
-function CopyResumeCommand({ command }: { command: string }) {
+export function CopyResumeCommand({ command, sessionName }: { command: string; sessionName?: string }) {
   const [copied, setCopied] = useState(false);
 
   async function copy() {
@@ -28,6 +28,7 @@ function CopyResumeCommand({ command }: { command: string }) {
     <Button type="button" variant="outline" size="sm" onClick={() => void copy()}>
       {copied ? <Check aria-hidden data-icon="inline-start" /> : <Copy aria-hidden data-icon="inline-start" />}
       Copy resume command
+      {sessionName ? <span className="sr-only"> of {sessionName}</span> : null}
     </Button>
   );
 }

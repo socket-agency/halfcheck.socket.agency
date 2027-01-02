@@ -45,6 +45,15 @@ export interface SessionListItem extends SessionEntry {
   waitingCount: number;
 }
 
+export function taskCountText(count: number): string {
+  return count === 1 ? "1 task" : `${count} tasks`;
+}
+
+export function waitingText(count: number): string | null {
+  if (count === 0) return null;
+  return count === 1 ? "1 comment waits" : `${count} comments wait`;
+}
+
 interface SessionReading {
   readSeq: number;
   since: Date | string | null;

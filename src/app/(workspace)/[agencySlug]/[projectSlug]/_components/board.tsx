@@ -21,6 +21,7 @@ import { TaskFilterBar } from "@/components/task-filter-bar";
 import { Button } from "@/components/ui/button";
 import { useLiveRefresh } from "@/hooks/use-live-refresh";
 import { useTasks } from "@/hooks/use-tasks";
+import { useSessions } from "@/hooks/use-sessions";
 import { useTasksChanged } from "@/hooks/use-tasks-changed";
 import { useUrlFilters } from "@/hooks/use-url-filters";
 import { taskPageUrl } from "@/lib/api-paths";
@@ -29,7 +30,7 @@ import { dragAnnouncements } from "@/lib/drag-announcements";
 import { featureIdOfNewTask, knownFeatureIds } from "@/lib/feature-view";
 import { computeMove, moveBack, moveToNextColumn, wayBack, type WayBack } from "@/lib/board-move";
 import { isBusyElsewhere, isNewTaskKey } from "@/lib/new-task-key";
-import { canCreateInColumn, canReorder } from "@/lib/permissions";
+import { canCreateInColumn, canReorder, seesSessions } from "@/lib/permissions";
 import { knownRepositoryIds, selectedRepository } from "@/lib/repository-view";
 import { reviewsVisibleTo } from "@/lib/reviews";
 import { statusLabels } from "@/lib/task-config";
@@ -46,6 +47,7 @@ import { BoardLanes, type BoardLanesProps } from "./board-lanes";
 import { Column, ColumnCards, ColumnHeader, type ColumnCardsProps, type ColumnHeaderProps } from "./column";
 import { FeatureLanes } from "./feature-lanes";
 import { useProject } from "./project-provider";
+import { SessionsMenu } from "./sessions-menu";
 import { TaskCard } from "./task-card";
 import { TaskComposer } from "./task-composer";
 import { NEW_TASK_BUTTON_ID, TaskDetailDialog } from "./task-detail-dialog";
@@ -73,7 +75,7 @@ function targetOf(over: DragEndEvent["over"]): { status: TaskStatus; overTaskId:
 }
 
 export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
-  const { scope, project, role, people, repositories, features } = useProject();
+  const { scope, project, role, people, repositories, features, sessions } = useProject();
   const { tasks, error, refresh, follow, holdTasks, createTask, moveTask, setTaskStatus, setHumanReview, currentTasks, replaceTask, removeTask } = useTasks(scope, initialTasks);
   const { filters: addressFilters, setFilters, pathname } = useUrlFilters();
   const filters = useMemo(
@@ -97,6 +99,9 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
   const [overStatus, setOverStatus] = useState<TaskStatus | null>(null);
   const draggable = canReorder(role);
   const { sorts, setSort } = useColumnSorts(project.id);
+  const [sessionsShown, setSessionsShown] = useState(false);
+  const sessionList = useSessions(scope, project.id, sessionsShown);
+  const offersSessions = seesSessions(role) && (sessions.length > 0 || sessionsShown);
   const views = availableViews(repositories.length > 0);
   const { view, setView, collapsedLanes, setLaneCollapsed } = useBoardView(project.id, views);
   const hydrated = useHydrated();
@@ -329,7 +334,18 @@ export function ProjectBoard({ initialTasks }: { initialTasks: Task[] }) {
             {filtered ? `${visibleTasks.length} of ${tasks.length}` : tasks.length} {tasks.length === 1 ? "task" : "tasks"}
           </span>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {offersSessions ? (
+            <SessionsMenu
+              openCount={sessions.length}
+              shown={sessionsShown}
+              onShownChange={setSessionsShown}
+              sessions={sessionList.sessions}
+              loading={sessionList.loading}
+              error={sessionList.error}
+              onRetry={() => void sessionList.refresh()}
+            />
+          ) : null}
           <ViewSwitch view={view} available={views} onChange={setView} className={untilHydrated} />
           <Button id={NEW_TASK_BUTTON_ID} variant="outline" aria-keyshortcuts="N" onClick={() => setComposing(true)}>
             <Plus aria-hidden data-icon="inline-start" />
