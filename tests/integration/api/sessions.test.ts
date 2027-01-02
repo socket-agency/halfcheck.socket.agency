@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { GET as listRoute } from "@/app/api/[agencySlug]/[projectSlug]/sessions/route";
+import { PATCH as patchRoute } from "@/app/api/[agencySlug]/[projectSlug]/sessions/[sessionId]/route";
 import { addComment } from "@/lib/data/comments";
 import { markRead, unreadMessages } from "@/lib/data/sessions";
 import { addProjectMember, createProject, createRepository, createSession, createTask, createUser, createWorkspace } from "../../helpers/factories";
@@ -16,6 +17,9 @@ const params = (ws: Workspace) => ({ agencySlug: ws.agency.slug, projectSlug: ws
 const list = async (ws: Workspace, user: Person) =>
   listRoute(jsonRequest("/x", { cookie: await cookieFor(user) }), { params: Promise.resolve(params(ws)) });
 const sessionsFor = async (ws: Workspace, user: Person) => (await (await list(ws, user)).json()).sessions;
+
+const patch = async (ws: Workspace, user: Person, sessionId: string, body: unknown = { ended: true }) =>
+  patchRoute(jsonRequest("/x", { method: "PATCH", cookie: await cookieFor(user), body }), { params: Promise.resolve({ ...params(ws), sessionId }) });
 
 describe("GET /api/[agencySlug]/[projectSlug]/sessions", () => {
   it("lists what a person needs to follow and to resume each session, and not where it runs", async () => {
@@ -91,5 +95,46 @@ describe("GET /api/[agencySlug]/[projectSlug]/sessions", () => {
     expect([forClient.status, forStranger.status]).toEqual([404, 404]);
     expect(await forClient.json()).toEqual(await forStranger.json());
     expect((await listRoute(jsonRequest("/x"), { params: Promise.resolve(params(ws)) })).status).toBe(401);
+  });
+});
+
+describe("PATCH /api/[agencySlug]/[projectSlug]/sessions/[sessionId]", () => {
+  it("ends a session for an owner, a manager, a member, and the contributor who started it", async () => {
+    const ws = await createWorkspace();
+    const [manager, contributor] = [await createUser(), await createUser()];
+    await addProjectMember(ws.project.id, manager.id, "manager");
+    await addProjectMember(ws.project.id, contributor.id, "contributor");
+    for (const [user, starter] of [[ws.owner, ws.member], [manager, ws.owner], [ws.member, ws.owner], [contributor, contributor]]) {
+      const session = await createSession(ws.project.id, starter.id, { name: "Search" });
+      const response = await patch(ws, user, session.id);
+      expect(response.status).toBe(200);
+      expect((await response.json()).session).toMatchObject({ id: session.id, name: "Search", state: "ended", endedAt: expect.any(String) });
+      expect((await sessionsFor(ws, ws.owner)).find(({ id }: { id: string }) => id === session.id).state).toBe("ended");
+    }
+  });
+
+  it("refuses a contributor who did not start the session", async () => {
+    const ws = await createWorkspace();
+    const contributor = await createUser();
+    await addProjectMember(ws.project.id, contributor.id, "contributor");
+    const session = await createSession(ws.project.id, ws.owner.id);
+    expect((await patch(ws, contributor, session.id)).status).toBe(403);
+    expect(await sessionsFor(ws, ws.owner)).toEqual([expect.objectContaining({ id: session.id, endedAt: null })]);
+  });
+
+  it("does not find a session for a client or a stranger, nor a session of another project", async () => {
+    const ws = await createWorkspace();
+    const session = await createSession(ws.project.id, ws.owner.id);
+    const foreign = await createSession((await createProject(ws.agency.id)).id, ws.owner.id);
+    for (const user of [ws.client, ws.outsider]) expect((await patch(ws, user, session.id)).status).toBe(404);
+    expect((await patch(ws, ws.owner, foreign.id)).status).toBe(404);
+    expect(await sessionsFor(ws, ws.owner)).toEqual([expect.objectContaining({ id: session.id, endedAt: null })]);
+  });
+
+  it("can only end a session, and rejects a malformed id", async () => {
+    const ws = await createWorkspace();
+    const session = await createSession(ws.project.id, ws.owner.id);
+    for (const body of [{ ended: false }, {}, { name: "Renamed" }, "{"]) expect((await patch(ws, ws.owner, session.id, body)).status).toBe(400);
+    expect((await patch(ws, ws.owner, "nope")).status).toBe(400);
   });
 });

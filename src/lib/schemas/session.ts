@@ -48,3 +48,5 @@ export const markSessionReadSchema = z.object({
   sessionId: z.string().uuid().describe("The session id from get_session_messages, start_session or list_sessions"),
   throughSeq: z.number().int().min(0).describe("The throughSeq from get_session_messages: every comment up to it counts as read"),
 });
+
+export const endSessionSchema = z.object({ ended: z.literal(true) });
