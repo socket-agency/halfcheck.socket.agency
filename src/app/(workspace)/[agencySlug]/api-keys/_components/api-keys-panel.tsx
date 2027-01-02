@@ -66,10 +66,12 @@ export function ApiKeysPanel({
   agencySlug,
   initialKeys,
   mcpUrl,
+  showsSessions,
 }: {
   agencySlug: string;
   initialKeys: PublicApiKey[];
   mcpUrl: string;
+  showsSessions: boolean;
 }) {
   const id = useId();
   const newKeyButtonId = `${id}-new`;
@@ -180,6 +182,20 @@ export function ApiKeysPanel({
 }`}
         </pre>
       </section>
+
+      {showsSessions ? (
+        <section className="space-y-3 rounded-xl border border-border bg-card p-5">
+          <h2 className="text-sm font-medium">Comments in a Claude Code session</h2>
+          <p className="text-sm text-muted-foreground">
+            A Claude Code session can record itself on the board and get the comments that your team writes on its tasks.
+            This needs two small programs on your computer. The file{" "}
+            <code translate="no" className="font-mono text-xs break-words">
+              agent/claude-code/README.md
+            </code>{" "}
+            in the Halfcheck repository says how to install them.
+          </p>
+        </section>
+      ) : null}
     </div>
   );
 }
