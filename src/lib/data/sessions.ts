@@ -7,7 +7,7 @@ import type { SessionListItem } from "@/lib/session-view";
 import { announceProject } from "./announce";
 import { DataError } from "./errors";
 import { assertProjectRepository } from "./repositories";
-import { definedEntries } from "./shared";
+import { definedEntries, liveUser } from "./shared";
 
 const openFirst = [sql`${agentSessions.endedAt} desc nulls first`, desc(agentSessions.lastSeenAt), desc(agentSessions.id)];
 
@@ -75,13 +75,15 @@ export async function endSession(
   return ended;
 }
 
+const startedByLiveUser = and(eq(agentSessions.startedBy, users.id), liveUser);
+
 export type ListedSession = AgentSession & { starterName: string };
 
 export async function listSessions(projectId: string): Promise<ListedSession[]> {
   return db
     .select({ ...getTableColumns(agentSessions), starterName: users.name })
     .from(agentSessions)
-    .innerJoin(users, eq(agentSessions.startedBy, users.id))
+    .innerJoin(users, startedByLiveUser)
     .where(eq(agentSessions.projectId, projectId))
     .orderBy(...openFirst);
 }
@@ -89,8 +91,9 @@ export async function listSessions(projectId: string): Promise<ListedSession[]> 
 export async function listOpenSessionsOfProjects(projectIds: string[]): Promise<AgentSession[]> {
   if (projectIds.length === 0) return [];
   return db
-    .select()
+    .select(getTableColumns(agentSessions))
     .from(agentSessions)
+    .innerJoin(users, startedByLiveUser)
     .where(and(inArray(agentSessions.projectId, projectIds), isNull(agentSessions.endedAt)))
     .orderBy(...openFirst);
 }
@@ -139,6 +142,7 @@ const waitingComments = () =>
       taskId: comments.taskId,
       taskTitle: tasks.title,
       authorId: comments.authorId,
+      authorName: users.name,
       agencyRole: agencyMembers.role,
       projectRole: sql<ProjectRole | null>`${projectMembers.role}`.as("project_role"),
       body: comments.body,
@@ -148,6 +152,7 @@ const waitingComments = () =>
     .innerJoin(tasks, eq(comments.taskId, tasks.id))
     .innerJoin(agentSessions, eq(tasks.sessionId, agentSessions.id))
     .innerJoin(projects, eq(tasks.projectId, projects.id))
+    .innerJoin(users, and(eq(comments.authorId, users.id), liveUser))
     .leftJoin(agencyMembers, and(eq(agencyMembers.agencyId, projects.agencyId), eq(agencyMembers.userId, comments.authorId)))
     .leftJoin(projectMembers, and(eq(projectMembers.projectId, tasks.projectId), eq(projectMembers.userId, comments.authorId)))
     .where(and(notDeleted, eq(comments.createdVia, "person"), gt(comments.seq, agentSessions.readSeq), gte(comments.createdAt, tasks.sessionSince), wroteForTheTeam))
@@ -173,14 +178,13 @@ export async function unreadMessages(projectId: string, sessionId: string, start
       taskId: waiting.taskId,
       taskTitle: waiting.taskTitle,
       authorId: waiting.authorId,
-      authorName: users.name,
+      authorName: waiting.authorName,
       agencyRole: waiting.agencyRole,
       projectRole: waiting.projectRole,
       body: waiting.body,
       createdAt: waiting.createdAt,
     })
     .from(waiting)
-    .innerJoin(users, eq(waiting.authorId, users.id))
     .where(eq(waiting.sessionId, sessionId))
     .orderBy(asc(waiting.seq));
   return rows.map(({ agencyRole, projectRole, ...message }) => ({ ...message, authorRole: effectiveRole({ agencyRole, projectRole }) }));
@@ -216,7 +220,7 @@ export async function listSessionsWithCounts(projectId: string): Promise<Session
       waitingCount: sql<number>`coalesce(${waitingCounts.total}, 0)`.mapWith(Number),
     })
     .from(agentSessions)
-    .innerJoin(users, eq(agentSessions.startedBy, users.id))
+    .innerJoin(users, startedByLiveUser)
     .leftJoin(taskCounts, eq(taskCounts.sessionId, agentSessions.id))
     .leftJoin(waitingCounts, eq(waitingCounts.sessionId, agentSessions.id))
     .where(and(eq(agentSessions.projectId, projectId), or(isNull(agentSessions.endedAt), inArray(agentSessions.id, endedLast))))

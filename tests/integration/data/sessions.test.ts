@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
-import { agentSessions, comments, tasks } from "@/db/schema";
+import { agentSessions, comments, tasks, users } from "@/db/schema";
 import { addComment } from "@/lib/data/comments";
 import { deleteProject } from "@/lib/data/projects";
 import { deleteRepository } from "@/lib/data/repositories";
-import { assertProjectSession, endSession, findSessionByClaudeId, listSessions, markRead, startSession, touchSession, unreadMessages } from "@/lib/data/sessions";
+import { assertProjectSession, endSession, findSessionByClaudeId, listOpenSessionsOfProjects, listSessions, listSessionsWithCounts, markRead, startSession, touchSession, unreadMessages } from "@/lib/data/sessions";
 import { updateTask } from "@/lib/data/tasks";
 import { addProjectMember, createProject, createRepository, createSession, createTask, createUser, createWorkspace } from "../../helpers/factories";
 
@@ -132,6 +132,18 @@ describe("listSessions", () => {
   });
 });
 
+describe("the sessions of a deleted account", () => {
+  it("are in no list of sessions", async () => {
+    const { project, owner, member } = await createWorkspace();
+    const kept = await createSession(project.id, owner.id);
+    await createSession(project.id, member.id);
+    await db.update(users).set({ isDeleted: true }).where(eq(users.id, member.id));
+    for (const listed of [await listSessions(project.id), await listSessionsWithCounts(project.id), await listOpenSessionsOfProjects([project.id])]) {
+      expect(listed.map(({ id }) => id)).toEqual([kept.id]);
+    }
+  });
+});
+
 describe("touchSession", () => {
   it("records a sign of life, and nothing else", async () => {
     const { project, owner } = await createWorkspace();
@@ -209,6 +221,15 @@ describe("the comments that wait for a session", () => {
     expect((await stored(session.id)).readSeq).toBe(0);
     await addComment(task.id, ws.owner.id, "From the team", "person");
     expect(await waiting()).toEqual(["From the team"]);
+  });
+
+  it("leave out the comments of a deleted account, also when they are counted", async () => {
+    const { ws, task, waiting } = await sessionWithTask();
+    await addComment(task.id, ws.member.id, "From a deleted account", "person");
+    await addComment(task.id, ws.owner.id, "From the owner", "person");
+    await db.update(users).set({ isDeleted: true }).where(eq(users.id, ws.member.id));
+    expect(await waiting()).toEqual(["From the owner"]);
+    expect((await listSessionsWithCounts(ws.project.id)).map(({ waitingCount }) => waitingCount)).toEqual([1]);
   });
 
   it("leave out an agent's comments, comments of unknown origin, and comments on deleted and on other tasks", async () => {

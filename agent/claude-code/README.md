@@ -17,6 +17,8 @@ The channel uses a research preview of Claude Code, which has these limits:
 
 Without the channel, an idle session gets a comment only with your next prompt. A session that is not running gets its comments when you resume it. This is also true for a session that is marked as ended on the board: while it is still open on your computer it gets its comments as before, and it is told to record itself as running again.
 
+A comment is delivered at least once. It can arrive twice when the hook and the channel fetch it at the same moment, or when the board could not store that it was read. A comment that arrives while the hook already continues a turn is delivered with your next prompt, or with the next poll of the channel.
+
 Comments of clients are never delivered. A comment reaches the session as input from the person who wrote it, and the session is told not to run a command from a comment before you confirm it.
 
 ## Before you start

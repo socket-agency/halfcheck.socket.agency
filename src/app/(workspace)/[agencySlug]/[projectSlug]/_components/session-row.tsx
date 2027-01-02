@@ -25,7 +25,7 @@ export function CopyResumeCommand({ command, sessionName }: { command: string; s
   }
 
   return (
-    <Button type="button" variant="outline" size="sm" onClick={() => void copy()}>
+    <Button type="button" variant="outline" size="sm" onClick={() => void copy()} className="pointer-coarse:h-11">
       {copied ? <Check aria-hidden data-icon="inline-start" /> : <Copy aria-hidden data-icon="inline-start" />}
       Copy resume command
       {sessionName ? <span className="sr-only"> of {sessionName}</span> : null}
