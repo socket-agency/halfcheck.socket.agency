@@ -33,6 +33,7 @@ import { MemberPicker } from "./member-picker";
 import { useProject } from "./project-provider";
 import { RepositoryPicker } from "./repository-picker";
 import { ReviewChecks } from "./review-marks";
+import { SessionRow } from "./session-row";
 import { TaskActivity } from "./task-activity";
 import { TaskAttachments } from "./task-attachments";
 
@@ -65,7 +66,7 @@ export function TaskDetailDialog({
   onDeleted: (taskId: string) => void;
 }) {
   const user = useCurrentUser();
-  const { scope, project, role, repositories, features } = useProject();
+  const { scope, project, role, repositories, features, sessions } = useProject();
   const { task, error, follow: followTask, update, remove } = useTask(scope, taskId, initialTask, onChanged);
   const history = useTaskHistory(scope, taskId);
   useLiveRefresh(
@@ -100,6 +101,7 @@ export function TaskDetailDialog({
 
   const canEdit = task ? canEditTask(role, user.id, task) : false;
   const canMove = canChangeStatus(role);
+  const session = task?.sessionId ? sessions.find((candidate) => candidate.id === task.sessionId) : undefined;
   const next = task && canMove ? nextStatus(task.status) : null;
 
   async function send(updates: UpdateTaskInput) {
@@ -381,6 +383,8 @@ export function TaskDetailDialog({
                   />
                 </Field>
               ) : null}
+
+              {session ? <SessionRow session={session} /> : null}
 
               <div className="flex flex-col gap-1">
                 <span className="flex items-center gap-1 text-[11px] font-medium text-muted-foreground">

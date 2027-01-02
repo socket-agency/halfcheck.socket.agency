@@ -67,3 +67,34 @@ test("a client sees the card without its session", async ({ clientPage }) => {
   await expect(card(clientPage, title)).toBeVisible();
   await expect(card(clientPage, title)).not.toContainText(session.name);
 });
+
+test("the open task names its session, says its state and copies the command that resumes it", async ({ ownerPage }) => {
+  const claudeSessionId = crypto.randomUUID();
+  const session = await startSession({ claudeSessionId, directory: "/repos/my app" });
+  const task = await storeTask(`Resumable ${stamp()}`, session.id);
+  await ownerPage.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await ownerPage.goto(`${BOARD}/tasks/${task.id}`);
+
+  const dialog = ownerPage.getByRole("dialog");
+  await expect(dialog).toContainText(session.name);
+  await expect(dialog.getByText("Running", { exact: true })).toBeVisible();
+  await dialog.getByRole("button", { name: "Copy resume command" }).click();
+  await expect(ownerPage.getByText("Copied", { exact: true })).toBeVisible();
+  expect(await ownerPage.evaluate(() => navigator.clipboard.readText())).toBe(`cd '/repos/my app' && claude --resume ${claudeSessionId}`);
+
+  await endSession(session.id);
+  await expect(dialog.getByText("Ended", { exact: true })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Copy resume command" })).toBeVisible();
+});
+
+test("the open task has no session row for a task without a session, and none for a client", async ({ ownerPage, clientPage }) => {
+  const session = await startSession({ claudeSessionId: crypto.randomUUID() });
+  const inSession = await storeTask(`Hidden session ${stamp()}`, session.id);
+  const loose = await storeTask(`Loose ${stamp()}`);
+  for (const [page, task] of [[ownerPage, loose], [clientPage, inSession]] as const) {
+    await page.goto(`${BOARD}/tasks/${task.id}`);
+    await expect(page.getByRole("dialog").getByRole("heading", { name: "Activity" })).toBeVisible();
+    await expect(page.getByRole("dialog").getByText("Session", { exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Copy resume command" })).toHaveCount(0);
+  }
+});
