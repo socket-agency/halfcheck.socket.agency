@@ -194,6 +194,23 @@ describe("the comments that wait for a session", () => {
     expect(await waiting()).toEqual(["Three"]);
   });
 
+  it("are only the comments written after the session started", async () => {
+    const ws = await createWorkspace();
+    const task = await createTask(ws.project.id);
+    const comment = (body: string) => addComment(task.id, ws.owner.id, body, "person");
+    await comment("Before the session");
+    const session = await startSession(ws.project.id, ws.owner.id, { name: "Search", claudeSessionId: CLAUDE_SESSION_ID });
+    await db.update(tasks).set({ sessionId: session.id }).where(eq(tasks.id, task.id));
+    const waiting = async () => (await unreadMessages(ws.project.id, session.id)).map((message) => message.body);
+    expect(await waiting()).toEqual([]);
+    await comment("For the session");
+    expect(await waiting()).toEqual(["For the session"]);
+    await endSession(ws.project.id, session.id);
+    await comment("While it was closed");
+    await startSession(ws.project.id, ws.owner.id, { name: "Search", claudeSessionId: CLAUDE_SESSION_ID });
+    expect(await waiting()).toEqual(["For the session", "While it was closed"]);
+  });
+
   it("never become unread again", async () => {
     const { ws, session } = await sessionWithTask({ readSeq: 50 });
     await markRead(ws.project.id, session.id, 20);

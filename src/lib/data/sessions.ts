@@ -12,6 +12,8 @@ const notFound = () => new DataError("not_found", "Session not found");
 const inProject = (projectId: string, sessionId: string) =>
   and(eq(agentSessions.projectId, projectId), eq(agentSessions.id, sessionId));
 
+const highestCommentSeq = sql<number>`(select coalesce(max(${comments.seq}), 0) from ${comments})`;
+
 const notYoursToEnd = () =>
   new DataError("forbidden", "Only the person who started this session, or an owner, manager or member, can end it");
 
@@ -30,7 +32,7 @@ export async function startSession(
     await assertProjectRepository(projectId, repositoryId, tx);
     const [session] = await tx
       .insert(agentSessions)
-      .values({ projectId, startedBy: userId, name, claudeSessionId, directory, host, repositoryId })
+      .values({ projectId, startedBy: userId, name, claudeSessionId, directory, host, repositoryId, readSeq: highestCommentSeq })
       .onConflictDoUpdate({
         target: agentSessions.claudeSessionId,
         targetWhere: sql`${agentSessions.claudeSessionId} is not null`,
