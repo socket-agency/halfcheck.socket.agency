@@ -1,7 +1,8 @@
 import { hostname } from "node:os";
 import { text } from "node:stream/consumers";
 import { z } from "zod";
-import { createHalfcheckClient, readConfig, type BoardConfig, type HalfcheckClient, type WaitingMessages } from "./halfcheck-client";
+import { readConfig, type BoardConfig, type ProgramStart } from "./config";
+import { createHalfcheckClient, type HalfcheckClient, type WaitingMessages } from "./halfcheck-client";
 import { hookOutput, lastShownSeq } from "./messages";
 
 const TIMEOUT_MS = 3000;
@@ -14,9 +15,8 @@ const hookInputSchema = z.object({
   stop_hook_active: z.boolean().optional(),
 });
 
-interface HookParts {
+interface HookParts extends ProgramStart {
   readInput: () => Promise<string>;
-  env: Record<string, string | undefined>;
   host: string;
   connect: (config: BoardConfig) => HalfcheckClient;
   write: (output: string) => Promise<void>;
@@ -24,9 +24,9 @@ interface HookParts {
 
 const NOTHING_WAITS: WaitingMessages = { session: null, messages: [] };
 
-function connectWhenConfigured({ env, connect }: HookParts): HalfcheckClient | null {
+function connectWhenConfigured({ connect, ...start }: HookParts): HalfcheckClient | null {
   try {
-    const config = readConfig(env);
+    const config = readConfig(start);
     return config && connect(config);
   } catch {
     return null;
@@ -63,6 +63,8 @@ if (import.meta.main) {
   await runHook({
     readInput: () => text(process.stdin),
     env: process.env,
+    args: process.argv.slice(2),
+    directory: process.cwd(),
     host: hostname(),
     connect: (config) => createHalfcheckClient({ ...config, timeoutMs: TIMEOUT_MS }),
     write: writeToStdout,

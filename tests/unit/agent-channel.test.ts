@@ -1,5 +1,8 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { createChannelServer, pollMessages, readChannelSetup } from "../../agent/claude-code/channel";
 import { BoardRefusal, type HalfcheckClient } from "../../agent/claude-code/halfcheck-client";
@@ -114,18 +117,19 @@ describe("pollMessages", () => {
 });
 
 describe("readChannelSetup", () => {
-  const connect = () => fakeClient();
+  const directory = mkdtempSync(path.join(tmpdir(), "halfcheck-channel-"));
+  const setupOf = (env: Record<string, string>, args: string[] = []) => readChannelSetup({ env, args, directory }, () => fakeClient());
 
   it("connects when the channel was switched on and a key is set", () => {
-    expect(readChannelSetup({ HALFCHECK_CHANNEL: "on", HALFCHECK_API_KEY: "sk_live_test" }, connect)).toHaveProperty("client");
+    expect(setupOf({ HALFCHECK_CHANNEL: "on", HALFCHECK_API_KEY: "sk_live_test" })).toHaveProperty("client");
   });
 
   it("says what is missing instead of losing comments", () => {
-    const problem = (env: Record<string, string>) => JSON.stringify(readChannelSetup(env, connect));
+    const problem = (env: Record<string, string>, args?: string[]) => JSON.stringify(setupOf(env, args));
     expect(problem({ HALFCHECK_API_KEY: "sk_live_test" })).toMatch(/HALFCHECK_CHANNEL.*hook/);
     expect(problem({ HALFCHECK_CHANNEL: "on" })).toContain("HALFCHECK_API_KEY");
     expect(problem({ HALFCHECK_CHANNEL: "on", HALFCHECK_API_KEY: "${HALFCHECK_API_KEY}" })).toContain("HALFCHECK_API_KEY");
-    expect(problem({ HALFCHECK_CHANNEL: "on", HALFCHECK_API_KEY: "sk_live_test", HALFCHECK_URL: "http://board.example" })).toContain("HALFCHECK_URL");
+    expect(problem({ HALFCHECK_CHANNEL: "on", HALFCHECK_API_KEY: "sk_live_test" }, ["--url", "http://board.example"])).toContain("--url");
   });
 });
 

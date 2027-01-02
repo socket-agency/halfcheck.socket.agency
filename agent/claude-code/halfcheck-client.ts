@@ -1,26 +1,8 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { z } from "zod";
+import type { BoardConfig } from "./config";
 import type { BoardMessage, BoardSession } from "./messages";
-
-const DEFAULT_URL = "https://halfcheck.socket.agency";
-const LOCAL_HOSTS = ["localhost", "127.0.0.1", "[::1]"];
-
-export interface BoardConfig {
-  endpoint: URL;
-  apiKey: string;
-}
-
-export function readConfig(env: Record<string, string | undefined>): BoardConfig | null {
-  const apiKey = env.HALFCHECK_API_KEY?.trim();
-  if (!apiKey) return null;
-  const address = env.HALFCHECK_URL?.trim() || DEFAULT_URL;
-  if (!URL.canParse(address)) throw new Error("HALFCHECK_URL is not a valid address");
-  const { protocol, hostname, origin } = new URL(address);
-  const isLocal = protocol === "http:" && LOCAL_HOSTS.includes(hostname);
-  if (protocol !== "https:" && !isLocal) throw new Error("HALFCHECK_URL has to start with https:// unless it names this computer");
-  return { endpoint: new URL("/api/mcp", origin), apiKey };
-}
 
 export class BoardRefusal extends Error {}
 

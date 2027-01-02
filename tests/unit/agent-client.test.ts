@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { BoardRefusal, createHalfcheckClient, readConfig } from "../../agent/claude-code/halfcheck-client";
+import { BoardRefusal, createHalfcheckClient } from "../../agent/claude-code/halfcheck-client";
 import { BOARD_SESSION_ID, boardMessage, CLAUDE_SESSION_ID, waitingOnBoard } from "../helpers/board-messages";
 
 const KEY = "sk_live_do_not_show";
@@ -38,23 +38,6 @@ const messageOf = (work: Promise<unknown>) =>
     () => "no error",
     (error: unknown) => `${String(error)} ${JSON.stringify(error)} ${String((error as Error).stack)} ${String((error as Error).cause)}`,
   );
-
-describe("readConfig", () => {
-  it("needs a key and defaults to the hosted board", () => {
-    expect(readConfig({})).toBeNull();
-    expect(readConfig({ HALFCHECK_API_KEY: "  " })).toBeNull();
-    expect(readConfig({ HALFCHECK_API_KEY: KEY })).toEqual({ endpoint: new URL("https://halfcheck.socket.agency/api/mcp"), apiKey: KEY });
-  });
-
-  it("accepts plain http only for this computer", () => {
-    for (const url of ["http://localhost:3000", "http://127.0.0.1:3000/", "http://[::1]:3000", "https://board.example"]) {
-      expect(readConfig({ HALFCHECK_API_KEY: KEY, HALFCHECK_URL: url })?.endpoint.pathname).toBe("/api/mcp");
-    }
-    for (const url of ["http://board.example", "http://localhost.evil.example", "ftp://localhost", "not a url"]) {
-      expect(() => readConfig({ HALFCHECK_API_KEY: KEY, HALFCHECK_URL: url })).toThrow(/HALFCHECK_URL/);
-    }
-  });
-});
 
 describe("createHalfcheckClient", () => {
   it("peeks at the waiting comments without marking them as read", async () => {

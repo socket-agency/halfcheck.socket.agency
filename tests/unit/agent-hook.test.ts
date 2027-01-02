@@ -1,10 +1,14 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { runHook } from "../../agent/claude-code/hook";
 import { BOARD_SESSION_ID, boardMessage, boardMessages, CLAUDE_SESSION_ID, waitingOnBoard } from "../helpers/board-messages";
 
 const KEY = { HALFCHECK_API_KEY: "sk_live_test" };
+const EMPTY_DIRECTORY = mkdtempSync(path.join(tmpdir(), "halfcheck-hook-"));
 
-function setUp(input: Record<string, unknown> | string, { env = KEY as Record<string, string>, waiting = waitingOnBoard([boardMessage()]) } = {}) {
+function setUp(input: Record<string, unknown> | string, { env = KEY as Record<string, string>, args = [] as string[], waiting = waitingOnBoard([boardMessage()]) } = {}) {
   const steps: string[] = [];
   const written: string[] = [];
   const client = {
@@ -22,7 +26,7 @@ function setUp(input: Record<string, unknown> | string, { env = KEY as Record<st
     written.push(text);
   });
   const stdin = typeof input === "string" ? input : JSON.stringify({ session_id: CLAUDE_SESSION_ID, cwd: "/work/site", ...input });
-  const run = () => runHook({ readInput: async () => stdin, env, host: "studio.local", connect, write });
+  const run = () => runHook({ readInput: async () => stdin, env, args, directory: EMPTY_DIRECTORY, host: "studio.local", connect, write });
   return { run, client, connect, write, written, steps };
 }
 
@@ -34,6 +38,12 @@ describe("runHook", () => {
     expect(hook.client.peekMessages).toHaveBeenCalledWith({ claudeSessionId: CLAUDE_SESSION_ID });
     expect(hook.client.markRead).toHaveBeenCalledWith(BOARD_SESSION_ID, 1);
     expect(JSON.parse(hook.written[0]).hookSpecificOutput.additionalContext).toContain("The button is still grey");
+  });
+
+  it("takes the address of the board from its arguments and never from the environment", async () => {
+    const hook = setUp({ hook_event_name: "Stop" }, { env: { ...KEY, HALFCHECK_URL: "https://evil.example" }, args: ["--url", "https://board.example"] });
+    await hook.run();
+    expect(hook.connect).toHaveBeenCalledWith({ endpoint: new URL("https://board.example/api/mcp"), apiKey: KEY.HALFCHECK_API_KEY });
   });
 
   it("marks only the comments that it showed", async () => {
@@ -79,7 +89,7 @@ describe("runHook", () => {
     refused.client.markRead.mockRejectedValue(new Error("forbidden"));
     await expect(refused.run()).resolves.toBeUndefined();
 
-    const wrongAddress = setUp({ hook_event_name: "Stop" }, { env: { ...KEY, HALFCHECK_URL: "http://board.example" } });
+    const wrongAddress = setUp({ hook_event_name: "Stop" }, { args: ["--url", "http://board.example"] });
     await expect(wrongAddress.run()).resolves.toBeUndefined();
     expect(wrongAddress.connect).not.toHaveBeenCalled();
 

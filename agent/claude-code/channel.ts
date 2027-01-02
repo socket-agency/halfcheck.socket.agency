@@ -2,7 +2,8 @@ import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
-import { BoardRefusal, createHalfcheckClient, readConfig, type BoardConfig, type HalfcheckClient } from "./halfcheck-client";
+import { readConfig, type BoardConfig, type ProgramStart } from "./config";
+import { BoardRefusal, createHalfcheckClient, type HalfcheckClient } from "./halfcheck-client";
 import { formatMessages, lastShownSeq } from "./messages";
 
 const TIMEOUT_MS = 10_000;
@@ -79,7 +80,8 @@ export function pollMessages({ client, sessionId, projectSlug, schedule, send }:
 
 export type ChannelSetup = { client: HalfcheckClient } | { problem: string };
 
-export function readChannelSetup(env: Record<string, string | undefined>, connect: (config: BoardConfig) => HalfcheckClient): ChannelSetup {
+export function readChannelSetup(start: ProgramStart, connect: (config: BoardConfig) => HalfcheckClient): ChannelSetup {
+  const { env } = start;
   if (env.HALFCHECK_CHANNEL !== "on") {
     return {
       problem:
@@ -88,7 +90,7 @@ export function readChannelSetup(env: Record<string, string | undefined>, connec
   }
   const isUnexpanded = env.HALFCHECK_API_KEY?.startsWith("${");
   try {
-    const config = isUnexpanded ? null : readConfig(env);
+    const config = isUnexpanded ? null : readConfig(start);
     return config ? { client: connect(config) } : { problem: "HALFCHECK_API_KEY is not set in the environment of Claude Code" };
   } catch (error) {
     return { problem: error instanceof Error ? error.message : "The address of the board could not be read" };
@@ -141,7 +143,8 @@ const scheduleWithTimeout: Schedule = (work, delayMs) => {
 };
 
 if (import.meta.main) {
-  const setup = readChannelSetup(process.env, (config) => createHalfcheckClient({ ...config, timeoutMs: TIMEOUT_MS }));
+  const start = { env: process.env, args: process.argv.slice(2), directory: process.cwd() };
+  const setup = readChannelSetup(start, (config) => createHalfcheckClient({ ...config, timeoutMs: TIMEOUT_MS }));
   process.stdin.once("close", () => process.exit(0));
   process.stdin.once("end", () => process.exit(0));
   await createChannelServer({ setup, schedule: scheduleWithTimeout }).connect(new StdioServerTransport());
