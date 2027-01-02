@@ -6,7 +6,7 @@ import { addComment } from "@/lib/data/comments";
 import { deleteProject } from "@/lib/data/projects";
 import { deleteRepository } from "@/lib/data/repositories";
 import { assertProjectSession, endSession, findSessionByClaudeId, listSessions, markRead, startSession, touchSession, unreadMessages } from "@/lib/data/sessions";
-import { createProject, createRepository, createSession, createTask, createWorkspace } from "../../helpers/factories";
+import { addProjectMember, createProject, createRepository, createSession, createTask, createUser, createWorkspace } from "../../helpers/factories";
 
 const UNKNOWN_ID = "00000000-0000-4000-a000-000000000000";
 const CLAUDE_SESSION_ID = "5f0c2a52-0d6e-4b57-9a55-6f6f4e1f2b11";
@@ -162,13 +162,40 @@ describe("the comments that wait for a session", () => {
     const { ws, session, task } = await sessionWithTask();
     const second = await createTask(ws.project.id, { title: "Index", sessionId: session.id });
     const first = await addComment(task.id, ws.owner.id, "Too slow", "person");
-    await addComment(second.id, ws.client.id, "Add dates", "person");
+    await addComment(second.id, ws.member.id, "Add dates", "person");
     const messages = await unreadMessages(ws.project.id, session.id);
     expect(messages).toEqual([
-      { seq: expect.any(Number), taskId: task.id, taskTitle: "Search", authorName: "Owner", body: "Too slow", createdAt: first.createdAt },
-      expect.objectContaining({ taskId: second.id, taskTitle: "Index", authorName: "Client", body: "Add dates" }),
+      { seq: expect.any(Number), taskId: task.id, taskTitle: "Search", authorId: ws.owner.id, authorName: "Owner", authorRole: "owner", body: "Too slow", createdAt: first.createdAt },
+      expect.objectContaining({ taskId: second.id, taskTitle: "Index", authorId: ws.member.id, authorName: "Member", authorRole: "member", body: "Add dates" }),
     ]);
     expect(messages[1].seq).toBeGreaterThan(messages[0].seq);
+  });
+
+  it("say the role of each author on the project", async () => {
+    const { ws, session, task } = await sessionWithTask();
+    const [manager, contributor] = [await createUser(), await createUser()];
+    await addProjectMember(ws.project.id, manager.id, "manager");
+    await addProjectMember(ws.project.id, contributor.id, "contributor");
+    for (const author of [ws.owner, manager, ws.member, contributor]) await addComment(task.id, author.id, "Hi", "person");
+    const messages = await unreadMessages(ws.project.id, session.id);
+    expect(messages.map(({ authorId, authorRole }) => [authorId, authorRole])).toEqual([
+      [ws.owner.id, "owner"],
+      [manager.id, "manager"],
+      [ws.member.id, "member"],
+      [contributor.id, "contributor"],
+    ]);
+  });
+
+  it("leave out the comments of a client, and of a person who is not on the project any more", async () => {
+    const { ws, session, task, waiting } = await sessionWithTask();
+    const elsewhere = await createProject(ws.agency.id);
+    await addProjectMember(elsewhere.id, ws.client.id, "manager");
+    await addComment(task.id, ws.client.id, "From the client", "person");
+    await addComment(task.id, ws.outsider.id, "From a former member", "person");
+    expect(await waiting()).toEqual([]);
+    expect((await stored(session.id)).readSeq).toBe(0);
+    await addComment(task.id, ws.owner.id, "From the team", "person");
+    expect(await waiting()).toEqual(["From the team"]);
   });
 
   it("leave out an agent's comments, comments of unknown origin, and comments on deleted and on other tasks", async () => {

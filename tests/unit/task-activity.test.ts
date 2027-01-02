@@ -27,7 +27,7 @@ const comment = (seq: number, body: string, createdVia: "person" | "agent" = "pe
   createdAt: `2026-12-01T11:00:0${seq}.000Z`,
   authorId: "u1",
   authorName: "Jane",
-  authorTeam: null,
+  authorTeam: "agency",
 });
 
 type Props = Parameters<typeof TaskActivity>[0];
@@ -47,6 +47,12 @@ describe("the comments of a task with a session", () => {
     const html = activity({ session: SESSION, reading: READING, comments: [comment(5, "Too slow"), comment(6, "Add dates"), comment(7, "On it", "agent")] });
     expect(html).toMatch(/Too slow.*Read by the session.*Add dates.*Waiting for the session.*On it/);
     expect(html.match(/(Read by|Waiting for) the session/g)).toHaveLength(2);
+  });
+
+  it("say that a comment of a client is not sent to the session", () => {
+    const html = activity({ session: SESSION, reading: READING, comments: [{ ...comment(6, "Any news?"), authorTeam: "client" }] });
+    expect(html).toMatch(/Any news\?.*Not sent to the session/);
+    expect(html).not.toContain("Waiting for the session");
   });
 
   it("come with a line above the field that says who gets a comment", () => {

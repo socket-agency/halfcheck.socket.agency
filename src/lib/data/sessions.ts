@@ -1,6 +1,7 @@
-import { and, asc, desc, eq, getTableColumns, gt, inArray, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, gt, inArray, isNotNull, lt, ne, or, sql } from "drizzle-orm";
 import { db, type Executor } from "@/db";
-import { agentSessions, comments, notDeleted, tasks, users, type AgentSession } from "@/db/schema";
+import { agencyMembers, agentSessions, comments, notDeleted, projectMembers, projects, tasks, users, type AgentSession, type ProjectRole } from "@/db/schema";
+import { effectiveRole, type EffectiveRole } from "@/lib/permissions";
 import type { SessionReading } from "@/lib/session-view";
 import type { StartSessionInput } from "@/lib/schemas/session";
 import { announceProject } from "./announce";
@@ -117,31 +118,62 @@ export async function touchSession(projectId: string, sessionId: string): Promis
   return touched;
 }
 
-export interface SessionMessage {
-  seq: number;
-  taskId: string;
-  taskTitle: string;
-  authorName: string;
-  body: string;
-  createdAt: Date;
-}
+const wroteForTheTeam = or(isNotNull(agencyMembers.role), ne(projectMembers.role, "client"));
 
-export async function unreadMessages(projectId: string, sessionId: string): Promise<SessionMessage[]> {
-  const { readSeq } = await touchSession(projectId, sessionId);
-  return db
+const waitingComments = () =>
+  db
     .select({
+      sessionId: tasks.sessionId,
+      projectId: tasks.projectId,
       seq: comments.seq,
       taskId: comments.taskId,
       taskTitle: tasks.title,
-      authorName: users.name,
+      authorId: comments.authorId,
+      agencyRole: agencyMembers.role,
+      projectRole: sql<ProjectRole | null>`${projectMembers.role}`.as("project_role"),
       body: comments.body,
       createdAt: comments.createdAt,
     })
     .from(comments)
     .innerJoin(tasks, eq(comments.taskId, tasks.id))
-    .innerJoin(users, eq(comments.authorId, users.id))
-    .where(and(eq(tasks.sessionId, sessionId), notDeleted, eq(comments.createdVia, "person"), gt(comments.seq, readSeq)))
-    .orderBy(asc(comments.seq));
+    .innerJoin(agentSessions, eq(tasks.sessionId, agentSessions.id))
+    .innerJoin(projects, eq(tasks.projectId, projects.id))
+    .leftJoin(agencyMembers, and(eq(agencyMembers.agencyId, projects.agencyId), eq(agencyMembers.userId, comments.authorId)))
+    .leftJoin(projectMembers, and(eq(projectMembers.projectId, tasks.projectId), eq(projectMembers.userId, comments.authorId)))
+    .where(and(notDeleted, eq(comments.createdVia, "person"), gt(comments.seq, agentSessions.readSeq), wroteForTheTeam))
+    .as("waiting_comments");
+
+export interface SessionMessage {
+  seq: number;
+  taskId: string;
+  taskTitle: string;
+  authorId: string;
+  authorName: string;
+  authorRole: EffectiveRole | null;
+  body: string;
+  createdAt: Date;
+}
+
+export async function unreadMessages(projectId: string, sessionId: string): Promise<SessionMessage[]> {
+  await touchSession(projectId, sessionId);
+  const waiting = waitingComments();
+  const rows = await db
+    .select({
+      seq: waiting.seq,
+      taskId: waiting.taskId,
+      taskTitle: waiting.taskTitle,
+      authorId: waiting.authorId,
+      authorName: users.name,
+      agencyRole: waiting.agencyRole,
+      projectRole: waiting.projectRole,
+      body: waiting.body,
+      createdAt: waiting.createdAt,
+    })
+    .from(waiting)
+    .innerJoin(users, eq(waiting.authorId, users.id))
+    .where(eq(waiting.sessionId, sessionId))
+    .orderBy(asc(waiting.seq));
+  return rows.map(({ agencyRole, projectRole, ...message }) => ({ ...message, authorRole: effectiveRole({ agencyRole, projectRole }) }));
 }
 
 const highestSeqOnTasksOf = (sessionId: string) =>

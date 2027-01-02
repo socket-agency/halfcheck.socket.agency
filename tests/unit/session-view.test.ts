@@ -66,7 +66,7 @@ describe("openSession", () => {
 
 describe("commentDelivery", () => {
   const reading = { id: "s1", readSeq: 20, startedAt: "2026-12-01T10:00:00.000Z" };
-  const comment = { createdVia: "person" as const, seq: 20, createdAt: "2026-12-01T11:00:00.000Z" };
+  const comment = { createdVia: "person" as const, seq: 20, authorTeam: "agency" as const, createdAt: "2026-12-01T11:00:00.000Z" };
 
   it("is waiting until the session has read up to the comment, and read from then on", () => {
     expect(commentDelivery({ ...comment, seq: 21 }, reading)).toBe("waiting");
@@ -77,6 +77,14 @@ describe("commentDelivery", () => {
     for (const createdVia of ["agent", null] as const) expect(commentDelivery({ ...comment, createdVia }, reading)).toBeNull();
     expect(commentDelivery(comment, null)).toBeNull();
     expect(commentDelivery({ ...comment, seq: null }, reading)).toBeNull();
+  });
+
+  it("says that a comment of a client, or of a person who left the project, is not sent to the session", () => {
+    for (const authorTeam of ["client", null] as const) {
+      for (const seq of [20, 21]) expect(commentDelivery({ ...comment, authorTeam, seq }, reading)).toBe("notSent");
+      expect(commentDelivery({ ...comment, authorTeam, createdVia: "agent" }, reading)).toBeNull();
+      expect(commentDelivery({ ...comment, authorTeam }, null)).toBeNull();
+    }
   });
 
   it("does not claim that the session read a comment from before its start", () => {

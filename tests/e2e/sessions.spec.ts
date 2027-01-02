@@ -125,6 +125,12 @@ test("a comment waits for the session until the session reads it, and the open t
   const seenByClient = clientPage.getByRole("dialog");
   await expect(seenByClient.getByText("Too slow on a phone")).toBeVisible();
   await expect(seenByClient).not.toContainText(/session/i);
+
+  await seenByClient.getByRole("textbox", { name: "Comment" }).fill("Any news?");
+  await seenByClient.getByRole("button", { name: "Comment", exact: true }).click();
+  await expect(seenByClient.getByText("Any news?")).toBeVisible();
+  await expect(seenByClient).not.toContainText(/session/i);
+  await expect(dialog.getByRole("listitem").filter({ hasText: "Any news?" })).toContainText("Not sent to the session");
 });
 
 test("the activity log names the sessions when a task changes hands", async ({ ownerPage }) => {

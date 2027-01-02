@@ -3,6 +3,7 @@
 import { useId, useMemo, useState } from "react";
 import {
   ArrowRight,
+  Ban,
   Bot,
   Calendar,
   CheckCheck,
@@ -246,7 +247,7 @@ function EventRow({ event }: { event: TaskEventWithActor }) {
   );
 }
 
-const DELIVERY_ICONS: Record<CommentDelivery, typeof Plus> = { waiting: Clock, read: CheckCheck };
+const DELIVERY_ICONS: Record<CommentDelivery, typeof Plus> = { waiting: Clock, read: CheckCheck, notSent: Ban };
 
 function DeliveryNote({ delivery }: { delivery: CommentDelivery }) {
   const Icon = DELIVERY_ICONS[delivery];

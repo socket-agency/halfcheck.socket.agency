@@ -1,5 +1,5 @@
 import { claudeSessionIdSchema, sessionDirectorySchema } from "@/lib/schemas/session";
-import type { TaskCreator } from "@/lib/types";
+import type { TaskCreator, TaskTeam } from "@/lib/types";
 
 const IDLE_AFTER_MS = 2 * 60 * 60 * 1000;
 
@@ -48,18 +48,24 @@ export interface SessionReading {
 interface DeliverableComment {
   createdVia: TaskCreator | null;
   seq: number | null;
+  authorTeam: TaskTeam | null;
   createdAt: Date | string;
 }
 
-export type CommentDelivery = "waiting" | "read";
+export type CommentDelivery = "waiting" | "read" | "notSent";
 
 export const commentDeliveryLabels: Record<CommentDelivery, string> = {
   waiting: "Waiting for the session",
   read: "Read by the session",
+  notSent: "Not sent to the session",
 };
 
-export function commentDelivery({ createdVia, seq, createdAt }: DeliverableComment, reading: SessionReading | null): CommentDelivery | null {
+export function commentDelivery(
+  { createdVia, seq, authorTeam, createdAt }: DeliverableComment,
+  reading: SessionReading | null,
+): CommentDelivery | null {
   if (reading === null || seq === null || createdVia !== "person") return null;
+  if (authorTeam !== "agency") return "notSent";
   if (seq > reading.readSeq) return "waiting";
   return new Date(createdAt) < new Date(reading.startedAt) ? null : "read";
 }
