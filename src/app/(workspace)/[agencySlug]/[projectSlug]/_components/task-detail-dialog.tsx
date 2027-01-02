@@ -67,7 +67,7 @@ export function TaskDetailDialog({
 }) {
   const user = useCurrentUser();
   const { scope, project, role, repositories, features, sessions } = useProject();
-  const { task, error, follow: followTask, update, remove } = useTask(scope, taskId, initialTask, onChanged);
+  const { task, reading, error, follow: followTask, update, remove } = useTask(scope, taskId, initialTask, onChanged);
   const history = useTaskHistory(scope, taskId);
   useLiveRefresh(
     async (signal) => {
@@ -509,7 +509,12 @@ export function TaskDetailDialog({
                 canDelete={(attachment) => attachment.uploadedBy === user.id || canDeleteAttachment(role, user.id, task)}
               />
 
-              <TaskActivity events={history.events} comments={history.comments} />
+              <TaskActivity
+                events={history.events}
+                comments={history.comments}
+                session={session}
+                reading={reading?.id === task.sessionId ? reading : null}
+              />
             </div>
 
             {canDeleteTask(role) ? (

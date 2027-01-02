@@ -318,6 +318,19 @@ describe("the session of a task, over the REST routes", () => {
     expect((await asMember.json()).task.sessionId).toBe(session.id);
   });
 
+  it("comes with how far the session has read, except for a client and on a task without a session", async () => {
+    const ws = await createWorkspace();
+    const session = await createSession(ws.project.id, ws.owner.id, { readSeq: 12 });
+    const inSession = await seedTask(ws.project.id, { sessionId: session.id });
+    const loose = await seedTask(ws.project.id);
+    const reading = async (user: Workspace["owner"], taskId: string) =>
+      (await (await getTask(jsonRequest("/x", { cookie: await cookieFor(user) }), taskParams(ws, taskId))).json()).session;
+
+    expect(await reading(ws.member, inSession.id)).toEqual({ id: session.id, readSeq: 12, startedAt: session.startedAt.toISOString() });
+    expect(await reading(ws.member, loose.id)).toBeNull();
+    expect(await reading(ws.client, inSession.id)).toBeNull();
+  });
+
   it("cannot be found out by a client through the filter, who sees every task as a task without a session", async () => {
     const ws = await createWorkspace();
     const session = await createSession(ws.project.id, ws.owner.id);

@@ -98,3 +98,31 @@ test("the open task has no session row for a task without a session, and none fo
     await expect(page.getByRole("button", { name: "Copy resume command" })).toHaveCount(0);
   }
 });
+
+test("a comment waits for the session until the session reads it, and the open task follows", async ({ ownerPage, clientPage }) => {
+  const session = await startSession();
+  const task = await storeTask(`Commented ${stamp()}`, session.id);
+  await ownerPage.goto(`${BOARD}/tasks/${task.id}`);
+  const dialog = ownerPage.getByRole("dialog");
+  const field = dialog.getByRole("textbox", { name: "Comment" });
+  await expect(field).toHaveAccessibleDescription("The session of this task gets your comment.");
+  await field.fill("Too slow on a phone");
+  await dialog.getByRole("button", { name: "Comment", exact: true }).click();
+  const comment = dialog.getByRole("listitem").filter({ hasText: "Too slow on a phone" });
+  await expect(comment).toContainText("Waiting for the session");
+
+  await agent.call("get_session_messages", { projectSlug: PROJECT_SLUG, sessionId: session.id });
+  await expect(comment).toContainText("Read by the session");
+  await agent.call("add_comment", { taskId: task.id, body: "Faster now" });
+  const answer = dialog.getByRole("listitem").filter({ hasText: "Faster now" });
+  await expect(answer).toBeVisible();
+  await expect(answer).not.toContainText("the session");
+
+  await endSession(session.id);
+  await expect(field).toHaveAccessibleDescription("The session of this task has ended. Your comment waits until the session is resumed.");
+
+  await clientPage.goto(`${BOARD}/tasks/${task.id}`);
+  const seenByClient = clientPage.getByRole("dialog");
+  await expect(seenByClient.getByText("Too slow on a phone")).toBeVisible();
+  await expect(seenByClient).not.toContainText(/session/i);
+});

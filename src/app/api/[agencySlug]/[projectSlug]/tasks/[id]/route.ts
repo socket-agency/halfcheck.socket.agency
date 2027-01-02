@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireTaskAccess } from "@/lib/api-auth";
 import { isDataError } from "@/lib/data/errors";
+import { getSessionReading } from "@/lib/data/sessions";
 import { definedEntries } from "@/lib/data/shared";
 import { deleteTask, updateTask } from "@/lib/data/tasks";
 import { dataErrorResponse, jsonError, parseJson } from "@/lib/http";
@@ -14,7 +15,9 @@ export async function GET(request: Request, { params }: Context) {
   const { agencySlug, projectSlug, id } = await params;
   const access = await requireTaskAccess(request, agencySlug, projectSlug, id);
   if (access.error) return access.error;
-  return NextResponse.json({ task: taskAsSeenBy(access.role, access.task) });
+  const task = taskAsSeenBy(access.role, access.task);
+  const session = task.sessionId ? await getSessionReading(access.project.id, task.sessionId) : null;
+  return NextResponse.json({ task, session });
 }
 
 /** Staff, managers and contributors edit anything; clients edit safe fields of their own backlog tasks. */

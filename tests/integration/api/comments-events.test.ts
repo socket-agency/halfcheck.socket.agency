@@ -69,6 +69,23 @@ describe("POST /api/[agencySlug]/[projectSlug]/tasks/[id]/comments", () => {
   });
 });
 
+describe("the place of a comment in the order of all comments", () => {
+  it("is told to everyone but a client, for a new and for a listed comment", async () => {
+    const ws = await createWorkspace();
+    const task = await seedTask(ws.project.id);
+    const places = async (user: typeof ws.owner) => {
+      const cookie = await cookieFor(user);
+      const posted = await (await postComment(jsonRequest("/x", { method: "POST", cookie, body: { body: "Hi" } }), taskParams(ws, task.id))).json();
+      const listed = await (await listComments(jsonRequest("/x", { cookie }), taskParams(ws, task.id))).json();
+      return [posted.comment.seq, listed.comments.at(-1).seq];
+    };
+    const [posted, listed] = await places(ws.member);
+    expect(posted).toEqual(expect.any(Number));
+    expect(listed).toBe(posted);
+    expect(await places(ws.client)).toEqual([null, null]);
+  });
+});
+
 describe("who wrote a comment, over the REST routes", () => {
   it("is a person for a comment that is written in the app, and is told to everyone but a client", async () => {
     const ws = await createWorkspace();

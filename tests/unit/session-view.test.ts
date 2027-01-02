@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { openSession, resumeCommand, sessionEntries, sessionState, sessionStateLabels } from "@/lib/session-view";
+import { commentDelivery, commentHint, openSession, resumeCommand, sessionEntries, sessionState, sessionStateLabels } from "@/lib/session-view";
 
 const CLAUDE_SESSION_ID = "5f0c2a52-0d6e-4b57-9a55-6f6f4e1f2b11";
 
@@ -61,6 +61,33 @@ describe("openSession", () => {
     const entries = sessionEntries([stored("open"), stored("ended", { endedAt: NOW })], NOW);
     expect(openSession("open", entries)?.id).toBe("open");
     for (const id of ["ended", "unknown", null]) expect(openSession(id, entries)).toBeUndefined();
+  });
+});
+
+describe("commentDelivery", () => {
+  const reading = { id: "s1", readSeq: 20, startedAt: "2026-12-01T10:00:00.000Z" };
+  const comment = { createdVia: "person" as const, seq: 20, createdAt: "2026-12-01T11:00:00.000Z" };
+
+  it("is waiting until the session has read up to the comment, and read from then on", () => {
+    expect(commentDelivery({ ...comment, seq: 21 }, reading)).toBe("waiting");
+    expect(commentDelivery(comment, reading)).toBe("read");
+  });
+
+  it("does not exist for a comment by an agent or of unknown origin, or without a session", () => {
+    for (const createdVia of ["agent", null] as const) expect(commentDelivery({ ...comment, createdVia }, reading)).toBeNull();
+    expect(commentDelivery(comment, null)).toBeNull();
+    expect(commentDelivery({ ...comment, seq: null }, reading)).toBeNull();
+  });
+
+  it("does not claim that the session read a comment from before its start", () => {
+    expect(commentDelivery({ ...comment, seq: 3, createdAt: "2026-12-01T09:59:59.000Z" }, reading)).toBeNull();
+  });
+});
+
+describe("commentHint", () => {
+  it("says who gets a comment, and that it waits when the session ended", () => {
+    expect(commentHint({ endedAt: null })).toBe("The session of this task gets your comment.");
+    expect(commentHint({ endedAt: NOW.toISOString() })).toBe("The session of this task has ended. Your comment waits until the session is resumed.");
   });
 });
 

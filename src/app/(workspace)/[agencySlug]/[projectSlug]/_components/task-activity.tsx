@@ -5,6 +5,8 @@ import {
   ArrowRight,
   Bot,
   Calendar,
+  CheckCheck,
+  Clock,
   CloudOff,
   FileText,
   Flag,
@@ -27,6 +29,14 @@ import { UserAvatar } from "@/components/user-avatar";
 import type { TaskHistory } from "@/hooks/use-task-history";
 import { featureText, isMigrationArchive, personRefText, repositoryText, resolvePersonRef } from "@/lib/activity-text";
 import { formatRelativeTime } from "@/lib/dates";
+import {
+  commentDelivery,
+  commentDeliveryLabels,
+  commentHint,
+  type CommentDelivery,
+  type SessionEntry,
+  type SessionReading,
+} from "@/lib/session-view";
 import {
   priorityColors,
   priorityLabels,
@@ -228,7 +238,19 @@ function EventRow({ event }: { event: TaskEventWithActor }) {
   );
 }
 
-function CommentRow({ comment }: { comment: CommentWithAuthor }) {
+const DELIVERY_ICONS: Record<CommentDelivery, typeof Plus> = { waiting: Clock, read: CheckCheck };
+
+function DeliveryNote({ delivery }: { delivery: CommentDelivery }) {
+  const Icon = DELIVERY_ICONS[delivery];
+  return (
+    <p className="mt-2 flex items-center gap-1 text-[11px] text-muted-foreground">
+      <Icon aria-hidden className="size-3 shrink-0" />
+      {commentDeliveryLabels[delivery]}
+    </p>
+  );
+}
+
+function CommentRow({ comment, delivery }: { comment: CommentWithAuthor; delivery: CommentDelivery | null }) {
   const createdAt = new Date(comment.createdAt);
   return (
     <li className="relative ml-8 rounded-lg bg-popover p-3">
@@ -245,11 +267,17 @@ function CommentRow({ comment }: { comment: CommentWithAuthor }) {
         </time>
       </div>
       <Markdown className="text-sm leading-relaxed text-muted-foreground">{comment.body}</Markdown>
+      {delivery ? <DeliveryNote delivery={delivery} /> : null}
     </li>
   );
 }
 
-export function TaskActivity({ events, comments }: Pick<TaskHistory, "events" | "comments">) {
+export function TaskActivity({
+  events,
+  comments,
+  session,
+  reading,
+}: Pick<TaskHistory, "events" | "comments"> & { session?: SessionEntry; reading: SessionReading | null }) {
   const commentId = useId();
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
@@ -305,7 +333,7 @@ export function TaskActivity({ events, comments }: Pick<TaskHistory, "events" | 
             item.kind === "event" ? (
               <EventRow key={`e-${item.data.id}`} event={item.data} />
             ) : (
-              <CommentRow key={`c-${item.data.id}`} comment={item.data} />
+              <CommentRow key={`c-${item.data.id}`} comment={item.data} delivery={commentDelivery(item.data, reading)} />
             ),
           )}
         </ol>
@@ -315,8 +343,14 @@ export function TaskActivity({ events, comments }: Pick<TaskHistory, "events" | 
         <label htmlFor={commentId} className="sr-only">
           Comment
         </label>
+        {session ? (
+          <p id={`${commentId}-hint`} className="text-xs text-muted-foreground">
+            {commentHint(session)}
+          </p>
+        ) : null}
         <Textarea
           id={commentId}
+          aria-describedby={session ? `${commentId}-hint` : undefined}
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => {

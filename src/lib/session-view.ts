@@ -1,4 +1,5 @@
 import { claudeSessionIdSchema, sessionDirectorySchema } from "@/lib/schemas/session";
+import type { TaskCreator } from "@/lib/types";
 
 const IDLE_AFTER_MS = 2 * 60 * 60 * 1000;
 
@@ -36,6 +37,37 @@ export interface SessionEntry {
   resumeCommand: string | null;
   lastSeenAt: string;
   endedAt: string | null;
+}
+
+export interface SessionReading {
+  id: string;
+  readSeq: number;
+  startedAt: Date | string;
+}
+
+interface DeliverableComment {
+  createdVia: TaskCreator | null;
+  seq: number | null;
+  createdAt: Date | string;
+}
+
+export type CommentDelivery = "waiting" | "read";
+
+export const commentDeliveryLabels: Record<CommentDelivery, string> = {
+  waiting: "Waiting for the session",
+  read: "Read by the session",
+};
+
+export function commentDelivery({ createdVia, seq, createdAt }: DeliverableComment, reading: SessionReading | null): CommentDelivery | null {
+  if (reading === null || seq === null || createdVia !== "person") return null;
+  if (seq > reading.readSeq) return "waiting";
+  return new Date(createdAt) < new Date(reading.startedAt) ? null : "read";
+}
+
+export function commentHint({ endedAt }: Pick<SessionEntry, "endedAt">): string {
+  return endedAt === null
+    ? "The session of this task gets your comment."
+    : "The session of this task has ended. Your comment waits until the session is resumed.";
 }
 
 export function sessionState({ lastSeenAt, endedAt }: SessionTimes, now: Date): SessionState {

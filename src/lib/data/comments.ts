@@ -8,6 +8,7 @@ import { teamLookupForTask } from "./shared";
 export interface CommentWithAuthor {
   id: string;
   taskId: string;
+  seq: number | null;
   body: string;
   createdVia: TaskCreator | null;
   createdAt: Date;
@@ -19,6 +20,7 @@ export interface CommentWithAuthor {
 const commentColumns = {
   id: comments.id,
   taskId: comments.taskId,
+  seq: comments.seq,
   body: comments.body,
   createdVia: comments.createdVia,
   createdAt: comments.createdAt,
@@ -50,6 +52,7 @@ export async function addComment(
       .returning({
         id: comments.id,
         taskId: comments.taskId,
+        seq: comments.seq,
         body: comments.body,
         createdVia: comments.createdVia,
         createdAt: comments.createdAt,

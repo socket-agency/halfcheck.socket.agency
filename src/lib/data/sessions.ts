@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, getTableColumns, gt, inArray, lt, sql } from "drizzle-orm";
 import { db, type Executor } from "@/db";
 import { agentSessions, comments, notDeleted, tasks, users, type AgentSession } from "@/db/schema";
+import type { SessionReading } from "@/lib/session-view";
 import type { StartSessionInput } from "@/lib/schemas/session";
 import { announceProject } from "./announce";
 import { DataError } from "./errors";
@@ -88,6 +89,15 @@ export async function findSessionByClaudeId(projectIds: string[], claudeSessionI
     .where(and(inArray(agentSessions.projectId, projectIds), eq(agentSessions.claudeSessionId, claudeSessionId)))
     .limit(1);
   return session ?? null;
+}
+
+export async function getSessionReading(projectId: string, sessionId: string): Promise<SessionReading | null> {
+  const [reading] = await db
+    .select({ id: agentSessions.id, readSeq: agentSessions.readSeq, startedAt: agentSessions.startedAt })
+    .from(agentSessions)
+    .where(inProject(projectId, sessionId))
+    .limit(1);
+  return reading ?? null;
 }
 
 export async function touchSession(projectId: string, sessionId: string): Promise<AgentSession> {
