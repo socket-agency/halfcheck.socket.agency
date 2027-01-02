@@ -3,21 +3,24 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { put } from "@vercel/blob";
 import { z } from "zod";
 import { reviewKinds, taskPriorities, taskStatuses, taskTeams, type Task } from "@/db/schema";
-import { NOT_FOUND, collectFeatures, collectRepositories, collectTasks, isToolError, projectFor, reachableTask, roleOn, summarizeTask, visibleTask } from "@/lib/ai/scope";
+import { NOT_FOUND, collectFeatures, collectRepositories, collectTasks, isToolError, projectFor, reachableTask, roleOn, summarizeTask, visibleTask, type ToolError } from "@/lib/ai/scope";
 import { ALLOWED_CONTENT_TYPES, attachmentBlobPath } from "@/lib/attachments";
 import { getAttachment, listAttachments, readStoredFile, registerAttachment } from "@/lib/data/attachments";
 import { addComment, listComments } from "@/lib/data/comments";
 import { isDataError } from "@/lib/data/errors";
 import { createFeature } from "@/lib/data/features";
 import { listProjectPeople } from "@/lib/data/members";
+import type { ProjectWithRole } from "@/lib/data/projects";
 import { createRepository } from "@/lib/data/repositories";
+import { endSession, listSessions, startSession } from "@/lib/data/sessions";
 import { definedEntries } from "@/lib/data/shared";
 import { getBoardSummary } from "@/lib/data/summary";
 import { createTask, createTasks, deleteTask, updateTask } from "@/lib/data/tasks";
-import { allowedCreateStatus, canChangeStatus, canDeleteTask, canEditTask, canManageFeatures, canManageRepositories, filterClientUpdates, isAgencyStaff } from "@/lib/permissions";
+import { allowedCreateStatus, canChangeStatus, canDeleteTask, canEditTask, canManageFeatures, canManageRepositories, filterClientUpdates, isAgencyStaff, seesSessions } from "@/lib/permissions";
 import { createCommentSchema } from "@/lib/schemas/comment";
 import { createFeatureSchema } from "@/lib/schemas/feature";
 import { createRepositorySchema } from "@/lib/schemas/repository";
+import { startSessionSchema } from "@/lib/schemas/session";
 import { agentReviewsSchema, assigneeFilterSchema, createTaskSchema, featureFilterSchema, repositoryFilterSchema, taskSortFields, updateTaskSchema } from "@/lib/schemas/task";
 import { PRODUCT_ID } from "@/lib/brand";
 import { defineTool } from "./define-tool";
@@ -274,6 +277,65 @@ function registerFeatureTool(server: McpServer, ctx: McpContext) {
   );
 }
 
+function projectWithSessions(ctx: McpContext, projectSlug?: string): ProjectWithRole | ToolError {
+  const project = projectFor(ctx, projectSlug);
+  if (isToolError(project) || seesSessions(project.role)) return project;
+  return { error: "Sessions are not available to clients" };
+}
+
+function registerSessionTools(server: McpServer, ctx: McpContext) {
+  defineTool(
+    server,
+    "start_session",
+    "Record your Claude Code session on the project, so that people can see it and resume it later. " +
+      "Pass claudeSessionId when you know it: a session that was recorded with the same id is opened again instead of recorded twice. " +
+      "Give it a short name that says what it works on. Returns the id that end_session takes. " +
+      FIND_YOUR_REPOSITORY,
+    { projectSlug: projectSlugField, ...startSessionSchema.shape },
+    async ({ projectSlug, ...input }) => {
+      const project = projectWithSessions(ctx, projectSlug);
+      if (isToolError(project)) return fail(project.error);
+      return guarded(async () => {
+        const { id, name } = await startSession(project.id, ctx.userId, input);
+        return ok({ started: { id, name, state: "running", project: project.slug } });
+      });
+    },
+  );
+
+  defineTool(
+    server,
+    "end_session",
+    "Mark your session as ended when its work is done. It stays in the list, and start_session with the same claudeSessionId opens it again",
+    { projectSlug: projectSlugField, sessionId: z.string().uuid().describe("The session id from start_session or list_sessions") },
+    async ({ projectSlug, sessionId }) => {
+      const project = projectWithSessions(ctx, projectSlug);
+      if (isToolError(project)) return fail(project.error);
+      return guarded(async () => {
+        const { id, name } = await endSession(project.id, sessionId);
+        return ok({ ended: { id, name, project: project.slug } });
+      });
+    },
+  );
+
+  defineTool(
+    server,
+    "list_sessions",
+    "Agent sessions of a project: open sessions first, then ended sessions (endedAt is set). " +
+      "To resume a session, run `claude --resume <claudeSessionId>` in its directory on its host",
+    { projectSlug: projectSlugField },
+    async ({ projectSlug }) => {
+      const project = projectWithSessions(ctx, projectSlug);
+      if (isToolError(project)) return fail(project.error);
+      const sessions = await listSessions(project.id);
+      return ok(
+        sessions.map(({ id, name, claudeSessionId, directory, host, repositoryId, startedAt, lastSeenAt, endedAt }) => ({
+          id, name, claudeSessionId, directory, host, repositoryId, startedAt, lastSeenAt, endedAt,
+        })),
+      );
+    },
+  );
+}
+
 function registerWriteTools(server: McpServer, ctx: McpContext) {
   defineTool(server, "update_task", `Update fields of a task. ${FIND_YOUR_REPOSITORY}. ${FIND_THE_FEATURE}`, { taskId: taskIdField, ...updateTaskSchema.shape, reviews: agentReviewsSchema }, async ({ taskId, ...fields }) => {
     const task = await reachableTask(ctx, taskId);
@@ -303,6 +365,7 @@ function registerDeleteTool(server: McpServer, ctx: McpContext) {
 export function createMcpServer(ctx: McpContext): McpServer {
   const addsRepositories = ctx.projects.some(({ role }) => canManageRepositories(role));
   const addsFeatures = ctx.projects.some(({ role }) => canManageFeatures(role));
+  const worksInSessions = ctx.projects.some(({ role }) => seesSessions(role));
   const server = new McpServer(
     { name: PRODUCT_ID, version: "2.0.0" },
     {
@@ -315,6 +378,9 @@ export function createMcpServer(ctx: McpContext): McpServer {
         "list_features for the features of a project, which group tasks across its repositories (set featureId on a task that is part of one of them), " +
         (addsFeatures ? "create_feature to add a feature when none of them names the work, " : "") +
         "get_task_comments and get_task_attachments for related data, get_attachment_file to view an image inline. " +
+        (worksInSessions
+          ? "When you start work on a task, start a session with start_session (with your Claude Code session id as claudeSessionId when you know it), and end it with end_session when the work is done; list_sessions shows the sessions of a project. "
+          : "") +
         "Pass projectSlug when you belong to several projects.",
     },
   );
@@ -322,6 +388,7 @@ export function createMcpServer(ctx: McpContext): McpServer {
   registerContributionTools(server, ctx);
   if (addsRepositories) registerRepositoryTool(server, ctx);
   if (addsFeatures) registerFeatureTool(server, ctx);
+  if (worksInSessions) registerSessionTools(server, ctx);
   if (canChangeStatus(ctx.role)) registerWriteTools(server, ctx);
   if (canDeleteTask(ctx.role)) registerDeleteTool(server, ctx);
   return server;

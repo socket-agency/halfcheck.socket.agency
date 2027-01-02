@@ -267,6 +267,9 @@ A key acts as the person who created it, with their current memberships; it stop
 | `delete_task` | Delete a task (staff and managers) |
 | `get_task_comments` / `add_comment` | Read and write comments |
 | `get_task_attachments` / `add_attachment` / `get_attachment_file` | Attachment metadata, uploads and inline images |
+| `start_session` | Record the Claude Code session that works on a project: its name, Claude Code id, directory, host and repository; the same Claude Code id opens the old record again (not for clients) |
+| `end_session` | Mark a session as ended (not for clients) |
+| `list_sessions` | Sessions of a project with what is needed to resume them, open sessions first (not for clients) |
 | `list_members` | People on a project, with the ids used for assignment |
 | `get_board_summary` | Progress, overdue and stale-task stats for a project or the whole agency |
 

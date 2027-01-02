@@ -12,7 +12,7 @@ import { changeFeed } from "@/lib/change-feed";
 import { updateProject } from "@/lib/data/projects";
 import { buildMcpContext } from "@/lib/mcp/context";
 import { createMcpServer } from "@/lib/mcp/server";
-import { addProjectMember, createFeature, createProject, createRepository, createTask as seedTask, createUser, createWorkspace } from "../helpers/factories";
+import { addProjectMember, createFeature, createProject, createRepository, createSession, createTask as seedTask, createUser, createWorkspace } from "../helpers/factories";
 
 type Workspace = Awaited<ReturnType<typeof createWorkspace>>;
 
@@ -78,6 +78,7 @@ describe("MCP server", () => {
       [
         "list_projects", "list_members", "list_repositories", "create_repository", "list_features", "create_feature", "list_tasks", "get_task", "create_task", "create_tasks", "update_task", "delete_task",
         "get_task_comments", "add_comment", "get_task_attachments", "add_attachment", "get_attachment_file", "get_board_summary",
+        "start_session", "end_session", "list_sessions",
       ].sort(),
     );
     const client = await names(ws.client);
@@ -572,5 +573,96 @@ describe("MCP server", () => {
     const reserved = await add("No feature");
     expect(reserved.isError).toBe(true);
     expect(text(reserved).text).toContain("No feature is the entry for tasks without a feature; choose another name");
+  });
+
+  describe("sessions", () => {
+    const sessionTools = ["start_session", "end_session", "list_sessions"];
+    const CLAUDE_SESSION_ID = "5f0c2a52-0d6e-4b57-9a55-6f6f4e1f2b11";
+
+    it("starts a session, lists it with what is needed to resume it, and ends it, for every role except client", async () => {
+      const ws = await createWorkspace();
+      const manager = await createUser({ name: "Manager" });
+      const contributor = await createUser({ name: "Contributor" });
+      await addProjectMember(ws.project.id, manager.id, "manager");
+      await addProjectMember(ws.project.id, contributor.id, "contributor");
+      for (const user of [ws.owner, ws.member, manager, contributor]) {
+        const project = await createProject(ws.agency.id);
+        if (user === manager) await addProjectMember(project.id, user.id, "manager");
+        if (user === contributor) await addProjectMember(project.id, user.id, "contributor");
+        const repository = await createRepository(project.id);
+        const client = await clientFor(ws, user);
+        const call = async (name: string, args: object) => json(await client.callTool({ name, arguments: { projectSlug: project.slug, ...args } }));
+        const place = { claudeSessionId: crypto.randomUUID(), directory: "/repos/app", host: "laptop", repositoryId: repository.id };
+
+        const { started } = await call("start_session", { name: "Build search", ...place });
+        expect(started).toEqual({ id: expect.any(String), name: "Build search", state: "running", project: project.slug });
+        const times = { startedAt: expect.any(String), lastSeenAt: expect.any(String) };
+        expect(await call("list_sessions", {})).toEqual([{ id: started.id, name: "Build search", ...place, ...times, endedAt: null }]);
+
+        expect(await call("end_session", { sessionId: started.id })).toEqual({ ended: { id: started.id, name: "Build search", project: project.slug } });
+        expect(await call("list_sessions", {})).toEqual([expect.objectContaining({ id: started.id, endedAt: expect.any(String) })]);
+      }
+    });
+
+    it("gives a resumed Claude Code session its old session back", async () => {
+      const ws = await createWorkspace();
+      const client = await clientFor(ws, ws.owner);
+      const start = async () => json(await client.callTool({ name: "start_session", arguments: { name: "Search", claudeSessionId: CLAUDE_SESSION_ID } })).started;
+      const first = await start();
+      await client.callTool({ name: "end_session", arguments: { sessionId: first.id } });
+      expect(await start()).toEqual(first);
+      expect(json(await client.callTool({ name: "list_sessions", arguments: {} }))).toEqual([expect.objectContaining({ id: first.id, endedAt: null })]);
+    });
+
+    it("says why a session cannot be started or ended", async () => {
+      const ws = await createWorkspace();
+      const other = await createProject(ws.agency.id);
+      const foreign = await createSession(other.id, ws.owner.id, { claudeSessionId: CLAUDE_SESSION_ID });
+      const client = await clientFor(ws, ws.owner);
+      const call = (name: string, args: object) => client.callTool({ name, arguments: { projectSlug: ws.project.slug, ...args } });
+      const taken = await call("start_session", { name: "Search", claudeSessionId: CLAUDE_SESSION_ID });
+      expect(taken.isError).toBe(true);
+      expect(json(taken)).toEqual({ error: "This Claude Code session already belongs to another project" });
+      const missing = await call("end_session", { sessionId: foreign.id });
+      expect(missing.isError).toBe(true);
+      expect(json(missing)).toEqual({ error: "Session not found" });
+    });
+
+    it("refuses a person on the project where they are a client, and changes and shows nothing there", async () => {
+      const ws = await createWorkspace();
+      const worked = await createProject(ws.agency.id);
+      await addProjectMember(worked.id, ws.client.id, "contributor");
+      const hidden = await createSession(ws.project.id, ws.owner.id, { name: "Hidden work" });
+      const client = await clientFor(ws, ws.client);
+      for (const [name, args] of [["start_session", { name: "Mine" }], ["end_session", { sessionId: hidden.id }], ["list_sessions", {}]] as const) {
+        const refused = await client.callTool({ name, arguments: { projectSlug: ws.project.slug, ...args } });
+        expect(refused.isError, name).toBe(true);
+        expect(json(refused)).toEqual({ error: "Sessions are not available to clients" });
+      }
+      const owner = await clientFor(ws, ws.owner);
+      expect(json(await owner.callTool({ name: "list_sessions", arguments: { projectSlug: ws.project.slug } }))).toEqual([
+        expect.objectContaining({ id: hidden.id, endedAt: null }),
+      ]);
+    });
+
+    it("are offered, and named in the instructions, only to a person who is more than a client on some project", async () => {
+      const ws = await createWorkspace();
+      const contributor = await createUser({ name: "Contributor" });
+      await addProjectMember(ws.project.id, contributor.id, "contributor");
+      const offers = async (user: Workspace["owner"]) => {
+        const client = await clientFor(ws, user);
+        const names = (await client.listTools()).tools.map((tool) => tool.name);
+        return { listed: sessionTools.filter((tool) => names.includes(tool)), instructed: /session/i.test(client.getInstructions() ?? "") };
+      };
+      expect(await offers(ws.client)).toEqual({ listed: [], instructed: false });
+      for (const user of [ws.owner, ws.member, contributor]) expect(await offers(user)).toEqual({ listed: sessionTools, instructed: true });
+    });
+
+    it("tells an agent to start a session when it starts work on a task, and to end it when the work is done", async () => {
+      const ws = await createWorkspace();
+      const instructions = (await clientFor(ws, ws.owner)).getInstructions();
+      expect(instructions).toContain("When you start work on a task, start a session with start_session");
+      expect(instructions).toContain("end it with end_session when the work is done");
+    });
   });
 });
