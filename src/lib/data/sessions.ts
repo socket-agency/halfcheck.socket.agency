@@ -12,6 +12,13 @@ const notFound = () => new DataError("not_found", "Session not found");
 const inProject = (projectId: string, sessionId: string) =>
   and(eq(agentSessions.projectId, projectId), eq(agentSessions.id, sessionId));
 
+const notYoursToEnd = () =>
+  new DataError("forbidden", "Only the person who started this session, or an owner, manager or member, can end it");
+
+async function isInProject(projectId: string, sessionId: string): Promise<boolean> {
+  return (await db.$count(agentSessions, inProject(projectId, sessionId))) > 0;
+}
+
 export async function startSession(projectId: string, userId: string, input: StartSessionInput): Promise<AgentSession> {
   const { name, claudeSessionId, directory, host, repositoryId } = input;
   const started = await db.transaction(async (tx) => {
@@ -33,13 +40,17 @@ export async function startSession(projectId: string, userId: string, input: Sta
   return started;
 }
 
-export async function endSession(projectId: string, sessionId: string): Promise<AgentSession> {
+export async function endSession(
+  projectId: string,
+  sessionId: string,
+  { startedBy }: { startedBy?: string } = {},
+): Promise<AgentSession> {
   const [ended] = await db
     .update(agentSessions)
     .set({ endedAt: sql`coalesce(${agentSessions.endedAt}, now())` })
-    .where(inProject(projectId, sessionId))
+    .where(and(inProject(projectId, sessionId), startedBy ? eq(agentSessions.startedBy, startedBy) : undefined))
     .returning();
-  if (!ended) throw notFound();
+  if (!ended) throw startedBy && (await isInProject(projectId, sessionId)) ? notYoursToEnd() : notFound();
   announceProject(projectId, "structure");
   return ended;
 }

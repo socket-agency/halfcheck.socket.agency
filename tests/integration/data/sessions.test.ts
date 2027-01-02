@@ -89,6 +89,17 @@ describe("endSession", () => {
     for (const id of [foreign.id, UNKNOWN_ID]) await expect(endSession(ws.project.id, id)).rejects.toMatchObject({ code: "not_found" });
     expect((await stored(foreign.id)).endedAt).toBeNull();
   });
+
+  it("ends only the sessions of one person when it is restricted to that person", async () => {
+    const ws = await createWorkspace();
+    const own = await createSession(ws.project.id, ws.member.id);
+    const others = await createSession(ws.project.id, ws.owner.id);
+    const startedBy = ws.member.id;
+    expect(await endSession(ws.project.id, own.id, { startedBy })).toMatchObject({ id: own.id, endedAt: expect.any(Date) });
+    await expect(endSession(ws.project.id, others.id, { startedBy })).rejects.toMatchObject({ code: "forbidden" });
+    await expect(endSession(ws.project.id, UNKNOWN_ID, { startedBy })).rejects.toMatchObject({ code: "not_found" });
+    expect(await stored(others.id)).toEqual(others);
+  });
 });
 
 describe("listSessions", () => {

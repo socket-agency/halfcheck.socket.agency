@@ -16,7 +16,7 @@ import { endSession, findSessionByClaudeId, listSessions, markRead, startSession
 import { definedEntries } from "@/lib/data/shared";
 import { getBoardSummary } from "@/lib/data/summary";
 import { createTask, createTasks, deleteTask, updateTask } from "@/lib/data/tasks";
-import { allowedCreateStatus, canChangeStatus, canDeleteTask, canEditTask, canManageFeatures, canManageRepositories, filterClientUpdates, isAgencyStaff, seesSessions, type EffectiveRole } from "@/lib/permissions";
+import { allowedCreateStatus, canChangeStatus, canDeleteTask, canEditTask, canEndSession, canManageFeatures, canManageRepositories, filterClientUpdates, isAgencyStaff, seesSessions, type EffectiveRole } from "@/lib/permissions";
 import { commentAsSeenBy } from "@/lib/reviews";
 import { createCommentSchema } from "@/lib/schemas/comment";
 import { createFeatureSchema } from "@/lib/schemas/feature";
@@ -343,13 +343,14 @@ function registerSessionTools(server: McpServer, ctx: McpContext) {
   defineTool(
     server,
     "end_session",
-    "Mark your session as ended when its work is done. It stays in the list, and start_session with the same claudeSessionId opens it again",
+    "Mark your session as ended when its work is done. It stays in the list, and start_session with the same claudeSessionId opens it again. " +
+      "A contributor can end only a session that they started",
     { projectSlug: projectSlugField, sessionId: z.string().uuid().describe("The session id from start_session or list_sessions") },
     async ({ projectSlug, sessionId }) => {
       const project = projectWithSessions(ctx, projectSlug);
       if (isToolError(project)) return fail(project.error);
       return guarded(async () => {
-        const { id, name } = await endSession(project.id, sessionId);
+        const { id, name } = await endSession(project.id, sessionId, canEndSession(project.role) ? {} : { startedBy: ctx.userId });
         return ok({ ended: { id, name, project: project.slug } });
       });
     },

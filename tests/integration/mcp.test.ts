@@ -13,7 +13,7 @@ import { changeFeed } from "@/lib/change-feed";
 import { updateProject } from "@/lib/data/projects";
 import { buildMcpContext } from "@/lib/mcp/context";
 import { createMcpServer } from "@/lib/mcp/server";
-import { addProjectMember, createFeature, createProject, createRepository, createSession, createTask as seedTask, createUser, createWorkspace } from "../helpers/factories";
+import { addAgencyMember, addProjectMember, createFeature, createProject, createRepository, createSession, createTask as seedTask, createUser, createWorkspace } from "../helpers/factories";
 
 type Workspace = Awaited<ReturnType<typeof createWorkspace>>;
 
@@ -639,6 +639,22 @@ describe("MCP server", () => {
       const missing = await call("end_session", { sessionId: foreign.id });
       expect(missing.isError).toBe(true);
       expect(json(missing)).toEqual({ error: "Session not found" });
+    });
+
+    it("lets a contributor end only their own session, and a member end any session", async () => {
+      const ws = await createWorkspace();
+      const contributor = await createUser({ name: "Contributor" });
+      await addProjectMember(ws.project.id, contributor.id, "contributor");
+      const [own, others] = [await createSession(ws.project.id, contributor.id), await createSession(ws.project.id, ws.owner.id)];
+      const member = await createUser({ name: "Staff" });
+      await addAgencyMember(ws.agency.id, member.id, "member");
+      const end = async (user: Workspace["owner"], sessionId: string) => (await clientFor(ws, user)).callTool({ name: "end_session", arguments: { sessionId } });
+
+      expect(json(await end(contributor, own.id))).toMatchObject({ ended: { id: own.id } });
+      const refused = await end(contributor, others.id);
+      expect(refused.isError).toBe(true);
+      expect(json(refused)).toEqual({ error: "Only the person who started this session, or an owner, manager or member, can end it" });
+      expect(json(await end(member, others.id))).toMatchObject({ ended: { id: others.id } });
     });
 
     it("refuses a person on the project where they are a client, and changes and shows nothing there", async () => {
