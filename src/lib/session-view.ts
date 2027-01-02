@@ -42,7 +42,7 @@ export interface SessionEntry {
 export interface SessionReading {
   id: string;
   readSeq: number;
-  startedAt: Date | string;
+  since: Date | string | null;
 }
 
 interface DeliverableComment {
@@ -64,10 +64,10 @@ export function commentDelivery(
   { createdVia, seq, authorTeam, createdAt }: DeliverableComment,
   reading: SessionReading | null,
 ): CommentDelivery | null {
-  if (reading === null || seq === null || createdVia !== "person") return null;
+  if (!reading?.since || seq === null || createdVia !== "person") return null;
+  if (new Date(createdAt) < new Date(reading.since)) return null;
   if (authorTeam !== "agency") return "notSent";
-  if (seq > reading.readSeq) return "waiting";
-  return new Date(createdAt) < new Date(reading.startedAt) ? null : "read";
+  return seq > reading.readSeq ? "waiting" : "read";
 }
 
 export function commentHint({ endedAt }: Pick<SessionEntry, "endedAt">): string {

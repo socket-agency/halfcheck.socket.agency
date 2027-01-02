@@ -16,7 +16,7 @@ const SESSION: SessionEntry = {
   lastSeenAt: "2026-12-01T12:00:00.000Z",
   endedAt: null,
 };
-const READING: SessionReading = { id: "s1", readSeq: 5, startedAt: "2026-12-01T10:00:00.000Z" };
+const READING: SessionReading = { id: "s1", readSeq: 5, since: "2026-12-01T10:00:00.000Z" };
 
 const comment = (seq: number, body: string, createdVia: "person" | "agent" = "person") => ({
   id: `c${seq}`,

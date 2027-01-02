@@ -6,6 +6,7 @@ import { addComment } from "@/lib/data/comments";
 import { deleteProject } from "@/lib/data/projects";
 import { deleteRepository } from "@/lib/data/repositories";
 import { assertProjectSession, endSession, findSessionByClaudeId, listSessions, markRead, startSession, touchSession, unreadMessages } from "@/lib/data/sessions";
+import { updateTask } from "@/lib/data/tasks";
 import { addProjectMember, createProject, createRepository, createSession, createTask, createUser, createWorkspace } from "../../helpers/factories";
 
 const UNKNOWN_ID = "00000000-0000-4000-a000-000000000000";
@@ -227,7 +228,7 @@ describe("the comments that wait for a session", () => {
     const comment = (body: string) => addComment(task.id, ws.owner.id, body, "person");
     await comment("Before the session");
     const session = await startSession(ws.project.id, ws.owner.id, { name: "Search", claudeSessionId: CLAUDE_SESSION_ID });
-    await db.update(tasks).set({ sessionId: session.id }).where(eq(tasks.id, task.id));
+    await updateTask(ws.project.id, task.id, { sessionId: session.id }, ws.owner.id);
     const waiting = async () => (await unreadMessages(ws.project.id, session.id)).map((message) => message.body);
     expect(await waiting()).toEqual([]);
     await comment("For the session");
@@ -236,6 +237,23 @@ describe("the comments that wait for a session", () => {
     await comment("While it was closed");
     await startSession(ws.project.id, ws.owner.id, { name: "Search", claudeSessionId: CLAUDE_SESSION_ID });
     expect(await waiting()).toEqual(["For the session", "While it was closed"]);
+  });
+
+  it("are only the comments written after the task joined the session", async () => {
+    const { ws, session, waiting } = await sessionWithTask();
+    const late = await createTask(ws.project.id);
+    const comment = (body: string) => addComment(late.id, ws.owner.id, body, "person");
+    await comment("Before the task joined");
+    const join = (sessionId: string | null) => updateTask(ws.project.id, late.id, { sessionId }, ws.owner.id);
+    await join(session.id);
+    expect(await waiting()).toEqual([]);
+    await comment("For the session");
+    await join(session.id);
+    expect(await waiting()).toEqual(["For the session"]);
+    await join(null);
+    await comment("Between two stays");
+    await join(session.id);
+    expect(await waiting()).toEqual([]);
   });
 
   it("never become unread again", async () => {

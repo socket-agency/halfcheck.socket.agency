@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, getTableColumns, gt, inArray, isNotNull, lt, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, gt, gte, inArray, isNotNull, lt, ne, or, sql } from "drizzle-orm";
 import { db, type Executor } from "@/db";
 import { agencyMembers, agentSessions, comments, notDeleted, projectMembers, projects, tasks, users, type AgentSession, type ProjectRole } from "@/db/schema";
 import { effectiveRole, type EffectiveRole } from "@/lib/permissions";
@@ -99,9 +99,9 @@ export async function findSessionByClaudeId(projectIds: string[], claudeSessionI
   return session ?? null;
 }
 
-export async function getSessionReading(projectId: string, sessionId: string): Promise<SessionReading | null> {
+export async function getSessionReading(projectId: string, sessionId: string): Promise<Omit<SessionReading, "since"> | null> {
   const [reading] = await db
-    .select({ id: agentSessions.id, readSeq: agentSessions.readSeq, startedAt: agentSessions.startedAt })
+    .select({ id: agentSessions.id, readSeq: agentSessions.readSeq })
     .from(agentSessions)
     .where(inProject(projectId, sessionId))
     .limit(1);
@@ -140,7 +140,7 @@ const waitingComments = () =>
     .innerJoin(projects, eq(tasks.projectId, projects.id))
     .leftJoin(agencyMembers, and(eq(agencyMembers.agencyId, projects.agencyId), eq(agencyMembers.userId, comments.authorId)))
     .leftJoin(projectMembers, and(eq(projectMembers.projectId, tasks.projectId), eq(projectMembers.userId, comments.authorId)))
-    .where(and(notDeleted, eq(comments.createdVia, "person"), gt(comments.seq, agentSessions.readSeq), wroteForTheTeam))
+    .where(and(notDeleted, eq(comments.createdVia, "person"), gt(comments.seq, agentSessions.readSeq), gte(comments.createdAt, tasks.sessionSince), wroteForTheTeam))
     .as("waiting_comments");
 
 export interface SessionMessage {

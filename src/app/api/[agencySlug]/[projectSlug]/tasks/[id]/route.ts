@@ -16,8 +16,8 @@ export async function GET(request: Request, { params }: Context) {
   const access = await requireTaskAccess(request, agencySlug, projectSlug, id);
   if (access.error) return access.error;
   const task = taskAsSeenBy(access.role, access.task);
-  const session = task.sessionId ? await getSessionReading(access.project.id, task.sessionId) : null;
-  return NextResponse.json({ task, session });
+  const reading = task.sessionId ? await getSessionReading(access.project.id, task.sessionId) : null;
+  return NextResponse.json({ task, session: reading && { ...reading, since: task.sessionSince } });
 }
 
 /** Staff, managers and contributors edit anything; clients edit safe fields of their own backlog tasks. */

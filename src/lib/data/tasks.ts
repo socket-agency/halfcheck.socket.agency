@@ -277,6 +277,7 @@ async function insertTask(
       repositoryId: input.repositoryId ?? null,
       featureId: input.featureId ?? null,
       sessionId: input.sessionId ?? null,
+      sessionSince: input.sessionId ? sql`now()` : null,
       position: await (input.place === "bottom" ? bottomPosition : topPosition)(projectId, input.status, tx),
       createdBy: actorId,
       createdVia,
@@ -344,7 +345,8 @@ export async function updateTask(
     delete (updates as { reviews?: ReviewsInput }).reviews;
     if (input.repositoryId !== existing.repositoryId) await assertProjectRepository(projectId, input.repositoryId, tx);
     if (input.featureId !== existing.featureId) await assertProjectFeature(projectId, input.featureId, tx);
-    if (input.sessionId !== existing.sessionId) await assertProjectSession(projectId, input.sessionId, tx);
+    const changesSession = input.sessionId !== undefined && input.sessionId !== existing.sessionId;
+    if (changesSession) await assertProjectSession(projectId, input.sessionId, tx);
     if (input.assignedTo !== undefined || input.reviewerId !== undefined) {
       const agencyId = (await agencyIdOfProject(projectId, tx))!;
       await assertProjectPerson(agencyId, projectId, input.assignedTo, tx);
@@ -356,7 +358,13 @@ export async function updateTask(
 
     const [task] = await tx
       .update(tasks)
-      .set({ ...updates, ...(dropsDeployNote ? { deployNote: null } : {}), reviewsPassed, updatedAt: new Date() })
+      .set({
+        ...updates,
+        ...(dropsDeployNote ? { deployNote: null } : {}),
+        ...(changesSession ? { sessionSince: input.sessionId ? sql`now()` : null } : {}),
+        reviewsPassed,
+        updatedAt: new Date(),
+      })
       .where(eq(tasks.id, taskId))
       .returning();
     await logTaskChanges(existing, updates, actorId, tx);

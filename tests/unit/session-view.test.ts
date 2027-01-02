@@ -65,7 +65,7 @@ describe("openSession", () => {
 });
 
 describe("commentDelivery", () => {
-  const reading = { id: "s1", readSeq: 20, startedAt: "2026-12-01T10:00:00.000Z" };
+  const reading = { id: "s1", readSeq: 20, since: "2026-12-01T10:00:00.000Z" };
   const comment = { createdVia: "person" as const, seq: 20, authorTeam: "agency" as const, createdAt: "2026-12-01T11:00:00.000Z" };
 
   it("is waiting until the session has read up to the comment, and read from then on", () => {
@@ -87,8 +87,11 @@ describe("commentDelivery", () => {
     }
   });
 
-  it("does not claim that the session read a comment from before its start", () => {
-    expect(commentDelivery({ ...comment, seq: 3, createdAt: "2026-12-01T09:59:59.000Z" }, reading)).toBeNull();
+  it("does not exist for a comment from before the task joined the session", () => {
+    const earlier = { ...comment, createdAt: "2026-12-01T09:59:59.000Z" };
+    for (const seq of [3, 21]) expect(commentDelivery({ ...earlier, seq }, reading)).toBeNull();
+    expect(commentDelivery({ ...earlier, authorTeam: "client" }, reading)).toBeNull();
+    expect(commentDelivery(comment, { ...reading, since: null })).toBeNull();
   });
 });
 

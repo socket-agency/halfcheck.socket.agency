@@ -41,9 +41,9 @@ describe("taskAsSeenBy", () => {
   });
 
   it("blanks the creator and the session of a task that a client reads", () => {
-    const task = { reviewsPassed: [], createdVia: "agent" as const, sessionId: "s" };
-    expect(taskAsSeenBy("client", task)).toEqual({ reviewsPassed: [], createdVia: null, sessionId: null });
-    expect(taskAsSeenBy(null, task)).toEqual({ reviewsPassed: [], createdVia: null, sessionId: null });
+    const task = { reviewsPassed: [], createdVia: "agent" as const, sessionId: "s", sessionSince: new Date(0) };
+    expect(taskAsSeenBy("client", task)).toEqual({ reviewsPassed: [], createdVia: null, sessionId: null, sessionSince: null });
+    expect(taskAsSeenBy(null, task)).toEqual({ reviewsPassed: [], createdVia: null, sessionId: null, sessionSince: null });
     expect(taskAsSeenBy("contributor", task)).toBe(task);
   });
 });

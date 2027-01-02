@@ -38,7 +38,7 @@ export function seesTaskCreator(role: EffectiveRole | null | undefined): boolean
   return reviewsVisibleTo(role).length === reviewKinds.length;
 }
 
-export function taskAsSeenBy<T extends { reviewsPassed: readonly ReviewKind[]; createdVia?: TaskCreator | null; sessionId?: string | null }>(
+export function taskAsSeenBy<T extends { reviewsPassed: readonly ReviewKind[]; createdVia?: TaskCreator | null; sessionId?: string | null; sessionSince?: Date | null }>(
   role: EffectiveRole | null | undefined,
   task: T,
 ): T {
@@ -49,6 +49,7 @@ export function taskAsSeenBy<T extends { reviewsPassed: readonly ReviewKind[]; c
     reviewsPassed: task.reviewsPassed.filter((kind) => visible.includes(kind)),
     ...("createdVia" in task ? { createdVia: null } : {}),
     ...("sessionId" in task ? { sessionId: null } : {}),
+    ...("sessionSince" in task ? { sessionSince: null } : {}),
   };
 }
 

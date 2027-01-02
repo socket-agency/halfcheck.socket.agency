@@ -15,6 +15,7 @@ CREATE TABLE "agent_sessions" (
 --> statement-breakpoint
 ALTER TABLE "comments" ADD COLUMN "created_via" text;--> statement-breakpoint
 ALTER TABLE "tasks" ADD COLUMN "session_id" uuid;--> statement-breakpoint
+ALTER TABLE "tasks" ADD COLUMN "session_since" timestamp with time zone;--> statement-breakpoint
 ALTER TABLE "agent_sessions" ADD CONSTRAINT "agent_sessions_project_id_projects_id_fk" FOREIGN KEY ("project_id") REFERENCES "public"."projects"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "agent_sessions" ADD CONSTRAINT "agent_sessions_repository_id_repositories_id_fk" FOREIGN KEY ("repository_id") REFERENCES "public"."repositories"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "agent_sessions" ADD CONSTRAINT "agent_sessions_started_by_users_id_fk" FOREIGN KEY ("started_by") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint

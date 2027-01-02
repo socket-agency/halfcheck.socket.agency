@@ -326,7 +326,7 @@ describe("the session of a task, over the REST routes", () => {
     const reading = async (user: Workspace["owner"], taskId: string) =>
       (await (await getTask(jsonRequest("/x", { cookie: await cookieFor(user) }), taskParams(ws, taskId))).json()).session;
 
-    expect(await reading(ws.member, inSession.id)).toEqual({ id: session.id, readSeq: 12, startedAt: session.startedAt.toISOString() });
+    expect(await reading(ws.member, inSession.id)).toEqual({ id: session.id, readSeq: 12, since: inSession.sessionSince!.toISOString() });
     expect(await reading(ws.member, loose.id)).toBeNull();
     expect(await reading(ws.client, inSession.id)).toBeNull();
   });

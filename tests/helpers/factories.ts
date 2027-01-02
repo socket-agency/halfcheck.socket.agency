@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   agencies,
@@ -123,7 +124,7 @@ export async function createTask(
   const n = next();
   const [task] = await db
     .insert(tasks)
-    .values({ projectId, title: `Task ${n}`, position: n * 1000, ...overrides })
+    .values({ projectId, title: `Task ${n}`, position: n * 1000, sessionSince: overrides.sessionId ? sql`now()` : null, ...overrides })
     .returning();
   return task;
 }

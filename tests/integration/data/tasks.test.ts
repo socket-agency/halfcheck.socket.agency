@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { asc, eq } from "drizzle-orm";
 import { del } from "@vercel/blob";
 import { db } from "@/db";
-import { attachments, taskEvents } from "@/db/schema";
+import { attachments, taskEvents, tasks } from "@/db/schema";
 import {
   createTask as createTaskData,
   createTasks,
@@ -742,6 +742,22 @@ describe("the session of a task", () => {
       [first.id, second.id],
       [second.id, null],
     ]);
+  });
+
+  it("is stored with the time at which the task joined it, for as long as the task stays in it", async () => {
+    const { project, owner } = await createWorkspace();
+    const [first, second] = [await createSession(project.id, owner.id), await createSession(project.id, owner.id)];
+    const [inSession, loose] = await createTasks(project.id, [{ ...input, sessionId: first.id }, input], owner.id, "agent");
+    expect(inSession.sessionSince).toBeInstanceOf(Date);
+    expect(loose.sessionSince).toBeNull();
+
+    const joined = new Date("2026-10-01T12:00:00.000Z");
+    await db.update(tasks).set({ sessionSince: joined }).where(eq(tasks.id, inSession.id));
+    const sinceAfter = async (update: object) => (await updateTask(project.id, inSession.id, update, owner.id))?.sessionSince;
+    expect(await sinceAfter({ title: "Renamed" })).toEqual(joined);
+    expect(await sinceAfter({ sessionId: first.id })).toEqual(joined);
+    expect((await sinceAfter({ sessionId: second.id }))?.getTime()).toBeGreaterThan(joined.getTime());
+    expect(await sinceAfter({ sessionId: null })).toBeNull();
   });
 
   it("may be a session that has ended", async () => {

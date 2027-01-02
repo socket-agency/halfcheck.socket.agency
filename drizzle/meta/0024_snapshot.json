@@ -1,5 +1,5 @@
 {
-  "id": "f19cb93c-97c9-44c2-8e0e-ab1356b9fbe1",
+  "id": "6483bf56-cc8e-432e-9b20-469aef8b5ad4",
   "prevId": "210e6374-3759-4151-a5bd-a2d4c686b3d3",
   "version": "7",
   "dialect": "postgresql",
@@ -1923,6 +1923,12 @@
         "session_id": {
           "name": "session_id",
           "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "session_since": {
+          "name": "session_since",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },

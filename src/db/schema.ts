@@ -337,6 +337,7 @@ export const tasks = pgTable(
     sessionId: uuid("session_id").references(() => agentSessions.id, {
       onDelete: "set null",
     }),
+    sessionSince: timestamp("session_since", { withTimezone: true }),
     position: integer("position").notNull().default(0),
     dueDate: date("due_date"),
     deployNote: text("deploy_note"),
