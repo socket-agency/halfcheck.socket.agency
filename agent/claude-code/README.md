@@ -133,7 +133,7 @@ Set `HALFCHECK_CHANNEL=on` only together with the flag. Without the flag, Claude
 
 ## Use it
 
-1. Ask the session to take a task from Halfcheck. It calls `start_session` with its id and sets the session on the task.
+1. Ask the session to take a task from Halfcheck. It calls `start_session` with its id, sets the session on the task and reads the comments that are already there. Only later comments are delivered.
 2. With the channel, the session calls `listen` with the id that `start_session` returned. It has to do this again after a resume. If it does not, ask it to.
 3. Write a comment on the task in Halfcheck. Under the comment you see whether the session has read it.
 

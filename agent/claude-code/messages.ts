@@ -125,7 +125,7 @@ function sessionIntroduction({ sessionId, cwd, host, recorded }: HookContext): s
   const place = `directory ${JSON.stringify(cwd)}${host ? ` and host ${JSON.stringify(host)}` : ""}`;
   return [
     `The Claude Code session id of this session is ${JSON.stringify(sessionId)}.`,
-    `When this session takes a task from the Halfcheck board, it calls the Halfcheck tool start_session with claudeSessionId ${JSON.stringify(sessionId)}, ${place}, and then sets the id that start_session returns as sessionId on the task with update_task. Comments that the team writes on that task then reach this session.`,
+    `When this session takes a task from the Halfcheck board, it calls the Halfcheck tool start_session with claudeSessionId ${JSON.stringify(sessionId)}, ${place}, and then sets the id that start_session returns as sessionId on the task with update_task. Before it begins the work, it reads the comments of the task with get_task_comments, because only comments that the team writes after the task joined this session reach it.`,
     ...(recorded
       ? [
           `This session is already on the board: its session id there is ${JSON.stringify(recorded.id)}, in the project ${JSON.stringify(recorded.project)}. If the halfcheck-channel server offers the tool listen, it has to be called with that id again after each start or resume.`,

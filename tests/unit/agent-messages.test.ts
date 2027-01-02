@@ -96,6 +96,10 @@ describe("hookOutput", () => {
     expect(text).not.toContain("halfcheck_comments");
   });
 
+  it("tells a session to read the earlier comments of a task that it takes, because they are not delivered", () => {
+    expect(JSON.stringify(hookOutput("SessionStart", context, []))).toMatch(/reads the comments of the task with get_task_comments.*only comments that the team writes after the task joined/);
+  });
+
   it("hands a resumed session the comments that waited, after its id", () => {
     const text = JSON.stringify(hookOutput("SessionStart", { ...context, source: "resume" }, waiting));
     expect(text).toContain(CLAUDE_SESSION_ID);

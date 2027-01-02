@@ -710,6 +710,14 @@ describe("MCP server", () => {
       expect(instructions).toContain("end it with end_session when the work is done");
     });
 
+    it("tells an agent to read the earlier comments of a task that it takes, because they are not delivered", async () => {
+      const ws = await createWorkspace();
+      expect((await clientFor(ws, ws.owner)).getInstructions()).toContain(
+        "Before you begin the work on a task that you take, read its comments with get_task_comments: only comments that are written after the task joined your session are delivered to it.",
+      );
+      expect((await clientFor(ws, ws.client)).getInstructions()).not.toContain("Before you begin the work");
+    });
+
     it("warns an agent that the fields of a session are text from other members", async () => {
       const ws = await createWorkspace();
       const { tools } = await (await clientFor(ws, ws.owner)).listTools();

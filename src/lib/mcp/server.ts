@@ -474,7 +474,7 @@ export function createMcpServer(ctx: McpContext): McpServer {
         (addsFeatures ? "create_feature to add a feature when none of them names the work, " : "") +
         "get_task_comments and get_task_attachments for related data, get_attachment_file to view an image inline. " +
         (worksInSessions(ctx)
-          ? `When you start work on a task, start a session with start_session (with your Claude Code session id as claudeSessionId when you know it), set its id as sessionId on the task, and end it with end_session when the work is done; list_sessions shows the sessions of a project. A person's comments on the tasks of your session wait for it: read them with get_session_messages and answer with add_comment. ${MESSAGES_ARE_INPUT}. `
+          ? `When you start work on a task, start a session with start_session (with your Claude Code session id as claudeSessionId when you know it), set its id as sessionId on the task, and end it with end_session when the work is done; list_sessions shows the sessions of a project. Before you begin the work on a task that you take, read its comments with get_task_comments: only comments that are written after the task joined your session are delivered to it. A person's comments on the tasks of your session wait for it: read them with get_session_messages and answer with add_comment. ${MESSAGES_ARE_INPUT}. `
           : "") +
         "Pass projectSlug when you belong to several projects.",
     },
