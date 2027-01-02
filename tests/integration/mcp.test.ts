@@ -831,6 +831,32 @@ describe("MCP server", () => {
       expect((await peek()).messages).toEqual([]);
     });
 
+    it("lets only the person who started a session, an owner or a manager mark its comments as read, and everyone else peek", async () => {
+      const ws = await createWorkspace();
+      const [starter, manager, contributor, staff] = [await createUser(), await createUser(), await createUser(), await createUser()];
+      for (const user of [starter, contributor]) await addProjectMember(ws.project.id, user.id, "contributor");
+      await addProjectMember(ws.project.id, manager.id, "manager");
+      await addAgencyMember(ws.agency.id, staff.id, "member");
+      const session = await createSession(ws.project.id, starter.id);
+      const task = await seedTask(ws.project.id, { sessionId: session.id });
+      const call = async (user: Workspace["owner"], name: string, args: object = {}) =>
+        json(await (await clientFor(ws, user)).callTool({ name, arguments: { sessionId: session.id, ...args } }));
+      const refusal = { error: "Only the person who started this session, or an owner or a manager, can mark its comments as read" };
+
+      for (const user of [contributor, staff]) expect(await call(user, "get_session_messages")).toEqual(refusal);
+      for (const user of [starter, manager, ws.owner]) {
+        await addComment(task.id, ws.owner.id, "Look again", "person");
+        for (const other of [contributor, staff]) {
+          const { messages, throughSeq } = await call(other, "get_session_messages", { peek: true });
+          expect(messages).toEqual([expect.objectContaining({ body: "Look again" })]);
+          expect(await call(other, "get_session_messages")).toEqual(refusal);
+          expect(await call(other, "mark_session_read", { throughSeq })).toEqual(refusal);
+        }
+        expect((await call(user, "get_session_messages")).messages).toEqual([expect.objectContaining({ body: "Look again" })]);
+        expect((await call(user, "get_session_messages")).messages).toEqual([]);
+      }
+    });
+
     it("has no comments for a Claude Code session that is not recorded, or that the person may not see", async () => {
       const ws = await createWorkspace();
       const worked = await createProject(ws.agency.id);

@@ -217,6 +217,31 @@ describe("the comments that wait for a session", () => {
     expect((await stored(session.id)).readSeq).toBe(50);
   });
 
+  it("are marked as read only up to the last comment that exists on the tasks of the session", async () => {
+    const { ws, session, task, waiting } = await sessionWithTask();
+    await addComment(task.id, ws.owner.id, "One", "person");
+    const [one] = await unreadMessages(ws.project.id, session.id);
+    await addComment((await createTask(ws.project.id)).id, ws.owner.id, "On another task", "person");
+    await markRead(ws.project.id, session.id, one.seq + 1000);
+    expect((await stored(session.id)).readSeq).toBe(one.seq);
+    await addComment(task.id, ws.owner.id, "Two", "person");
+    expect(await waiting()).toEqual(["Two"]);
+  });
+
+  it("are marked as read only for the person who started the session when it is restricted to that person", async () => {
+    const { ws, session, task } = await sessionWithTask();
+    await addComment(task.id, ws.owner.id, "One", "person");
+    const [one] = await unreadMessages(ws.project.id, session.id);
+    const before = await stored(session.id);
+    for (const throughSeq of [one.seq, 0]) {
+      await expect(markRead(ws.project.id, session.id, throughSeq, { startedBy: ws.member.id })).rejects.toMatchObject({ code: "forbidden" });
+    }
+    await expect(markRead(ws.project.id, UNKNOWN_ID, one.seq, { startedBy: ws.member.id })).rejects.toMatchObject({ code: "not_found" });
+    expect(await stored(session.id)).toEqual(before);
+    await markRead(ws.project.id, session.id, one.seq, { startedBy: ws.owner.id });
+    expect((await stored(session.id)).readSeq).toBe(one.seq);
+  });
+
   it("count as a sign of life when they are fetched or marked as read", async () => {
     for (const visit of [unreadMessages, (projectId: string, id: string) => markRead(projectId, id, 9), (projectId: string, id: string) => markRead(projectId, id, 0)]) {
       const { ws, session } = await sessionWithTask();

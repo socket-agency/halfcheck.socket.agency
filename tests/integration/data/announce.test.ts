@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import { db } from "@/db";
+import { comments } from "@/db/schema";
 import { getTools } from "@/lib/ai/tools";
 import { changeFeed } from "@/lib/change-feed";
 import { updateAgency } from "@/lib/data/agencies";
@@ -46,7 +48,9 @@ const taskWrites: Record<string, (ws: Workspace) => Promise<() => Promise<unknow
   },
   "a session that read its comments": async (ws) => {
     const session = await rows.createSession(ws.project.id, ws.owner.id);
-    return () => markRead(ws.project.id, session.id, 1);
+    const task = await rows.createTask(ws.project.id, { sessionId: session.id });
+    const [{ seq }] = await db.insert(comments).values({ taskId: task.id, authorId: ws.owner.id, body: "Hello", createdVia: "person" }).returning();
+    return () => markRead(ws.project.id, session.id, seq!);
   },
   "attaching a file": async (ws) => {
     const task = await rows.createTask(ws.project.id);

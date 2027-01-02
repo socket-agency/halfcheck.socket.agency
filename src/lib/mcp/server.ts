@@ -324,6 +324,10 @@ async function sessionNamed(
   return session && project ? { id: session.id, project } : null;
 }
 
+const marksReadOn = (ctx: McpContext, project: ProjectWithRole) => (canTakeOverSession(project.role) ? {} : { startedBy: ctx.userId });
+
+const ONLY_THE_STARTER_MARKS_READ = "Only the person who started the session, an owner or a manager can mark comments as read";
+
 function registerSessionTools(server: McpServer, ctx: McpContext) {
   defineTool(
     server,
@@ -384,7 +388,7 @@ function registerSessionTools(server: McpServer, ctx: McpContext) {
     server,
     "get_session_messages",
     "Comments that a person wrote on the tasks of a session and that the session has not read yet, oldest first. " +
-      "Returning them marks them as read, unless peek is true. Answer a comment with add_comment on its task. " +
+      `Returning them marks them as read, unless peek is true. ${ONLY_THE_STARTER_MARKS_READ}; everyone else passes peek. Answer a comment with add_comment on its task. ` +
       "Pass exactly one of sessionId and claudeSessionId",
     { projectSlug: projectSlugField, ...sessionMessagesSchema.shape },
     async ({ peek, ...named }) => {
@@ -395,7 +399,7 @@ function registerSessionTools(server: McpServer, ctx: McpContext) {
       return guarded(async () => {
         const messages = await unreadMessages(project.id, id);
         const throughSeq = messages.at(-1)?.seq ?? null;
-        if (!peek && throughSeq !== null) await markRead(project.id, id, throughSeq);
+        if (!peek) await markRead(project.id, id, throughSeq ?? 0, marksReadOn(ctx, project));
         return ok({ session: { id, project: project.slug }, messages, throughSeq });
       });
     },
@@ -404,13 +408,14 @@ function registerSessionTools(server: McpServer, ctx: McpContext) {
   defineTool(
     server,
     "mark_session_read",
-    "Mark the comments that wait for a session as read, after get_session_messages with peek returned them and they were delivered",
+    "Mark the comments that wait for a session as read, after get_session_messages with peek returned them and they were delivered. " +
+      ONLY_THE_STARTER_MARKS_READ,
     { projectSlug: projectSlugField, ...markSessionReadSchema.shape },
     async ({ projectSlug, sessionId, throughSeq }) => {
       const project = projectWithSessions(ctx, projectSlug);
       if (isToolError(project)) return fail(project.error);
       return guarded(async () => {
-        await markRead(project.id, sessionId, throughSeq);
+        await markRead(project.id, sessionId, throughSeq, marksReadOn(ctx, project));
         return ok({ read: { sessionId, throughSeq } });
       });
     },

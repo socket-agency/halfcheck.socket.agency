@@ -17,11 +17,16 @@ const inProject = (projectId: string, sessionId: string) =>
 
 const highestCommentSeq = sql<number>`(select coalesce(max(${comments.seq}), 0) from ${comments})`;
 
-const notYoursToEnd = () =>
-  new DataError("forbidden", "Only the person who started this session, or an owner, manager or member, can end it");
+interface StarterOnly {
+  startedBy?: string;
+}
 
-async function isInProject(projectId: string, sessionId: string): Promise<boolean> {
-  return (await db.$count(agentSessions, inProject(projectId, sessionId))) > 0;
+const writableSession = (projectId: string, sessionId: string, { startedBy }: StarterOnly) =>
+  and(inProject(projectId, sessionId), startedBy ? eq(agentSessions.startedBy, startedBy) : undefined);
+
+async function refusal(projectId: string, sessionId: string, { startedBy }: StarterOnly, rule: string): Promise<DataError> {
+  const exists = startedBy !== undefined && (await db.$count(agentSessions, inProject(projectId, sessionId))) > 0;
+  return exists ? new DataError("forbidden", rule) : notFound();
 }
 
 export async function startSession(
@@ -53,14 +58,16 @@ export async function startSession(
 export async function endSession(
   projectId: string,
   sessionId: string,
-  { startedBy }: { startedBy?: string } = {},
+  starterOnly: StarterOnly = {},
 ): Promise<AgentSession> {
   const [ended] = await db
     .update(agentSessions)
     .set({ endedAt: sql`coalesce(${agentSessions.endedAt}, now())` })
-    .where(and(inProject(projectId, sessionId), startedBy ? eq(agentSessions.startedBy, startedBy) : undefined))
+    .where(writableSession(projectId, sessionId, starterOnly))
     .returning();
-  if (!ended) throw startedBy && (await isInProject(projectId, sessionId)) ? notYoursToEnd() : notFound();
+  if (!ended) {
+    throw await refusal(projectId, sessionId, starterOnly, "Only the person who started this session, or an owner, manager or member, can end it");
+  }
   announceProject(projectId, "structure");
   return ended;
 }
@@ -137,14 +144,30 @@ export async function unreadMessages(projectId: string, sessionId: string): Prom
     .orderBy(asc(comments.seq));
 }
 
-export async function markRead(projectId: string, sessionId: string, throughSeq: number): Promise<void> {
+const highestSeqOnTasksOf = (sessionId: string) =>
+  sql`(select coalesce(max(${comments.seq}), 0) from ${comments} inner join ${tasks} on ${comments.taskId} = ${tasks.id} where ${tasks.sessionId} = ${sessionId})`;
+
+export async function markRead(
+  projectId: string,
+  sessionId: string,
+  throughSeq: number,
+  starterOnly: StarterOnly = {},
+): Promise<void> {
+  const writable = writableSession(projectId, sessionId, starterOnly);
+  const existingSeq = sql<number>`least(${throughSeq}::bigint, ${highestSeqOnTasksOf(sessionId)})`;
   const [raised] = await db
     .update(agentSessions)
-    .set({ readSeq: throughSeq, lastSeenAt: sql`now()` })
-    .where(and(inProject(projectId, sessionId), lt(agentSessions.readSeq, throughSeq)))
+    .set({ readSeq: existingSeq, lastSeenAt: sql`now()` })
+    .where(and(writable, lt(agentSessions.readSeq, existingSeq)))
     .returning({ id: agentSessions.id });
-  if (raised) announceProject(projectId, "task");
-  else await touchSession(projectId, sessionId);
+  if (raised) {
+    announceProject(projectId, "task");
+    return;
+  }
+  const [touched] = await db.update(agentSessions).set({ lastSeenAt: sql`now()` }).where(writable).returning({ id: agentSessions.id });
+  if (!touched) {
+    throw await refusal(projectId, sessionId, starterOnly, "Only the person who started this session, or an owner or a manager, can mark its comments as read");
+  }
 }
 
 export async function assertProjectSession(
