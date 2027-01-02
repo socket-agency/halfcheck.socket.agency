@@ -15,7 +15,7 @@ import {
 import { createProject, deleteProject, updateProject } from "@/lib/data/projects";
 import { createFeature, deleteFeature, updateFeature } from "@/lib/data/features";
 import { createRepository, deleteRepository, updateRepository } from "@/lib/data/repositories";
-import { endSession, startSession, touchSession } from "@/lib/data/sessions";
+import { endSession, markRead, startSession, touchSession, unreadMessages } from "@/lib/data/sessions";
 import { createTasks, deleteTask, moveTask, updateTask } from "@/lib/data/tasks";
 import { createTaskSchema } from "@/lib/schemas/task";
 import * as rows from "../../helpers/factories";
@@ -43,6 +43,10 @@ const taskWrites: Record<string, (ws: Workspace) => Promise<() => Promise<unknow
   "adding a comment": async (ws) => {
     const task = await rows.createTask(ws.project.id);
     return () => addComment(task.id, ws.owner.id, "Hello", "person");
+  },
+  "a session that read its comments": async (ws) => {
+    const session = await rows.createSession(ws.project.id, ws.owner.id);
+    return () => markRead(ws.project.id, session.id, 1);
   },
   "attaching a file": async (ws) => {
     const task = await rows.createTask(ws.project.id);
@@ -133,6 +137,8 @@ describe("a sign of life of a session", () => {
     const ws = await rows.createWorkspace();
     const session = await rows.createSession(ws.project.id, ws.owner.id);
     await touchSession(ws.project.id, session.id);
+    await unreadMessages(ws.project.id, session.id);
+    await markRead(ws.project.id, session.id, 0);
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(published()).toEqual([]);
   });

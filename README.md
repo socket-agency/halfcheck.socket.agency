@@ -270,6 +270,8 @@ A key acts as the person who created it, with their current memberships; it stop
 | `start_session` | Record the Claude Code session that works on a project: its name, Claude Code id, directory, host and repository; the same Claude Code id opens the old record again (not for clients) |
 | `end_session` | Mark a session as ended (not for clients) |
 | `list_sessions` | Sessions of a project with what is needed to resume them, open sessions first (not for clients) |
+| `get_session_messages` | Comments by people on the tasks of a session that the session has not read yet; marks them as read unless `peek` is set (not for clients) |
+| `mark_session_read` | Mark the comments of a session as read up to `throughSeq`, for a caller that peeked and delivered them (not for clients) |
 | `list_members` | People on a project, with the ids used for assignment |
 | `get_board_summary` | Progress, overdue and stale-task stats for a project or the whole agency |
 

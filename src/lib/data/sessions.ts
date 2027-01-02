@@ -1,6 +1,6 @@
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, lt, sql } from "drizzle-orm";
 import { db, type Executor } from "@/db";
-import { agentSessions, type AgentSession } from "@/db/schema";
+import { agentSessions, comments, notDeleted, tasks, users, type AgentSession } from "@/db/schema";
 import type { StartSessionInput } from "@/lib/schemas/session";
 import { announceProject } from "./announce";
 import { DataError } from "./errors";
@@ -52,13 +52,61 @@ export async function listSessions(projectId: string): Promise<AgentSession[]> {
     .orderBy(sql`${agentSessions.endedAt} desc nulls first`, desc(agentSessions.lastSeenAt), desc(agentSessions.id));
 }
 
-export async function touchSession(projectId: string, sessionId: string): Promise<void> {
+export async function findSessionByClaudeId(projectIds: string[], claudeSessionId: string): Promise<AgentSession | null> {
+  if (projectIds.length === 0) return null;
+  const [session] = await db
+    .select()
+    .from(agentSessions)
+    .where(and(inArray(agentSessions.projectId, projectIds), eq(agentSessions.claudeSessionId, claudeSessionId)))
+    .limit(1);
+  return session ?? null;
+}
+
+export async function touchSession(projectId: string, sessionId: string): Promise<AgentSession> {
   const [touched] = await db
     .update(agentSessions)
     .set({ lastSeenAt: sql`now()` })
     .where(inProject(projectId, sessionId))
-    .returning({ id: agentSessions.id });
+    .returning();
   if (!touched) throw notFound();
+  return touched;
+}
+
+export interface SessionMessage {
+  seq: number;
+  taskId: string;
+  taskTitle: string;
+  authorName: string;
+  body: string;
+  createdAt: Date;
+}
+
+export async function unreadMessages(projectId: string, sessionId: string): Promise<SessionMessage[]> {
+  const { readSeq } = await touchSession(projectId, sessionId);
+  return db
+    .select({
+      seq: comments.seq,
+      taskId: comments.taskId,
+      taskTitle: tasks.title,
+      authorName: users.name,
+      body: comments.body,
+      createdAt: comments.createdAt,
+    })
+    .from(comments)
+    .innerJoin(tasks, eq(comments.taskId, tasks.id))
+    .innerJoin(users, eq(comments.authorId, users.id))
+    .where(and(eq(tasks.sessionId, sessionId), notDeleted, eq(comments.createdVia, "person"), gt(comments.seq, readSeq)))
+    .orderBy(asc(comments.seq));
+}
+
+export async function markRead(projectId: string, sessionId: string, throughSeq: number): Promise<void> {
+  const [raised] = await db
+    .update(agentSessions)
+    .set({ readSeq: throughSeq, lastSeenAt: sql`now()` })
+    .where(and(inProject(projectId, sessionId), lt(agentSessions.readSeq, throughSeq)))
+    .returning({ id: agentSessions.id });
+  if (raised) announceProject(projectId, "task");
+  else await touchSession(projectId, sessionId);
 }
 
 export async function assertProjectSession(

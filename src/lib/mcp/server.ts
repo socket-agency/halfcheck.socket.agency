@@ -12,7 +12,7 @@ import { createFeature } from "@/lib/data/features";
 import { listProjectPeople } from "@/lib/data/members";
 import type { ProjectWithRole } from "@/lib/data/projects";
 import { createRepository } from "@/lib/data/repositories";
-import { endSession, listSessions, startSession } from "@/lib/data/sessions";
+import { endSession, findSessionByClaudeId, listSessions, markRead, startSession, unreadMessages } from "@/lib/data/sessions";
 import { definedEntries } from "@/lib/data/shared";
 import { getBoardSummary } from "@/lib/data/summary";
 import { createTask, createTasks, deleteTask, updateTask } from "@/lib/data/tasks";
@@ -21,7 +21,7 @@ import { commentAsSeenBy } from "@/lib/reviews";
 import { createCommentSchema } from "@/lib/schemas/comment";
 import { createFeatureSchema } from "@/lib/schemas/feature";
 import { createRepositorySchema } from "@/lib/schemas/repository";
-import { startSessionSchema } from "@/lib/schemas/session";
+import { markSessionReadSchema, sessionMessagesSchema, startSessionSchema } from "@/lib/schemas/session";
 import { agentCreateTaskSchema, agentUpdateTaskSchema, assigneeFilterSchema, createTaskSchema, featureFilterSchema, repositoryFilterSchema, sessionFilterSchema, taskSortFields } from "@/lib/schemas/task";
 import { PRODUCT_ID } from "@/lib/brand";
 import { defineTool } from "./define-tool";
@@ -304,6 +304,23 @@ function projectWithSessions(ctx: McpContext, projectSlug?: string): ProjectWith
   return { error: SESSIONS_NOT_FOR_CLIENTS };
 }
 
+async function sessionNamed(
+  ctx: McpContext,
+  { projectSlug, sessionId, claudeSessionId }: { projectSlug?: string; sessionId?: string; claudeSessionId?: string },
+): Promise<{ id: string; project: ProjectWithRole } | ToolError | null> {
+  if (sessionId !== undefined && claudeSessionId === undefined) {
+    const project = projectWithSessions(ctx, projectSlug);
+    return isToolError(project) ? project : { id: sessionId, project };
+  }
+  if (sessionId !== undefined || claudeSessionId === undefined) return { error: "Pass either sessionId or claudeSessionId" };
+  const named = projectSlug ? projectWithSessions(ctx, projectSlug) : null;
+  if (isToolError(named)) return named;
+  const searched = named ? [named] : ctx.projects.filter(({ role }) => seesSessions(role));
+  const session = await findSessionByClaudeId(searched.map(({ id }) => id), claudeSessionId);
+  const project = searched.find(({ id }) => id === session?.projectId);
+  return session && project ? { id: session.id, project } : null;
+}
+
 function registerSessionTools(server: McpServer, ctx: McpContext) {
   defineTool(
     server,
@@ -355,6 +372,42 @@ function registerSessionTools(server: McpServer, ctx: McpContext) {
       );
     },
   );
+
+  defineTool(
+    server,
+    "get_session_messages",
+    "Comments that a person wrote on the tasks of a session and that the session has not read yet, oldest first. " +
+      "Returning them marks them as read, unless peek is true. Answer a comment with add_comment on its task. " +
+      "Pass exactly one of sessionId and claudeSessionId",
+    { projectSlug: projectSlugField, ...sessionMessagesSchema.shape },
+    async ({ peek, ...named }) => {
+      const session = await sessionNamed(ctx, named);
+      if (isToolError(session)) return fail(session.error);
+      if (!session) return ok({ session: null, messages: [], throughSeq: null });
+      const { id, project } = session;
+      return guarded(async () => {
+        const messages = await unreadMessages(project.id, id);
+        const throughSeq = messages.at(-1)?.seq ?? null;
+        if (!peek && throughSeq !== null) await markRead(project.id, id, throughSeq);
+        return ok({ session: { id, project: project.slug }, messages, throughSeq });
+      });
+    },
+  );
+
+  defineTool(
+    server,
+    "mark_session_read",
+    "Mark the comments that wait for a session as read, after get_session_messages with peek returned them and they were delivered",
+    { projectSlug: projectSlugField, ...markSessionReadSchema.shape },
+    async ({ projectSlug, sessionId, throughSeq }) => {
+      const project = projectWithSessions(ctx, projectSlug);
+      if (isToolError(project)) return fail(project.error);
+      return guarded(async () => {
+        await markRead(project.id, sessionId, throughSeq);
+        return ok({ read: { sessionId, throughSeq } });
+      });
+    },
+  );
 }
 
 function registerWriteTools(server: McpServer, ctx: McpContext) {
@@ -401,7 +454,7 @@ export function createMcpServer(ctx: McpContext): McpServer {
         (addsFeatures ? "create_feature to add a feature when none of them names the work, " : "") +
         "get_task_comments and get_task_attachments for related data, get_attachment_file to view an image inline. " +
         (worksInSessions(ctx)
-          ? "When you start work on a task, start a session with start_session (with your Claude Code session id as claudeSessionId when you know it), set its id as sessionId on the task, and end it with end_session when the work is done; list_sessions shows the sessions of a project. "
+          ? "When you start work on a task, start a session with start_session (with your Claude Code session id as claudeSessionId when you know it), set its id as sessionId on the task, and end it with end_session when the work is done; list_sessions shows the sessions of a project. A person's comments on the tasks of your session wait for it: read them with get_session_messages and answer with add_comment. "
           : "") +
         "Pass projectSlug when you belong to several projects.",
     },

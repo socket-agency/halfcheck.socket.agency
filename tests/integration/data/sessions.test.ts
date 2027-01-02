@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
-import { agentSessions, tasks } from "@/db/schema";
+import { agentSessions, comments, tasks } from "@/db/schema";
+import { addComment } from "@/lib/data/comments";
 import { deleteProject } from "@/lib/data/projects";
 import { deleteRepository } from "@/lib/data/repositories";
-import { assertProjectSession, endSession, listSessions, startSession, touchSession } from "@/lib/data/sessions";
+import { assertProjectSession, endSession, findSessionByClaudeId, listSessions, markRead, startSession, touchSession, unreadMessages } from "@/lib/data/sessions";
 import { createProject, createRepository, createSession, createTask, createWorkspace } from "../../helpers/factories";
 
 const UNKNOWN_ID = "00000000-0000-4000-a000-000000000000";
@@ -118,6 +119,86 @@ describe("touchSession", () => {
     const foreign = await createSession((await createProject(ws.agency.id)).id, ws.owner.id, { lastSeenAt: LONG_AGO });
     await expect(touchSession(ws.project.id, foreign.id)).rejects.toMatchObject({ code: "not_found" });
     expect((await stored(foreign.id)).lastSeenAt).toEqual(LONG_AGO);
+  });
+});
+
+describe("the comments that wait for a session", () => {
+  async function sessionWithTask(overrides: object = {}) {
+    const ws = await createWorkspace();
+    const session = await createSession(ws.project.id, ws.owner.id, { lastSeenAt: LONG_AGO, ...overrides });
+    const task = await createTask(ws.project.id, { title: "Search", sessionId: session.id });
+    const waiting = async () => (await unreadMessages(ws.project.id, session.id)).map((message) => message.body);
+    return { ws, session, task, waiting };
+  }
+
+  it("are a person's comments on its tasks, oldest first, each with its task and author", async () => {
+    const { ws, session, task } = await sessionWithTask();
+    const second = await createTask(ws.project.id, { title: "Index", sessionId: session.id });
+    const first = await addComment(task.id, ws.owner.id, "Too slow", "person");
+    await addComment(second.id, ws.client.id, "Add dates", "person");
+    const messages = await unreadMessages(ws.project.id, session.id);
+    expect(messages).toEqual([
+      { seq: expect.any(Number), taskId: task.id, taskTitle: "Search", authorName: "Owner", body: "Too slow", createdAt: first.createdAt },
+      expect.objectContaining({ taskId: second.id, taskTitle: "Index", authorName: "Client", body: "Add dates" }),
+    ]);
+    expect(messages[1].seq).toBeGreaterThan(messages[0].seq);
+  });
+
+  it("leave out an agent's comments, comments of unknown origin, and comments on deleted and on other tasks", async () => {
+    const { ws, session, task, waiting } = await sessionWithTask();
+    const deleted = await createTask(ws.project.id, { sessionId: session.id, isDeleted: true });
+    const loose = await createTask(ws.project.id);
+    const other = await createTask(ws.project.id, { sessionId: (await createSession(ws.project.id, ws.owner.id)).id });
+    await addComment(task.id, ws.owner.id, "My answer", "agent");
+    await db.insert(comments).values({ taskId: task.id, authorId: ws.owner.id, body: "Old" });
+    for (const elsewhere of [deleted, loose, other]) await addComment(elsewhere.id, ws.owner.id, "Not for you", "person");
+    expect(await waiting()).toEqual([]);
+  });
+
+  it("wait until they are marked as read, and a later comment waits again", async () => {
+    const { ws, session, task, waiting } = await sessionWithTask();
+    for (const body of ["One", "Two"]) await addComment(task.id, ws.owner.id, body, "person");
+    const [one, two] = await unreadMessages(ws.project.id, session.id);
+    expect(await waiting()).toEqual(["One", "Two"]);
+    await markRead(ws.project.id, session.id, one.seq);
+    expect(await waiting()).toEqual(["Two"]);
+    await markRead(ws.project.id, session.id, two.seq);
+    await addComment(task.id, ws.owner.id, "Three", "person");
+    expect(await waiting()).toEqual(["Three"]);
+  });
+
+  it("never become unread again", async () => {
+    const { ws, session } = await sessionWithTask({ readSeq: 50 });
+    await markRead(ws.project.id, session.id, 20);
+    expect((await stored(session.id)).readSeq).toBe(50);
+  });
+
+  it("count as a sign of life when they are fetched or marked as read", async () => {
+    for (const visit of [unreadMessages, (projectId: string, id: string) => markRead(projectId, id, 9), (projectId: string, id: string) => markRead(projectId, id, 0)]) {
+      const { ws, session } = await sessionWithTask();
+      await visit(ws.project.id, session.id);
+      expect((await stored(session.id)).lastSeenAt.getTime()).toBeGreaterThan(LATER.getTime());
+    }
+  });
+
+  it("are not found for a session of another project", async () => {
+    const { ws } = await sessionWithTask();
+    const foreign = await createSession((await createProject(ws.agency.id)).id, ws.owner.id);
+    await expect(unreadMessages(ws.project.id, foreign.id)).rejects.toMatchObject({ code: "not_found" });
+    await expect(markRead(ws.project.id, foreign.id, 9)).rejects.toMatchObject({ code: "not_found" });
+    expect((await stored(foreign.id)).readSeq).toBe(0);
+  });
+});
+
+describe("findSessionByClaudeId", () => {
+  it("finds the session with a Claude Code id, only in the given projects", async () => {
+    const ws = await createWorkspace();
+    const other = await createProject(ws.agency.id);
+    const session = await createSession(ws.project.id, ws.owner.id, { claudeSessionId: CLAUDE_SESSION_ID });
+    expect(await findSessionByClaudeId([other.id, ws.project.id], CLAUDE_SESSION_ID)).toEqual(session);
+    expect(await findSessionByClaudeId([other.id], CLAUDE_SESSION_ID)).toBeNull();
+    expect(await findSessionByClaudeId([], CLAUDE_SESSION_ID)).toBeNull();
+    expect(await findSessionByClaudeId([ws.project.id], UNKNOWN_ID)).toBeNull();
   });
 });
 
